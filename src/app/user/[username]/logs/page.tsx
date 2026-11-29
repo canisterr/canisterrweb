@@ -45,10 +45,10 @@ function formatWatchedDate(dateStr: string): string {
   const date = new Date(`${dateStr}T00:00:00`);
   if (Number.isNaN(date.getTime())) return dateStr;
   return new Intl.DateTimeFormat("en-GB", {
-    day: "numeric",
-    month: "long",
+    day: "2-digit",
+    month: "short",
     year: "numeric",
-  }).format(date);
+  }).format(date).toUpperCase();
 }
 
 function getMonthRange(date: Date): { start: Date; end: Date } {
@@ -203,7 +203,7 @@ function TicketLogCard({ log, isRewatch }: { log: MovieLogWithContent; isRewatch
       <span className="absolute right-0 top-0 z-20 h-5 w-5 translate-x-1/2 -translate-y-1/2 rounded-full bg-[#050505] sm:h-6 sm:w-6" aria-hidden="true" />
       <span className="flex items-start gap-1 text-[10px] font-bold leading-tight sm:text-xs"><Calendar className="mt-px h-3 w-3 shrink-0 sm:h-3.5 sm:w-3.5" aria-hidden="true" />{formatWatchedDate(log.watched_date)}</span>
       {getSeasonLabel(log) ? <span className="mt-0.5 line-clamp-1 text-[9px] font-bold uppercase tracking-[0.12em] opacity-75 sm:text-[10px]">{getSeasonLabel(log)}</span> : null}
-      <span className="mt-1.5 flex flex-wrap items-center gap-1 sm:mt-2 sm:gap-1.5">
+      <span className="mt-3 flex flex-wrap items-center gap-1 sm:mt-3 sm:gap-1.5">
         {log.reaction != null ? <span className="border-l-2 border-current pl-1.5 text-[9px] font-black uppercase tracking-[0.12em] sm:text-[10px]">{getReactionLabel(log)}</span> : null}
         {hasReview ? <Pencil className="h-3 w-3" aria-label="Review written" /> : null}
         {log.ticket_image_url ? <ImageIcon className="h-3 w-3" aria-label="Ticket image" /> : null}
@@ -465,8 +465,8 @@ export default function PublicUserLogsPage() {
         </section>
 
         <div className="space-y-5">
-          <div className="grid grid-cols-2 items-center gap-x-3 gap-y-3 px-1 py-2 sm:grid-cols-[auto_minmax(0,1fr)_auto] sm:gap-x-4 sm:px-2">
-            <div className="col-start-1 row-start-2 flex items-center gap-2 sm:row-start-1">
+          <div className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-2 px-1 py-2 sm:gap-x-4 sm:px-2">
+            <div className="col-start-1 row-start-1 flex items-center gap-1.5 sm:gap-2">
             <button
               onClick={() => {
                 setSelectedDay(null);
@@ -489,14 +489,14 @@ export default function PublicUserLogsPage() {
             </button>
             </div>
 
-            <div className="col-span-2 col-start-1 row-start-1 min-w-0 text-center sm:col-span-1 sm:col-start-2">
-              <h2 className="text-[clamp(2rem,11vw,3rem)] font-black uppercase leading-none tracking-[-0.025em] text-[#f5f0de] sm:text-4xl sm:tracking-normal lg:text-5xl">
-                {currentMonth.toLocaleDateString("en-US", { month: "long" })}
+            <div className="col-start-2 row-start-1 min-w-0 text-center">
+              <h2 className="text-[clamp(1.5rem,7vw,2.5rem)] font-black uppercase leading-none tracking-[-0.025em] text-[#f5f0de] sm:text-4xl sm:tracking-normal lg:text-5xl">
+                {currentMonth.toLocaleDateString("en-US", { month: "short" })}
               </h2>
               <p className="mt-1 text-[10px] font-bold uppercase tracking-[0.28em] text-[#ffb36b] sm:text-xs">{currentMonth.getFullYear()}</p>
             </div>
 
-            <div className="col-start-2 row-start-2 flex items-center justify-self-end rounded-full border border-white/10 bg-white/[0.03] p-1 sm:col-start-3 sm:row-start-1">
+            <div className="col-start-3 row-start-1 flex items-center justify-self-end rounded-full border border-white/10 bg-white/[0.03] p-1">
               <button type="button" onClick={() => setViewMode("diary")} aria-label="Diary view" className={`flex h-10 w-10 items-center justify-center rounded-full transition sm:h-11 sm:w-11 ${viewMode === "diary" ? "bg-[#ff7a1a] text-black shadow-sm" : "text-[#f5f0de] hover:bg-white/8"}`}><Calendar className="h-4 w-4" /></button>
               <button type="button" onClick={() => { setViewMode("ticket"); setSelectedDay(null); }} aria-label="Ticket view" className={`flex h-10 w-10 items-center justify-center rounded-full transition sm:h-11 sm:w-11 ${viewMode === "ticket" ? "bg-[#ff7a1a] text-black shadow-sm" : "text-[#f5f0de] hover:bg-white/8"}`}><Ticket className="h-4 w-4 rotate-90" /></button>
             </div>
@@ -515,7 +515,7 @@ export default function PublicUserLogsPage() {
           <div className="grid grid-cols-7 bg-[#111111]">
             {calendarCells.map((cell) => {
               if (!cell.inMonth || !cell.date) {
-                return <div key={cell.key} className="min-h-[6.25rem] border-b border-r border-white/10 bg-white/[0.02] sm:min-h-[9rem]" />;
+                return <div key={cell.key} className="aspect-[2/3] border-b border-r border-white/10 bg-white/[0.02]" />;
               }
 
               const day = cell.date.getDate();
@@ -531,7 +531,7 @@ export default function PublicUserLogsPage() {
                     setSelectedDay((prev) => (prev === dayKey ? null : dayKey));
                     scrollToListSection();
                   }}
-                  className={`relative min-h-[6.25rem] min-w-0 overflow-hidden border-b border-r border-white/10 p-0 text-left transition sm:min-h-[9rem] ${
+                  className={`relative aspect-[2/3] min-w-0 overflow-hidden border-b border-r border-white/10 p-0 text-left transition ${
                     isSelected
                       ? "bg-[#ff7a1a]/10 shadow-[inset_0_0_0_2px_rgba(255,122,26,0.55)]"
                       : dayLogsInCell.length > 0

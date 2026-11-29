@@ -627,7 +627,7 @@ export default function UserLogPage() {
             <div className="grid grid-cols-7 bg-[#111111]">
               {calendarCells.map((cell) => {
                 if (!cell.inMonth || !cell.date) {
-                  return <div key={cell.key} className="min-h-[6.25rem] border-b border-r border-white/10 bg-white/[0.02] sm:min-h-[9rem]" />;
+                  return <div key={cell.key} className="aspect-[2/3] border-b border-r border-white/10 bg-white/[0.02]" />;
                 }
 
                 const day = cell.date.getDate();
@@ -646,7 +646,7 @@ export default function UserLogPage() {
                       setSelectedDay((prev) => (prev === dayKey ? null : dayKey));
                       scrollToListSection();
                     }}
-                    className={`group relative min-h-[6.25rem] overflow-hidden border-b border-r border-white/10 text-left transition sm:min-h-[9rem] ${
+                    className={`group relative aspect-[2/3] overflow-hidden border-b border-r border-white/10 text-left transition ${
                       isSelected
                         ? "bg-orange-500/10 shadow-[inset_0_0_0_2px_rgba(255,122,26,0.55)]"
                         : dayLogsInCell.length > 0

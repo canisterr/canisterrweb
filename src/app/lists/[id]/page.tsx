@@ -972,7 +972,7 @@ export default function ListDetailPage() {
                         <img loading="lazy"
                           src={posterSrc}
                           alt={item.content.title}
-                          className="absolute inset-0 h-full w-full object-cover"
+                          className={`absolute inset-0 h-full w-full object-cover transition-[filter,opacity] duration-300 ${watchedStatusEnabled && userWatched ? "grayscale opacity-55" : ""}`}
                         />
                       ) : (
                         <div className="flex h-full w-full items-center justify-center bg-[#1a1a1a]">

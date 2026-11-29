@@ -2,8 +2,10 @@
 
 import { useEffect, useState, type ReactNode } from "react";
 import { X } from "lucide-react";
+import Link from "next/link";
+import Image from "@/components/AppImage";
+import { getCountryCode } from "@/lib/passport";
 import { getReactionAverageLabel, type DetailedUserStats, type StatDistributionItem } from "@/lib/profile";
-import { formatWatchDuration } from "@/lib/format";
 import styles from "./home/HomeStatsBento.module.css";
 
 interface StatsInsightsProps {
@@ -25,10 +27,10 @@ const LABEL = "text-[10px] font-black uppercase tracking-[0.2em] text-[#f5f0de]/
 type StatsTone = keyof typeof SURFACE;
 
 function MetricCard({ label, value, tone, onClick }: { label: string; value: string | number; tone: StatsTone; onClick?: () => void }) {
-  const className = `flex h-28 flex-col items-center justify-center p-2 text-center transition-colors sm:h-32 sm:p-3 lg:h-36 ${onClick ? "cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#c45b2a]" : ""}`;
+  const className = `flex h-24 flex-col items-center justify-center p-2 text-center transition-colors sm:h-28 sm:p-3 lg:h-32 ${onClick ? "cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#c45b2a]" : ""}`;
   const content = <>
     <span className={`text-[9px] font-black uppercase tracking-[0.14em] sm:text-[10px] sm:tracking-[0.18em] ${tone === "orange" ? "text-[#ff7a1a]" : "text-[#f5f0de]/50"}`}>{label}</span>
-    <span className={`mt-2 text-3xl font-black leading-none tracking-normal sm:text-5xl ${tone === "orange" ? "text-[#ff7a1a]" : "text-[#f5f0de]"}`}>{value}</span>
+    <span className={`mt-2 text-2xl font-black leading-none tracking-normal sm:text-4xl ${tone === "orange" ? "text-[#ff7a1a]" : "text-[#f5f0de]"}`}>{value}</span>
   </>;
   return onClick ? <button type="button" onClick={onClick} className={className}>{content}</button> : <div className={className}>{content}</div>;
 }
@@ -57,17 +59,17 @@ function RatingDistribution({ stats, onStatClick }: { stats: DetailedUserStats; 
   }
 
   const bars = total
-    ? segments.flatMap((item) => Array.from({ length: item.segments }, (_, index) => <span key={`${item.key}-${index}`} className="h-10 rounded-[2px] sm:h-14" style={{ backgroundColor: item.color }} />))
-    : Array.from({ length: segmentCount }, (_, index) => <span key={index} className="h-10 rounded-[2px] bg-[#f5f0de]/10 sm:h-14" />);
+    ? segments.flatMap((item) => Array.from({ length: item.segments }, (_, index) => <span key={`${item.key}-${index}`} className="h-7 rounded-[2px] sm:h-9" style={{ backgroundColor: item.color }} />))
+    : Array.from({ length: segmentCount }, (_, index) => <span key={index} className="h-7 rounded-[2px] bg-[#f5f0de]/10 sm:h-9" />);
 
-  return <div className="col-span-3 min-w-0 py-4 sm:py-6">
+  return <div className="col-span-3 min-w-0 px-2 py-4 sm:px-6 sm:py-6">
     <div className="grid gap-1 sm:gap-2" style={{ gridTemplateColumns: `repeat(${segmentCount}, minmax(0, 1fr))` }} role="img" aria-label={`Rating distribution across ${total} rated logs`}>
       {bars}
     </div>
-    <div className="mt-4 grid grid-cols-4 gap-2 sm:mt-6 sm:gap-4">
-      {segments.map((item) => <button key={item.key} type="button" onClick={onStatClick ? () => onStatClick(item.key) : undefined} className={`min-w-0 text-left ${onStatClick ? "focus-visible:outline-2 focus-visible:outline-[#c45b2a]" : "cursor-default"}`}>
-        <span className={`block text-xl font-black tabular-nums sm:text-3xl ${item.text}`}>{item.percentage}%</span>
-        <span className="mt-1 block truncate text-xs text-[#f5f0de]/55 sm:mt-2 sm:text-base">{item.label}</span>
+    <div className="mt-3 grid grid-cols-4 gap-2 sm:mt-4 sm:gap-4">
+      {segments.map((item) => <button key={item.key} type="button" onClick={onStatClick ? () => onStatClick(item.key) : undefined} className={`min-w-0 text-center ${onStatClick ? "focus-visible:outline-2 focus-visible:outline-[#c45b2a]" : "cursor-default"}`}>
+        <span className={`block text-lg font-black tabular-nums sm:text-2xl ${item.text}`}>{item.percentage}%</span>
+        <span className="mt-1 block truncate text-[10px] text-[#f5f0de]/55 sm:mt-2 sm:text-sm">{item.label}</span>
       </button>)}
     </div>
   </div>;
@@ -75,30 +77,27 @@ function RatingDistribution({ stats, onStatClick }: { stats: DetailedUserStats; 
 
 function TopGenres({ items, onItemClick }: { items: StatDistributionItem[]; onItemClick?: (value: string) => void }) {
   const top = items.slice(0, 5);
-  return <div className={`${CARD} ${SURFACE.orange} col-span-2 flex min-h-64 flex-col p-3 sm:min-h-72 sm:p-7`}>
-    <h3 className="text-base font-black tracking-tight text-[#0e0d0b] sm:text-xl">Top genres</h3>
-    {top.length ? <div className="mt-5 flex flex-1 items-center">
-      <div className="grid w-full grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)] items-center gap-2 sm:gap-8">
-        <button type="button" onClick={onItemClick ? () => onItemClick(top[0].label) : undefined} className="min-w-0 text-left focus-visible:outline-2 focus-visible:outline-[#c45b2a]">
-          <span className="block break-words text-xl font-black leading-tight text-[#0e0d0b] sm:text-3xl">{top[0].label}</span>
-          <span className="mt-2 block text-3xl font-black leading-none tracking-normal text-[#0e0d0b] sm:text-5xl">{top[0].percentage}%</span>
-        </button>
-        <div className="space-y-2 sm:space-y-3">
-          {top.slice(1).map((item) => <button key={item.label} type="button" onClick={onItemClick ? () => onItemClick(item.label) : undefined} className="flex w-full items-center justify-between gap-1 text-left focus-visible:outline-2 focus-visible:outline-[#c45b2a] sm:gap-3">
-            <span className="min-w-0 break-words text-[10px] font-bold leading-tight text-[#0e0d0b]/85 sm:text-base">{item.label}</span>
-            <span className="shrink-0 text-sm font-bold leading-none tracking-normal text-[#0e0d0b] sm:text-2xl">{item.percentage}%</span>
-          </button>)}
-        </div>
-      </div>
+  const maxPercentage = Math.max(1, ...top.map((item) => item.percentage));
+  return <div className={`${CARD} ${SURFACE.orange} col-span-2 row-span-2 flex min-h-0 flex-col p-3 sm:p-7`}>
+    <h3 className="text-sm font-black tracking-tight text-[#0e0d0b] sm:text-lg">Top genres</h3>
+    {top.length ? <div className="mt-5 flex flex-1 flex-col justify-center gap-3 sm:gap-4">
+      {top.map((item, index) => <button key={item.label} type="button" onClick={onItemClick ? () => onItemClick(item.label) : undefined} className="grid w-full grid-cols-[minmax(0,7rem)_minmax(0,1fr)_2.75rem] items-center gap-2 text-left focus-visible:outline-2 focus-visible:outline-[#0e0d0b] sm:grid-cols-[minmax(0,10rem)_minmax(0,1fr)_3.5rem] sm:gap-4" aria-label={`${item.label}: ${item.percentage}%`}>
+        <span className={`truncate font-bold leading-tight ${index === 0 ? "text-base text-[#0e0d0b] sm:text-xl" : "text-sm text-[#0e0d0b]/85 sm:text-lg"}`}>{item.label}</span>
+        <span className="block h-3 overflow-hidden rounded-sm bg-black/15 sm:h-4" aria-hidden="true">
+          <span className={`block h-full rounded-sm ${index === 0 ? "bg-[#0e0d0b]" : "bg-[#0e0d0b]/75"}`} style={{ width: `${(item.percentage / maxPercentage) * 100}%` }} />
+        </span>
+        <span className={`text-right tabular-nums ${index === 0 ? "text-base font-black text-[#0e0d0b] sm:text-xl" : "text-sm font-bold text-[#0e0d0b]/85 sm:text-lg"}`}>{item.percentage}%</span>
+      </button>)}
     </div> : <p className="mt-8 text-sm text-[#0e0d0b]/55">Genres will appear as you log titles.</p>}
   </div>;
 }
 
 function SmallMetric({ label, value, tone }: { label: string; value: string | number; tone: StatsTone }) {
   const isLight = tone === "orange" || tone === "cream";
+  const compactValue = String(value).length > 5;
   return <div className={`${CARD} ${SURFACE[tone]} flex min-h-32 flex-col items-center justify-center p-3 text-center sm:p-5`}>
-    <p className={`text-[9px] font-black uppercase tracking-[0.14em] sm:text-[10px] sm:tracking-[0.18em] ${isLight ? "text-[#0e0d0b]/60" : "text-[#f5f0de]/50"}`}>{label}</p>
-    <p className={`mt-3 text-3xl font-black leading-none tracking-[0.08em] sm:text-5xl ${isLight ? "text-[#0e0d0b]" : "text-[#d46b35]"}`}>{value}</p>
+    <p className={`whitespace-nowrap text-[8px] font-black uppercase tracking-[0.12em] sm:text-[10px] sm:tracking-[0.14em] ${isLight ? "text-[#0e0d0b]/60" : "text-[#f5f0de]/50"}`}>{label}</p>
+    <p className={`mt-3 whitespace-nowrap font-black leading-none tabular-nums ${compactValue ? "text-2xl tracking-tight sm:text-3xl lg:text-4xl" : "text-3xl tracking-normal sm:text-4xl"} ${isLight ? "text-[#0e0d0b]" : "text-[#d46b35]"}`}>{value}</p>
   </div>;
 }
 
@@ -129,7 +128,7 @@ function MonthCard({ stats }: { stats: DetailedUserStats }) {
     <h3 className={LABEL}>This month</h3>
     <div className="mt-5 grid w-full grid-cols-2 gap-2">
       <div><p className="text-3xl font-black leading-none text-[#d46b35] sm:text-4xl">{stats.movieCountThisMonth}</p><p className="mt-2 text-xs font-bold text-[#f5f0de]/50">Movies</p></div>
-      <div><p className="text-3xl font-black leading-none text-[#d46b35] sm:text-4xl">{stats.tvCountThisMonth}</p><p className="mt-2 text-xs font-bold text-[#f5f0de]/50">TV shows</p></div>
+      <div><p className="text-3xl font-black leading-none text-[#d46b35] sm:text-4xl">{stats.tvCountThisMonth}</p><p className="mt-2 text-xs font-bold text-[#f5f0de]/50">TV</p></div>
     </div>
   </div>;
 }
@@ -153,14 +152,60 @@ function TheatreRunRate({ stats }: { stats: DetailedUserStats }) {
   </div>;
 }
 
+function RecentlyWatchedCard({ stats }: { stats: DetailedUserStats }) {
+  const item = stats.recentlyWatched;
+  const rating = item?.reaction === 2 ? "Masterpiece" : item?.reaction === 1.5 ? "Average" : item?.reaction === 1 ? "Good" : item?.reaction === 0 ? "Bad" : null;
+  return <div className={`${CARD} ${SURFACE.charcoal} col-span-3 flex min-h-32 items-center gap-4 p-3 sm:min-h-40 sm:gap-6 sm:p-5`}>
+    <div className="relative aspect-[2/3] h-24 shrink-0 overflow-hidden rounded-lg bg-[#0e0d0b] sm:h-32">
+      {item?.posterUrl ? <Image src={item.posterUrl} alt="" fill sizes="80px" className="object-cover" /> : <span className="flex h-full items-center justify-center px-2 text-center text-[9px] font-bold uppercase tracking-wider text-[#f5f0de]/30">No poster</span>}
+    </div>
+    <div className="min-w-0">
+      <p className={LABEL}>Recently watched</p>
+      <h3 className="mt-2 truncate text-lg font-black text-[#f5f0de] sm:text-2xl">{item?.title || "Your latest watch will appear here"}</h3>
+      {item && <div className="mt-2 flex flex-col items-start gap-1.5">
+        {rating && <span className={`${styles.recentBadge} -ml-0.5`}>{rating}</span>}
+        <p className="text-xs text-[#f5f0de]/50 sm:text-sm">{item.subtitle} · {new Date(`${item.value}T00:00:00`).toLocaleDateString("en-US", { day: "numeric", month: "short", year: "numeric" })}</p>
+      </div>}
+    </div>
+  </div>;
+}
+
+function MostWatchedFilmCard({ stats }: { stats: DetailedUserStats }) {
+  const item = stats.mostWatchedFilm;
+  if (!item) return null;
+  return <div className={`${CARD} ${SURFACE.charcoal} relative col-span-1 aspect-[2/3] min-h-0 self-start text-center`}>
+    {item.posterUrl ? <Image src={item.posterUrl} alt="" fill sizes="(max-width: 639px) 33vw, 240px" className="object-cover" /> : null}
+    <div className="absolute inset-0 bg-gradient-to-b from-[#0e0d0b]/75 via-transparent to-[#0e0d0b]/75" />
+    <p className="absolute inset-x-2 top-3 z-10 text-[9px] font-black uppercase tracking-[0.16em] text-[#f5f0de] sm:inset-x-3 sm:top-4 sm:text-[10px]">Most watched film</p>
+    <p className="absolute inset-x-2 bottom-3 z-10 text-xl font-black tabular-nums text-[#d46b35] sm:inset-x-3 sm:bottom-4 sm:text-2xl">{item.watchCount}</p>
+  </div>;
+}
+
+function TopCountriesCard({ items }: { items: StatDistributionItem[] }) {
+  const countries = items.slice(0, 3);
+  if (!countries.length) return null;
+  return <Link href="/passport" className={`${CARD} ${SURFACE.charcoal} col-span-2 flex min-h-44 flex-col justify-center p-4 transition hover:border-[#c45b2a]/60 focus-visible:outline-2 focus-visible:outline-[#c45b2a] sm:min-h-56 sm:p-6`}>
+    <h3 className="text-center text-base font-black text-[#f5f0de] sm:text-lg">Most watched countries</h3>
+    <div className="mt-4 flex w-full justify-center sm:mt-5">
+      {countries.map((item) => {
+        const countryCode = getCountryCode(item.label);
+        return <div key={item.label} className="flex w-1/3 min-w-0 flex-col items-center justify-center gap-2 px-1 text-center sm:gap-3 sm:px-2">
+          {countryCode ? <span className="relative size-14 overflow-hidden rounded-full border border-white/15 shadow-lg sm:size-20 lg:size-24"><Image src={`https://flagcdn.com/w160/${countryCode.toLowerCase()}.png`} alt={`${item.label} flag`} fill sizes="(max-width: 639px) 56px, (max-width: 1023px) 80px, 96px" className="object-cover" /></span> : <span className="flex size-14 items-center justify-center rounded-full bg-white/10 px-1 text-center text-[9px] font-bold text-white sm:size-20 sm:text-xs">{item.label}</span>}
+          <p className="text-xs font-semibold text-[#f5f0de]/75 sm:text-sm">{item.count} {item.count === 1 ? "title" : "titles"}</p>
+        </div>;
+      })}
+    </div>
+  </Link>;
+}
+
 function PeopleCard({ title, items, tone, onItemClick, onViewMore }: { title: string; items: StatDistributionItem[]; tone: StatsTone; onItemClick?: (value: string) => void; onViewMore: () => void }) {
   const top = items.slice(0, 3);
   const isCream = tone === "cream";
   return <div className={`${CARD} ${SURFACE[tone]} flex min-h-48 flex-col p-2 text-center sm:min-h-72 sm:p-6 lg:min-h-80`}>
     <h3 className={`text-[10px] font-black uppercase tracking-[0.22em] ${isCream ? "text-[#c45b2a]" : "text-[#d46b35]"}`}>{title}</h3>
-    {top.length ? <div className="mt-4 grid grid-cols-3 sm:mt-6">
+    {top.length ? <div className="mt-4 grid grid-cols-3 gap-1 sm:mt-6 sm:gap-2">
       {top.map((item) => <button key={item.label} type="button" onClick={onItemClick ? () => onItemClick(item.label) : undefined} className="flex min-w-0 flex-col items-center gap-1.5 px-0.5 focus-visible:outline-2 focus-visible:outline-[#c45b2a] sm:gap-2 sm:px-2">
-        <span className="relative flex aspect-[2/3] w-12 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-[#f5f0de]/10 bg-[#25211d] text-sm font-black text-[#d46b35] sm:w-16 sm:text-lg lg:w-20">
+        <span className="relative flex aspect-[2/3] w-full max-w-12 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-[#f5f0de]/10 bg-[#25211d] text-sm font-black text-[#d46b35] sm:max-w-16 sm:text-lg lg:max-w-20">
           {item.imageUrl ? (
             // eslint-disable-next-line @next/next/no-img-element
             <img loading="lazy" src={item.imageUrl} alt="" className="h-full w-full object-cover" />
@@ -208,28 +253,36 @@ function PeopleRankingModal({ title, items, onClose, onItemClick }: { title: str
 }
 
 function LanguagesCard({ items, onItemClick }: { items: StatDistributionItem[]; onItemClick?: (value: string) => void }) {
+  const languages = items.filter((item) => item.label.trim() && !/^\d+$/.test(item.label.trim())).slice(0, 5);
+  const maxCount = Math.max(1, ...languages.map((item) => item.count));
   return <div className={`${CARD} ${SURFACE.orange} p-4 sm:p-7`}>
-    <h3 className="text-lg font-black text-[#0e0d0b] sm:text-2xl">Top languages</h3>
-    {items.length ? <div className="mt-5 flex gap-4 overflow-x-auto pb-2 sm:grid sm:grid-cols-5 sm:gap-5 sm:overflow-visible sm:pb-0">
-      {items.slice(0, 5).map((item) => <button key={item.label} type="button" onClick={onItemClick ? () => onItemClick(item.label) : undefined} className="w-28 shrink-0 text-left focus-visible:outline-2 focus-visible:outline-[#c45b2a] sm:w-auto sm:min-w-0">
-        <span className="block break-words text-base font-black leading-tight text-[#0e0d0b] sm:text-lg">{item.label}</span>
-        <span className="mt-1 block text-xl font-bold text-[#c45b2a] sm:text-2xl">{item.count}</span>
+    <h3 className="text-base font-black text-[#0e0d0b] sm:text-lg">Top languages</h3>
+    {languages.length ? <div className="mt-5 flex flex-col gap-3 sm:gap-4">
+      {languages.map((item, index) => <button key={item.label} type="button" onClick={onItemClick ? () => onItemClick(item.label) : undefined} className="grid w-full grid-cols-[minmax(0,7rem)_minmax(0,1fr)_2.75rem] items-center gap-2 text-left focus-visible:outline-2 focus-visible:outline-[#0e0d0b] sm:grid-cols-[minmax(0,10rem)_minmax(0,1fr)_3.5rem] sm:gap-4" aria-label={`${item.label}: ${item.count} titles`}>
+        <span className="truncate text-sm font-bold leading-tight text-[#0e0d0b] sm:text-base">{item.label}</span>
+        <span className="block h-3 overflow-hidden rounded-sm bg-black/15 sm:h-4" aria-hidden="true">
+          <span className={`block h-full rounded-sm ${index === 0 ? "bg-[#0e0d0b]" : "bg-[#0e0d0b]/75"}`} style={{ width: `${(item.count / maxCount) * 100}%` }} />
+        </span>
+        <span className="text-right text-sm font-bold tabular-nums text-[#0e0d0b] sm:text-base">{item.count}</span>
       </button>)}
-    </div> : <p className="mt-5 text-sm text-[#0e0d0b]/50">Languages will appear as you log titles.</p>}
+    </div> : <p className="mt-5 text-sm text-[#0e0d0b]/60">Language data isn&apos;t available yet.</p>}
   </div>;
 }
 
 export default function StatsInsights({ stats, onStatClick, onTasteClick, filterAction }: StatsInsightsProps) {
   const [openRanking, setOpenRanking] = useState<"director" | "actor" | null>(null);
   const watchTime = stats.runtimeCoverage
-    ? `${formatWatchDuration(stats.estimatedWatchTimeMinutes)}${stats.runtimeCoverage < stats.watchedCount ? "+" : ""}`
+    ? `${Math.floor(stats.estimatedWatchTimeMinutes / 60)}h${stats.runtimeCoverage < stats.watchedCount ? "+" : ""}`
     : "—";
-  return <section className={`${styles.screenStory} mb-10 rounded-2xl bg-[#0e0d0b] px-3 py-4 sm:px-5 sm:py-6`} aria-labelledby="profile-stats-heading">
-    <div className="mb-5 flex items-center justify-between gap-3"><h2 id="profile-stats-heading" className="text-xl font-black tracking-[-0.04em] text-[#f5f0de] sm:text-2xl">Your screen story</h2>{filterAction}</div>
+  return <section className={`${styles.screenStory} -mx-3 mb-10 w-[calc(100%+1.5rem)] rounded-2xl bg-[#0e0d0b] px-3 py-4 sm:-mx-4 sm:w-[calc(100%+2rem)] sm:px-5 sm:py-6 md:-mx-6 md:w-[calc(100%+3rem)] lg:-mx-8 lg:w-[calc(100%+4rem)]`} aria-label="Profile statistics">
+    {filterAction ? <div className="mb-4 flex justify-end">{filterAction}</div> : null}
     <div className="grid grid-cols-3 gap-2 sm:gap-4">
-      <MetricCard label="Total logs" value={stats.totalLogged} tone="carbon" onClick={onStatClick ? () => onStatClick("all") : undefined} />
-      <MetricCard label="Movies" value={stats.movieCount} tone="charcoal" onClick={onStatClick ? () => onStatClick("movie") : undefined} />
-      <MetricCard label="TV shows" value={stats.tvCount} tone="orange" onClick={onStatClick ? () => onStatClick("tv") : undefined} />
+      <RecentlyWatchedCard stats={stats} />
+      <div className="col-span-3 grid grid-cols-3 gap-2 sm:gap-4">
+        <MetricCard label="Total logs" value={stats.totalLogged} tone="charcoal" onClick={onStatClick ? () => onStatClick("all") : undefined} />
+        <MetricCard label="Movies" value={stats.movieCount} tone="charcoal" onClick={onStatClick ? () => onStatClick("movie") : undefined} />
+        <MetricCard label="TV shows" value={stats.tvCount} tone="orange" onClick={onStatClick ? () => onStatClick("tv") : undefined} />
+      </div>
       <RatingDistribution stats={stats} onStatClick={onStatClick} />
       <TopGenres items={stats.genreDistribution} onItemClick={onTasteClick ? (value) => onTasteClick("genre", value) : undefined} />
       <div className="grid grid-rows-2 gap-2 sm:gap-4">
@@ -239,6 +292,8 @@ export default function StatsInsights({ stats, onStatClick, onTasteClick, filter
       <VerdictCard stats={stats} onStatClick={onStatClick} />
       <MonthCard stats={stats} />
       <TheatreRunRate stats={stats} />
+      <MostWatchedFilmCard stats={stats} />
+      <TopCountriesCard items={stats.passportCountryDistribution} />
       <div className="col-span-3 grid grid-cols-2 gap-2 sm:gap-4">
         <PeopleCard title="Top directors" items={stats.topDirectors} tone="charcoal" onItemClick={onTasteClick ? (value) => onTasteClick("director", value) : undefined} onViewMore={() => setOpenRanking("director")} />
         <PeopleCard title="Top actors" items={stats.topActors} tone="cream" onItemClick={onTasteClick ? (value) => onTasteClick("actor", value) : undefined} onViewMore={() => setOpenRanking("actor")} />

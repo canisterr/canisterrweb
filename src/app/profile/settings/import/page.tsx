@@ -10,7 +10,7 @@ import { SettingLine, SettingsGroup, SettingsMessage } from "../settings-ui";
 import { auth, db } from "@/lib/firebase";
 import { createImportedMovieLogs } from "@/lib/logs";
 import { scheduleHonoursRecalculation } from "@/lib/honours-client";
-import { searchMoviesForImport } from "@/lib/tmdb";
+import { searchMoviesForImportBatch } from "@/lib/tmdb";
 import { getTmdbPosterUrl } from "@/lib/performance";
 import { getAuthorizedListData } from "@/lib/authorized-list-data";
 import type { MovieLog, TMDBMovie } from "@/types";
@@ -207,6 +207,31 @@ export default function SettingsImportPage() {
       const matchCache = new Map<string, TMDBMovie | null>();
       const candidateCache = new Map<string, TMDBMovie[]>();
 
+      const searches = Array.from(new Map(rows.flatMap((row) => {
+        const title = row.name?.trim();
+        const rating = parseRatingValue(row.rating);
+        if (!title || rating === null) return [];
+        const rawYear = row.year?.trim() || "";
+        const year = /^\d{4}$/.test(rawYear) ? Number(rawYear) : undefined;
+        const query = title.replace(/\(\d{4}\)\s*$/, "").trim();
+        return [[`${normalizeTitle(query)}-${year || ""}`, { query, year }] as const];
+      })).values());
+      const searchResults = await searchMoviesForImportBatch(searches);
+      const searchResultsByKey = new Map(searches.map((search, index) => [
+        `${normalizeTitle(search.query)}-${search.year || ""}`,
+        searchResults[index],
+      ]));
+      const fallbackSearches = Array.from(new Map(searches.filter((search) => {
+        if (!search.year) return false;
+        const targetTitle = normalizeTitle(search.query);
+        return !(searchResultsByKey.get(`${normalizeTitle(search.query)}-${search.year}`) || []).some((movie) =>
+          normalizeTitle(movie.title || "") === targetTitle &&
+          (movie.release_date?.slice(0, 4) === String(search.year) || !movie.release_date?.slice(0, 4))
+        );
+      }).map((search) => [normalizeTitle(search.query), { query: search.query }] as const)).values());
+      const fallbackResults = await searchMoviesForImportBatch(fallbackSearches);
+      const fallbackResultsByKey = new Map(fallbackSearches.map((search, index) => [normalizeTitle(search.query), fallbackResults[index]]));
+
       for (const [rowIndex, row] of rows.entries()) {
         const title = row.name?.trim();
         const ratingValue = parseRatingValue(row.rating);
@@ -224,8 +249,7 @@ export default function SettingsImportPage() {
         let candidateResults: TMDBMovie[] = candidateCache.get(matchKey) || [];
 
         if (!matchCache.has(matchKey)) {
-          const searchQuery = title.replace(/\(\d{4}\)\s*$/, "").trim();
-          const results = await searchMoviesForImport(searchQuery, targetYear ? Number(targetYear) : undefined);
+          const results = searchResultsByKey.get(`${normalizeTitle(title.replace(/\(\d{4}\)\s*$/, "").trim())}-${targetYear}`) || [];
           candidateResults = results;
           const exactYearMatch = results
             .map((movie) => {
@@ -240,18 +264,16 @@ export default function SettingsImportPage() {
             .filter((entry) => entry.score >= 0)
             .sort((a, b) => b.score - a.score);
           match = exactYearMatch[0]?.movie || (!targetYear ? results[0] : null) || null;
-
-          // TMDB sometimes omits the release year. Retry without the year, but
-          // only accept an exact title with the requested year or no year at all.
           if (!match && targetYear) {
-            const fallbackResults = await searchMoviesForImport(searchQuery);
-            candidateResults = Array.from(new Map([...results, ...fallbackResults].map((movie) => [movie.id, movie])).values());
-            match = fallbackResults.find((movie) => {
+            const fallback = fallbackResultsByKey.get(normalizeTitle(title.replace(/\(\d{4}\)\s*$/, "").trim())) || [];
+            candidateResults = Array.from(new Map([...results, ...fallback].map((movie) => [movie.id, movie])).values());
+            match = fallback.find((movie) => {
               const sameTitle = normalizeTitle(movie.title || "") === targetTitle;
               const movieYear = movie.release_date?.split("-")[0] || "";
               return sameTitle && (!movieYear || movieYear === targetYear);
             }) || null;
           }
+
           matchCache.set(matchKey, match);
           candidateCache.set(matchKey, candidateResults);
         }

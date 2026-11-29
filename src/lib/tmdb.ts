@@ -581,6 +581,48 @@ export async function searchMoviesForImport(query: string, year?: number) {
   return results;
 }
 
+/** Search many Letterboxd titles through one Vercel request per 40 titles. */
+export async function searchMoviesForImportBatch(
+  searches: Array<{ query: string; year?: number }>
+): Promise<TMDBMovie[][]> {
+  const unique = Array.from(new Map(searches.map((search) => {
+    const cacheQuery = search.year ? `${search.query.trim()} ${search.year}` : search.query.trim();
+    return [getSearchCacheKey("movie-import", cacheQuery, 1), { ...search, cacheKey: getSearchCacheKey("movie-import", cacheQuery, 1) }];
+  })).values());
+  const results = new Map<string, TMDBMovie[]>();
+  const missing = unique.filter((search) => {
+    const cached = readBrowserCacheEntry<TMDBMovie[]>(search.cacheKey);
+    if (cached && !cached.isStale) results.set(search.cacheKey, cached.value || []);
+    return !cached || cached.isStale;
+  });
+
+  for (let offset = 0; offset < missing.length; offset += 40) {
+    const batch = missing.slice(offset, offset + 40);
+    const response = await fetch("/api/tmdb/import-search", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ searches: batch.map(({ query, year }) => ({ query, year })) }),
+    });
+    if (!response.ok) throw new Error("Could not search movie titles for this import.");
+    const data = await response.json() as { results?: Array<{ results?: TMDBMovie[]; error?: string }> };
+    if (!Array.isArray(data.results) || data.results.length !== batch.length) {
+      throw new Error("Movie search returned an invalid response.");
+    }
+    data.results.forEach((entry, index) => {
+      if (entry.error) throw new Error(entry.error);
+      const movies = Array.isArray(entry.results) ? entry.results : [];
+      const search = batch[index];
+      results.set(search.cacheKey, movies);
+      writeBrowserCache(search.cacheKey, movies, SEARCH_CACHE_TTL_MS);
+    });
+  }
+
+  return searches.map((search) => {
+    const cacheQuery = search.year ? `${search.query.trim()} ${search.year}` : search.query.trim();
+    return results.get(getSearchCacheKey("movie-import", cacheQuery, 1)) || [];
+  });
+}
+
 export async function discoverMoviesByProductionCountry(countryCode: string): Promise<TMDBMovie[]> {
   if (!/^[A-Z]{2}$/.test(countryCode)) return [];
   try {

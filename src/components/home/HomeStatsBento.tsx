@@ -394,24 +394,20 @@ export default function HomeStatsBento({ user, logs }: { user: User; logs: Movie
       </div>
 
       <div className="grid grid-cols-3 gap-2 sm:gap-4">
-        <Link href={recent ? `/logs/${recent.log.id}` : "/logs"} className={`${CARD} group relative col-span-3 flex min-h-52 items-stretch border-white/15 transition duration-300 hover:border-white/35 sm:min-h-60`} style={{ backgroundColor: recentPosterAccent.background }}>
-          <div className="relative m-4 aspect-[2/3] w-24 shrink-0 overflow-hidden rounded-xl border border-white/15 bg-white/5 shadow-2xl sm:m-5 sm:w-32">
+        <Link href={recent ? `/logs/${recent.log.id}` : "/logs"} className={`${CARD} group relative col-span-3 flex min-h-44 items-center gap-1 border-white/15 transition duration-300 hover:border-white/35 sm:min-h-64 sm:gap-0`} style={{ backgroundColor: recentPosterAccent.background }}>
+          <div className="relative m-4 aspect-[2/3] w-24 shrink-0 overflow-hidden rounded-xl border border-white/15 bg-white/5 shadow-2xl sm:m-5 sm:w-36">
             {recent?.posterUrl ? <Image src={recent.posterUrl} alt="" fill sizes="128px" className="object-cover" placeholder="blur" blurDataURL={getBlurDataUrl()} /> : <span className="absolute inset-0 flex items-center justify-center text-[10px] font-bold uppercase tracking-widest text-white">No poster</span>}
           </div>
-          <div className="relative flex min-w-0 flex-1 flex-col justify-between gap-4 py-5 pl-4 pr-4 sm:py-6 sm:pl-6 sm:pr-8">
-            <div className="flex min-w-0 flex-col items-start gap-2">
+          <div className="relative flex min-w-0 flex-1 flex-col justify-center gap-3 py-5 pl-2 pr-4 sm:gap-4 sm:py-7 sm:pl-4 sm:pr-8">
+            <div className="flex min-w-0 flex-col items-start gap-2 sm:gap-3">
               <p className={styles.recentEyebrow}>Recently watched</p>
-              <div className="mt-3 flex w-full flex-col items-start gap-2 sm:mt-4">
-                <h3 className={`${styles.recentTitle} break-words text-white`}>{logs === null ? "Loading your diary…" : recent?.title || (recent ? "Your latest log" : "Your next watch starts here")}</h3>
-                {recent && <p className={styles.recentMeta}>{recent.log.content_type === "tv" ? "TV show" : "Movie"}{recent.releaseYear ? ` · ${recent.releaseYear}` : ""}</p>}
-              </div>
+              <h3 className={`${styles.recentTitle} break-words text-white`}>{logs === null ? "Loading your diary…" : recent?.title || (recent ? "Your latest log" : "Your next watch starts here")}</h3>
+              {recent && <div className="flex min-w-0 flex-col items-start gap-2 sm:gap-1">
+                {verdict && <span className={`${styles.recentBadge} -ml-0.5`}>{verdict}</span>}
+                <p className={styles.recentMeta}>{recent.log.content_type === "tv" ? "TV" : "Movie"}{recentDate ? ` · ${recentDate}` : ""}</p>
+              </div>}
             </div>
-            {recent ? (
-              <div className="flex flex-wrap items-center gap-2 sm:gap-3">
-                {verdict ? <span className={styles.recentBadge}>{verdict}</span> : null}
-                <span className={styles.recentDate}>{recentDate}</span>
-              </div>
-            ) : <p className="text-sm text-white">Log a movie or show to begin your story.</p>}
+            {!recent && <p className="text-sm text-white/75">Log a movie or show to begin your story.</p>}
           </div>
         </Link>
 
@@ -426,19 +422,18 @@ export default function HomeStatsBento({ user, logs }: { user: User; logs: Movie
           {topGenres.length > 0 && (
           <div className={`${CARD} ${SURFACE.orange} col-span-2 row-span-2 flex min-h-0 flex-col p-3 sm:p-7`}>
             <h3 className="text-sm font-black tracking-tight text-[#0e0d0b] sm:text-lg">Top genres</h3>
-              <div className="mt-5 flex flex-1 flex-col justify-center">
-                <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)] items-center gap-2 sm:gap-8">
-                  <div className="min-w-0 text-left">
-                    <p className="break-words text-2xl font-black leading-tight tracking-[-0.04em] text-[#0e0d0b] sm:text-4xl">{topGenres[0][0]}</p>
-                    <p className="mt-2 text-4xl font-black leading-none tracking-[-0.04em] text-[#0e0d0b] sm:text-6xl">{Math.round(topGenres[0][1] / genreTotal * 100)}<span className="text-[0.62em]">%</span></p>
-                  </div>
-                  <div className="space-y-3 border-l border-[#0e0d0b]/20 pl-3 sm:space-y-5 sm:pl-6">
-                    {topGenres.slice(1).map(([genre, count]) => <div key={genre} className="flex items-center justify-between gap-1 sm:gap-3">
-                      <span className="min-w-0 truncate text-xs font-bold text-[#0e0d0b]/85 sm:text-lg">{genre}</span>
-                      <span className="shrink-0 text-lg font-black tabular-nums text-[#0e0d0b] sm:text-2xl">{Math.round(count / genreTotal * 100)}%</span>
-                    </div>)}
-                  </div>
-                </div>
+              <div className="mt-5 flex flex-1 flex-col justify-center gap-3 sm:gap-4" aria-label="Top genres bar graph">
+                {topGenres.map(([genre, count], index) => {
+                  const percentage = Math.round(count / genreTotal * 100);
+                  const maxPercentage = (topGenres[0][1] / genreTotal) * 100;
+                  return <div key={genre} className="grid grid-cols-[minmax(0,7rem)_minmax(0,1fr)_2.75rem] items-center gap-2 sm:grid-cols-[minmax(0,10rem)_minmax(0,1fr)_3.5rem] sm:gap-4">
+                    <span className={`truncate font-bold leading-tight ${index === 0 ? "text-base text-[#0e0d0b] sm:text-xl" : "text-sm text-[#0e0d0b]/85 sm:text-lg"}`}>{genre}</span>
+                    <span className="block h-3 overflow-hidden rounded-sm bg-black/15 sm:h-4" aria-hidden="true">
+                      <span className={`block h-full rounded-sm ${index === 0 ? "bg-[#0e0d0b]" : "bg-[#0e0d0b]/75"}`} style={{ width: `${(percentage / maxPercentage) * 100}%` }} />
+                    </span>
+                    <span className={`text-right tabular-nums ${index === 0 ? "text-base font-black text-[#0e0d0b] sm:text-xl" : "text-sm font-bold text-[#0e0d0b]/85 sm:text-lg"}`}>{percentage}%</span>
+                  </div>;
+                })}
               </div>
           </div>
           )}

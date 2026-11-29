@@ -82,7 +82,7 @@ function formatMonthTitle(date: Date): string {
 
 function formatMonthName(date: Date): string {
   return new Intl.DateTimeFormat("en-US", {
-    month: "long",
+    month: "short",
   }).format(date);
 }
 
@@ -118,9 +118,9 @@ function formatTicketDate(dateStr: string): string {
   if (Number.isNaN(date.getTime())) return dateStr;
   return new Intl.DateTimeFormat("en-GB", {
     year: "numeric",
-    month: "long",
-    day: "numeric",
-  }).format(date);
+    month: "short",
+    day: "2-digit",
+  }).format(date).toUpperCase();
 }
 
 function getReleaseYearLabel(
@@ -437,7 +437,7 @@ function TicketLogCard({
           ) : null}
         </div>
 
-        <div className="mt-1.5 flex flex-wrap items-center gap-1 overflow-hidden sm:mt-2 sm:gap-1.5">
+        <div className="mt-3 flex flex-wrap items-center gap-1 overflow-hidden sm:mt-3 sm:gap-1.5">
           {log.reaction != null ? (
             <span
               className="inline-flex min-w-0 border-l-2 border-current pl-1.5 text-[9px] font-black uppercase tracking-[0.12em] sm:text-[10px]"
@@ -966,8 +966,8 @@ export default function LogsPage() {
 
         <div className="space-y-5 lg:grid lg:grid-cols-[minmax(0,1.12fr)_minmax(22rem,0.88fr)] lg:items-start lg:gap-5 lg:space-y-0">
           <div className="space-y-4 lg:col-span-2">
-            <div className="grid grid-cols-2 items-center gap-x-3 gap-y-3 px-1 py-2 sm:grid-cols-[auto_minmax(0,1fr)_auto] sm:gap-x-4 sm:px-2">
-              <div className="col-start-1 row-start-2 flex items-center gap-2 sm:row-start-1">
+            <div className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-2 px-1 py-2 sm:gap-x-4 sm:px-2">
+              <div className="col-start-1 row-start-1 flex items-center gap-1.5 sm:gap-2">
                 <button
                   onClick={() => setCurrentMonth((prev) => new Date(prev.getFullYear(), prev.getMonth() - 1, 1))}
                   className="flex h-11 w-11 items-center justify-center rounded-full border border-white/10 bg-white/5 text-[#f5f0de] shadow-sm transition hover:bg-white/10 sm:h-12 sm:w-12"
@@ -984,8 +984,8 @@ export default function LogsPage() {
                 </button>
               </div>
 
-              <div className="col-span-2 col-start-1 row-start-1 min-w-0 text-center sm:col-span-1 sm:col-start-2">
-                <h2 className="text-[clamp(2rem,11vw,3rem)] font-black uppercase leading-none tracking-[-0.025em] text-[#f5f0de] sm:text-4xl sm:tracking-normal lg:text-5xl">
+              <div className="col-start-2 row-start-1 min-w-0 text-center">
+                <h2 className="text-[clamp(1.5rem,7vw,2.5rem)] font-black uppercase leading-none tracking-[-0.025em] text-[#f5f0de] sm:text-4xl sm:tracking-normal lg:text-5xl">
                   {formatMonthName(currentMonth)}
                 </h2>
                 <p className="mt-1 text-[10px] font-bold uppercase tracking-[0.28em] text-[#ffb36b] sm:text-xs">
@@ -993,7 +993,7 @@ export default function LogsPage() {
                 </p>
               </div>
 
-              <div className="col-start-2 row-start-2 flex items-center justify-self-end rounded-full border border-white/10 bg-white/[0.03] p-1 sm:col-start-3 sm:row-start-1">
+              <div className="col-start-3 row-start-1 flex items-center justify-self-end rounded-full border border-white/10 bg-white/[0.03] p-1">
                 <button
                   onClick={() => setViewMode("diary")}
                   className={`flex h-10 w-10 items-center justify-center rounded-full transition sm:h-11 sm:w-11 ${
@@ -1035,7 +1035,7 @@ export default function LogsPage() {
                   <div className="grid grid-cols-7 bg-[#111111]">
                     {calendarCells.map((cell) => {
                       if (!cell.inMonth || !cell.date) {
-                        return <div key={cell.key} className="min-h-[6.25rem] border-b border-r border-white/10 bg-white/[0.02] sm:min-h-[9rem]" />;
+                        return <div key={cell.key} className="aspect-[2/3] border-b border-r border-white/10 bg-white/[0.02]" />;
                       }
 
                       const day = cell.date.getDate();
@@ -1054,7 +1054,7 @@ export default function LogsPage() {
                             setSelectedDay((prev) => (prev === dayKey ? null : dayKey));
                             scrollToListSection();
                           }}
-                          className={`group relative min-h-[6.25rem] overflow-hidden border-b border-r border-white/10 text-left transition sm:min-h-[9rem] ${
+                          className={`group relative aspect-[2/3] overflow-hidden border-b border-r border-white/10 text-left transition ${
                             isSelected
                               ? "bg-orange-500/10 shadow-[inset_0_0_0_2px_rgba(255,122,26,0.55)]"
                               : dayLogsInCell.length > 0

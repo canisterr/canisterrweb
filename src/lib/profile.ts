@@ -66,6 +66,8 @@ export interface DetailedUserStats {
   worldMapCoveragePercentage: number;
   hiddenGemsCount: number;
   oldestMovieWatched: StatHighlightItem | null;
+  recentlyWatched: (StatHighlightItem & { reaction: MovieLog["reaction"] }) | null;
+  mostWatchedFilm: (StatHighlightItem & { watchCount: number }) | null;
   newestReleaseWatched: StatHighlightItem | null;
   mostPopularMovieWatched: StatHighlightItem | null;
   leastPopularMovieWatched: StatHighlightItem | null;
@@ -156,7 +158,7 @@ function createDistribution(
 
 function formatLanguageName(value: string | null | undefined): string {
   const trimmed = (value || "").trim();
-  if (!trimmed) return "Unknown";
+  if (!trimmed || /^\d+$/.test(trimmed)) return "Unknown";
 
   if (trimmed.length <= 3 && /^[a-z]{2,3}$/i.test(trimmed) && typeof Intl !== "undefined" && "DisplayNames" in Intl) {
     try {
@@ -535,6 +537,7 @@ export async function getDetailedUserStats(
     const currentMonthKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
 
     const duplicateCounts = new Map<string, number>();
+    const countryCountedMovieIds = new Set<number>();
     const hiddenGemMovieIds = new Set<number>();
     let oldestMovieWatched: StatHighlightItem | null = null;
     let newestReleaseWatched: StatHighlightItem | null = null;
@@ -587,6 +590,32 @@ export async function getDetailedUserStats(
       log,
       content: contentByKey.get(`${log.content_type}-${log.content_id}`) ?? null,
     }));
+
+    const recentEntry = contentEntries.slice().sort((a, b) =>
+      b.log.watched_date.localeCompare(a.log.watched_date) || b.log.created_at.localeCompare(a.log.created_at)
+    )[0];
+    const recentlyWatched: DetailedUserStats["recentlyWatched"] = recentEntry ? {
+      title: recentEntry.log.content_summary?.title || recentEntry.log.title_snapshot || recentEntry.content?.title || (recentEntry.content as any)?.name || "Your latest watch",
+      subtitle: recentEntry.log.content_type === "tv" ? "TV" : "Movie",
+      value: recentEntry.log.watched_date,
+      posterUrl: recentEntry.log.content_summary?.poster_url || recentEntry.log.poster_url_snapshot || recentEntry.content?.poster_url || null,
+      reaction: recentEntry.log.reaction,
+    } : null;
+
+    const filmWatchCounts = new Map<number, number>();
+    watchedLogs.forEach((log) => {
+      if (log.content_type === "movie") filmWatchCounts.set(log.content_id, (filmWatchCounts.get(log.content_id) || 0) + 1);
+    });
+    const mostWatchedFilmEntry = contentEntries
+      .filter(({ log }) => log.content_type === "movie")
+      .sort((a, b) => (filmWatchCounts.get(b.log.content_id) || 0) - (filmWatchCounts.get(a.log.content_id) || 0) || b.log.watched_date.localeCompare(a.log.watched_date))[0];
+    const mostWatchedFilm = mostWatchedFilmEntry ? {
+      title: mostWatchedFilmEntry.log.content_summary?.title || mostWatchedFilmEntry.log.title_snapshot || mostWatchedFilmEntry.content?.title || (mostWatchedFilmEntry.content as any)?.name || "Most watched film",
+      subtitle: "Most watched film",
+      value: `${filmWatchCounts.get(mostWatchedFilmEntry.log.content_id)} ${filmWatchCounts.get(mostWatchedFilmEntry.log.content_id) === 1 ? "watch" : "watches"}`,
+      posterUrl: mostWatchedFilmEntry.log.content_summary?.poster_url || mostWatchedFilmEntry.log.poster_url_snapshot || mostWatchedFilmEntry.content?.poster_url || null,
+      watchCount: filmWatchCounts.get(mostWatchedFilmEntry.log.content_id) || 0,
+    } : null;
 
     for (const { log, content } of contentEntries) {
       const key = `${log.content_type}-${log.content_id}`;
@@ -688,8 +717,9 @@ export async function getDetailedUserStats(
           const movieLanguageLabel = formatLanguageName(content.language || null);
           const popularityValue = Number((content as Content & { popularity?: number | null }).popularity);
 
-          if (countryLabel !== "Unknown") {
+          if (countryLabel !== "Unknown" && !countryCountedMovieIds.has(log.content_id)) {
             countryCounts[countryLabel] = (countryCounts[countryLabel] || 0) + 1;
+            countryCountedMovieIds.add(log.content_id);
           }
 
           if (movieLanguageLabel !== "Unknown") {
@@ -798,6 +828,8 @@ export async function getDetailedUserStats(
       worldMapCoveragePercentage: Math.round((Object.keys(countryCounts).length / 195) * 100),
       hiddenGemsCount: hiddenGemMovieIds.size,
       oldestMovieWatched,
+      recentlyWatched,
+      mostWatchedFilm,
       newestReleaseWatched,
       mostPopularMovieWatched,
       leastPopularMovieWatched,
@@ -844,6 +876,8 @@ export async function getDetailedUserStats(
       worldMapCoveragePercentage: 0,
       hiddenGemsCount: 0,
       oldestMovieWatched: null,
+      recentlyWatched: null,
+      mostWatchedFilm: null,
       newestReleaseWatched: null,
       mostPopularMovieWatched: null,
       leastPopularMovieWatched: null,

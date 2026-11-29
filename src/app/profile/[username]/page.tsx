@@ -1624,19 +1624,19 @@ function ProfilePageInner() {
 
   const dateFilterControl = <div className="relative flex shrink-0 items-center gap-2">
     {dateRangePreset !== "all" && <span className="hidden text-xs font-medium text-[#0e0d0b]/60 sm:inline">{dateRangePreset === "month" ? "This month" : dateRangePreset === "year" ? "This year" : customStartDate || customEndDate ? `${customStartDate || "Start"} – ${customEndDate || "Today"}` : "Custom range"}</span>}
-    <button type="button" onClick={() => setDateFilterOpen((open) => !open)} aria-label="Filter watch dates" aria-expanded={dateFilterOpen} className={`flex h-10 w-10 items-center justify-center rounded-full border transition ${dateRangePreset !== "all" ? "border-[#c45b2a] bg-[#c45b2a] text-black" : "border-[#0e0d0b]/20 bg-white/50 text-[#0e0d0b] hover:border-[#c45b2a]/50"}`}><Filter className="h-4 w-4" /></button>
-    {dateFilterOpen && <div className="absolute right-0 top-12 z-40 w-[min(22rem,calc(100vw-2rem))] rounded-xl border border-[#e5dac6] bg-[#f5f0de] p-3 text-[#0e0d0b] shadow-[0_18px_45px_rgba(0,0,0,0.3)]">
-      <div className="mb-2 flex items-center justify-between"><h3 className="text-sm font-bold text-[#0e0d0b]">Watch dates</h3><button type="button" onClick={() => setDateFilterOpen(false)} aria-label="Close date filter" className="rounded-full p-1 text-[#0e0d0b]/55 hover:bg-[#0e0d0b]/10 hover:text-black"><X className="h-4 w-4" /></button></div>
+    <button type="button" onClick={() => setDateFilterOpen((open) => !open)} aria-label="Filter watch dates" aria-expanded={dateFilterOpen} className={`inline-flex h-10 w-10 items-center justify-center rounded-full border !text-black transition ${dateRangePreset !== "all" || dateFilterOpen ? "border-[#ff7a1a] bg-[#ff7a1a]" : "border-[#f5f0de]/70 bg-[#f5f0de] hover:bg-white"}`}><Filter className="h-4 w-4 text-black" /></button>
+    {dateFilterOpen && <div className="absolute right-0 top-12 z-40 w-[min(22rem,calc(100vw-2rem))] rounded-xl border border-white/10 bg-[#0e0d0b] p-3 text-[#f5f0de] shadow-[0_18px_45px_rgba(0,0,0,0.5)]">
+      <div className="mb-2 flex items-center justify-between"><h3 className="text-sm font-bold text-[#f5f0de]">Watch dates</h3><button type="button" onClick={() => setDateFilterOpen(false)} aria-label="Close date filter" className="rounded-full p-1 text-[#f5f0de]/55 hover:bg-white/10 hover:text-white"><X className="h-4 w-4" /></button></div>
       <div className="space-y-1">
         {([ ["all", "All time"], ["month", "This month"], ["year", "This year"], ["custom", "Custom range"] ] as const).map(([value, label]) => (
-          <button key={value} type="button" onClick={() => { setDateRangePreset(value); if (value !== "custom") setDateFilterOpen(false); }} aria-pressed={dateRangePreset === value} className={`block w-full rounded-lg px-3 py-2 text-left text-sm transition ${dateRangePreset === value ? "bg-[#c45b2a] font-bold text-black" : "text-[#0e0d0b]/75 hover:bg-[#0e0d0b]/5 hover:text-black"}`}>{label}</button>
+          <button key={value} type="button" onClick={() => { setDateRangePreset(value); if (value !== "custom") setDateFilterOpen(false); }} aria-pressed={dateRangePreset === value} className={`block w-full rounded-lg px-3 py-2 text-left text-sm transition ${dateRangePreset === value ? "bg-[#ff7a1a] font-bold text-black" : "text-[#f5f0de]/75 hover:bg-white/5 hover:text-white"}`}>{label}</button>
         ))}
       </div>
-      {dateRangePreset === "custom" && <div className="mt-3 grid grid-cols-2 gap-3 border-t border-[#0e0d0b]/10 pt-3">
-        <label className="min-w-0 text-xs font-medium text-[#0e0d0b]/65">From<input type="date" value={customStartDate} max={customEndDate || undefined} onChange={(event) => setCustomStartDate(event.target.value)} className="mt-1 block w-full rounded-lg border border-[#0e0d0b]/15 bg-white px-2 py-2 text-xs text-[#0e0d0b] outline-none [color-scheme:light] focus:border-[#c45b2a]" /></label>
-        <label className="min-w-0 text-xs font-medium text-[#0e0d0b]/65">To<input type="date" value={customEndDate} min={customStartDate || undefined} onChange={(event) => setCustomEndDate(event.target.value)} className="mt-1 block w-full rounded-lg border border-[#0e0d0b]/15 bg-white px-2 py-2 text-xs text-[#0e0d0b] outline-none [color-scheme:light] focus:border-[#c45b2a]" /></label>
+      {dateRangePreset === "custom" && <div className="mt-3 grid grid-cols-2 gap-3 border-t border-white/10 pt-3">
+        <label className="min-w-0 text-xs font-medium text-[#f5f0de]/65">From<input type="date" value={customStartDate} max={customEndDate || undefined} onChange={(event) => setCustomStartDate(event.target.value)} className="mt-1 block w-full rounded-lg border border-white/15 bg-black px-2 py-2 text-xs text-[#f5f0de] outline-none [color-scheme:dark] focus:border-[#ff7a1a]" /></label>
+        <label className="min-w-0 text-xs font-medium text-[#f5f0de]/65">To<input type="date" value={customEndDate} min={customStartDate || undefined} onChange={(event) => setCustomEndDate(event.target.value)} className="mt-1 block w-full rounded-lg border border-white/15 bg-black px-2 py-2 text-xs text-[#f5f0de] outline-none [color-scheme:dark] focus:border-[#ff7a1a]" /></label>
       </div>}
-      {invalidDateRange && <p className="mt-2 text-xs text-rose-800">The end date must be on or after the start date.</p>}
+      {invalidDateRange && <p className="mt-2 text-xs text-rose-300">The end date must be on or after the start date.</p>}
     </div>}
   </div>;
 
@@ -1655,7 +1655,7 @@ function ProfilePageInner() {
           {displayListError}
         </div>
       )}
-      <div className="relative z-10 mx-auto w-full max-w-7xl px-4 py-6 pb-[calc(8rem+env(safe-area-inset-bottom))] sm:px-6 sm:pb-12 lg:px-8">
+      <div className="relative z-10 mx-auto w-full max-w-[1600px] px-0 py-6 pb-[calc(8rem+env(safe-area-inset-bottom))] sm:pb-12">
         <div className="mb-5 flex items-center justify-between gap-3">
           <button
             onClick={() => router.push("/dashboard")}
@@ -1910,7 +1910,7 @@ function ProfilePageInner() {
                     href="/passport"
                     className="inline-flex w-full min-w-0 items-center justify-center rounded-full border border-[#ff7a1a]/35 bg-[#ff7a1a]/10 px-2 py-2 text-[11px] font-black text-[#ffd7b0] transition hover:bg-[#ff7a1a]/16 sm:w-auto sm:px-5 sm:py-2.5 sm:text-sm"
                   >
-                    Cine Passport ↗
+                    Cine Passport
                   </Link>
                 </>
               ) : (
@@ -2372,7 +2372,7 @@ function ProfilePageInner() {
         {activeProfileTab === "stats" && canShowStatsTab && (
           <div className="space-y-6" aria-busy={statsLoading}>
             {!stats ? (
-              <div><div className="mb-5 flex items-center justify-between gap-3"><h2 className="text-xl font-black text-[#f5f0de]">Your screen story</h2>{dateFilterControl}</div><div className="rounded-xl border border-white/10 bg-black p-6 text-sm text-white/55 sm:rounded-2xl">Loading stats...</div></div>
+              <div><div className="mb-4 flex justify-end">{dateFilterControl}</div><div className="rounded-xl border border-white/10 bg-black p-6 text-sm text-white/55 sm:rounded-2xl">Loading stats...</div></div>
             ) : (
               <StatsInsights
                 stats={stats}
