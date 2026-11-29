@@ -37,7 +37,6 @@ export default function PwaBottomNav() {
                 aria-label={label}
                 className="group relative flex min-h-[3.4rem] flex-col items-center justify-center gap-1 rounded-[22px] px-1 py-1 text-center transition-transform duration-200 active:scale-[0.97]"
               >
-                <span className={`absolute inset-x-2 top-1 h-px rounded-full transition-opacity duration-200 ${active ? "bg-[#ff7a1a]/40 opacity-100" : "bg-transparent opacity-0"}`} />
                 <Icon className={`h-[18px] w-[18px] transition-colors duration-200 ${active ? "text-[#ff7a1a]" : "text-white/55 group-hover:text-white/72"}`} strokeWidth={1.8} />
                 <span className={`text-[10px] leading-none tracking-[0.01em] transition-colors duration-200 ${active ? "font-medium text-[#ff7a1a]" : "font-normal text-white/58 group-hover:text-white/74"}`}>{label}</span>
                 <span className={`absolute bottom-0.5 h-1.5 w-1.5 rounded-full bg-[#ff7a1a] shadow-[0_0_10px_rgba(255,122,26,0.8)] transition-all duration-200 ${active ? "scale-100 opacity-100" : "scale-50 opacity-0"}`} />
