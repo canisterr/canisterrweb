@@ -404,7 +404,7 @@ export default function HomeStatsBento({ user, logs }: { user: User; logs: Movie
               <h3 className={`${styles.recentTitle} break-words text-white`}>{logs === null ? "Loading your diary…" : recent?.title || (recent ? "Your latest log" : "Your next watch starts here")}</h3>
               {recent && <div className="flex min-w-0 flex-col items-start gap-2 sm:gap-1">
                 {verdict && <span className={`${styles.recentBadge} -ml-0.5`}>{verdict}</span>}
-                <p className={styles.recentMeta}>{recent.log.content_type === "tv" ? "TV" : "Movie"}{recentDate ? ` · ${recentDate}` : ""}</p>
+                <p className={`${styles.recentMeta} ml-0.5`}>{recent.log.content_type === "tv" ? "TV" : "Movie"}{recentDate ? ` · ${recentDate}` : ""}</p>
               </div>}
             </div>
             {!recent && <p className="text-sm text-white/75">Log a movie or show to begin your story.</p>}
