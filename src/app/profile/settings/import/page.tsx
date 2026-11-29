@@ -356,7 +356,7 @@ export default function SettingsImportPage() {
     setBusy(true);
     setError("");
     try {
-      const results = await searchMoviesForImport(row.searchText.trim());
+      const [results = []] = await searchMoviesForImportBatch([{ query: row.searchText.trim() }]);
       setPendingMatches((current) => current.map((item) => item.id === rowId
         ? { ...item, options: results.slice(0, 8), selectedId: null }
         : item));
