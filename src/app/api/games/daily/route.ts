@@ -6,6 +6,7 @@ import { expandGameCategoryCatalogue } from "@/lib/games/category-catalogue";
 import { buildRevealClues, classifyGameTitle, GAME_CATEGORIES, hasDocumentaryGenre, isDocumentaryGameTitle, normalizeGameAnswer, utcGameDate, type GameCategoryId, type GameTitle, type PublicDailyGame } from "@/lib/games/types";
 import { ensureProductionCompanies } from "@/lib/games/production-companies";
 import { activeGameStreak, type GameStreak, type GameStreakKind } from "@/lib/games/streak";
+import { activeGameMovieIds, movieIdsUsedByDailyGames, recordGameMovieUse, shuffleGameTitlesByDecade } from "@/lib/games/movie-cooldown";
 
 export const dynamic = "force-dynamic";
 const bootstrapJobs = new Map<string, Promise<void>>();
@@ -56,9 +57,10 @@ function createMissingDailyGames(titles: GameTitle[], category: GameCategoryId, 
   if (needReveal && available.length) {
     const day = Math.floor(Date.parse(`${date}T00:00:00Z`) / 86_400_000);
     const gems = available.filter((title) => (title.voteAverage || 0) >= 6.8 && title.voteCount <= 30_000);
-    const sorted = (gems.length >= 3 ? gems : available).slice().sort((a, b) =>
+    const ranked = (gems.length >= 3 ? gems : available).slice().sort((a, b) =>
       (b.voteAverage || 0) - (a.voteAverage || 0) || a.voteCount - b.voteCount || a.popularity - b.popularity
     );
+    const sorted = shuffleGameTitlesByDecade(ranked, `${date}:${category}:reveal`);
     const categoryOffset = [...category].reduce((sum, character) => sum + character.charCodeAt(0), 0);
     const title = sorted[((day + categoryOffset) % sorted.length + sorted.length) % sorted.length];
     chosenIds.add(title.tmdbId);
@@ -76,9 +78,10 @@ function createMissingDailyGames(titles: GameTitle[], category: GameCategoryId, 
   }
   let connection: Record<string, unknown> | null = null;
   if (needConnection) {
-    const sorted = pool.filter((title) => !chosenIds.has(title.tmdbId)).sort((a, b) =>
+    const ranked = pool.filter((title) => !chosenIds.has(title.tmdbId)).sort((a, b) =>
       (a.voteAverage || 0) - (b.voteAverage || 0) || b.voteCount - a.voteCount || b.popularity - a.popularity
     );
+    const sorted = shuffleGameTitlesByDecade(ranked, `${date}:${category}:connection`);
     for (let left = 0; left < sorted.length && !connection; left += 1) {
       for (let right = left + 1; right < sorted.length && !connection; right += 1) {
         const leftCast = Array.isArray(sorted[left].cast) ? sorted[left].cast : [];
@@ -99,7 +102,7 @@ function createMissingDailyGames(titles: GameTitle[], category: GameCategoryId, 
   return { reveal, connection };
 }
 
-async function ensureCategoryPuzzles(db: ReturnType<typeof getFirebaseAdminDatabase>, date: string, category: GameCategoryId, allDaily: Record<string, unknown> | null, current: Record<string, unknown> | null) {
+async function ensureCategoryPuzzles(db: ReturnType<typeof getFirebaseAdminDatabase>, date: string, category: GameCategoryId, allDaily: Record<string, unknown> | null, current: Record<string, unknown> | null, recentlyUsedIds: Set<number>) {
   const currentReveal = current?.reveal && typeof current.reveal === "object" ? current.reveal as Record<string, unknown> : null;
   const currentConnection = current?.connection && typeof current.connection === "object" ? current.connection as Record<string, unknown> : null;
   const catalogue = await db.ref("games/catalogue").get();
@@ -139,6 +142,7 @@ async function ensureCategoryPuzzles(db: ReturnType<typeof getFirebaseAdminDatab
   const needReveal = !current?.reveal || replaceReveal;
   const needConnection = !current?.connection || replaceConnection;
   const usedIds = storedMovieIds(allDaily, titles, category);
+  recentlyUsedIds.forEach((id) => usedIds.add(id));
   if (currentRevealId && !replaceReveal) usedIds.add(currentRevealId);
   if (!replaceConnection) for (const id of currentConnectionIds) usedIds.add(id);
   const create = () => createMissingDailyGames(titles, category, date, usedIds, needReveal, needConnection);
@@ -224,10 +228,11 @@ export async function GET(request: NextRequest) {
     }
     const guestId = request.nextUrl.searchParams.get("sessionId");
     const owner = uid ? `users/${uid}` : guestId && /^[a-zA-Z0-9_-]{12,64}$/.test(guestId) ? `guests/${guestId}` : null;
-    let [snapshot, sessionsSnapshot, streaksSnapshot] = await Promise.all([
+    let [snapshot, sessionsSnapshot, streaksSnapshot, cooldownSnapshot] = await Promise.all([
       db.ref(`games/daily/${date}`).get(),
       owner ? db.ref(`games/sessions/${owner}/${date}`).get() : Promise.resolve(null),
       owner ? db.ref(`games/streaks/${owner}`).get() : Promise.resolve(null),
+      db.ref("games/movieCooldown").get(),
     ]);
     let needsLocalBootstrap = !snapshot.exists();
     if (process.env.NODE_ENV === "development" && !needsLocalBootstrap) {
@@ -237,10 +242,11 @@ export async function GET(request: NextRequest) {
     if (needsLocalBootstrap && process.env.NODE_ENV === "development") {
       try {
         await bootstrapLocalGames(date, request.url);
-        [snapshot, sessionsSnapshot, streaksSnapshot] = await Promise.all([
+        [snapshot, sessionsSnapshot, streaksSnapshot, cooldownSnapshot] = await Promise.all([
           db.ref(`games/daily/${date}`).get(),
           owner ? db.ref(`games/sessions/${owner}/${date}`).get() : Promise.resolve(null),
           owner ? db.ref(`games/streaks/${owner}`).get() : Promise.resolve(null),
+          db.ref("games/movieCooldown").get(),
         ]);
       } catch {
         return NextResponse.json({ error: "Today’s games could not be prepared. Check the TMDB and Firebase server settings." }, { status: 503 });
@@ -249,13 +255,19 @@ export async function GET(request: NextRequest) {
     if (requestedCategory) {
       const current = (snapshot.child(requestedCategory).val() || null) as Record<string, unknown> | null;
       try {
-        await ensureCategoryPuzzles(db, date, requestedCategory as GameCategoryId, snapshot.val() as Record<string, unknown> | null, current);
+        await ensureCategoryPuzzles(db, date, requestedCategory as GameCategoryId, snapshot.val() as Record<string, unknown> | null, current, activeGameMovieIds(cooldownSnapshot.val()));
         snapshot = await db.ref(`games/daily/${date}`).get();
       } catch {
         // Existing daily puzzles remain playable when TMDB cannot refresh this category.
       }
     }
     const stored = snapshot.val() as Record<string, Record<string, unknown>> | null;
+    const currentDayMovieIds = movieIdsUsedByDailyGames(stored);
+    const activeCooldownIds = activeGameMovieIds(cooldownSnapshot.val());
+    const unrecordedMovieIds = [...currentDayMovieIds].filter((id) => !activeCooldownIds.has(id));
+    if (unrecordedMovieIds.length) {
+      await db.ref("games/movieCooldown").transaction((current: Record<string, number> | null) => recordGameMovieUse(current, unrecordedMovieIds));
+    }
     const catalogueSnapshot = await db.ref("games/catalogue").get();
     const catalogueTitles = Object.values((catalogueSnapshot.val() || {}) as Record<string, GameTitle>);
     const documentaryIds = new Set(catalogueTitles.filter(isDocumentaryGameTitle).map((title) => title.tmdbId));

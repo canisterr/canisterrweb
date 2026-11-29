@@ -6,6 +6,7 @@ import { expandGameCategoryCatalogue } from "@/lib/games/category-catalogue";
 import { classifyGameTitle, GAME_CATEGORIES, hasDocumentaryGenre, isDocumentaryGameTitle, normalizeGameAnswer, utcGameDate, type GameCategoryId, type GameTitle } from "@/lib/games/types";
 import { recordGameStreak } from "@/lib/games/streak";
 import { fetchTmdb } from "@/lib/tmdb-transport";
+import { activeGameMovieIds, recordGameMovieUse, shuffleGameTitlesByDecade } from "@/lib/games/movie-cooldown";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -17,7 +18,7 @@ async function getViewerId(request: NextRequest): Promise<string | null> {
 }
 
 type CellAnswer = { key: string; title: string; aliases: string[]; posterPath: string | null; tmdbId: number; mediaType: "movie" | "tv"; genres?: string[] };
-type GridSecret = { id: string; category: GameCategoryId; difficulty: string; rows: string[]; rowProfiles?: Array<string | null>; rowActorIds?: Array<number | null>; columns: string[]; cells: CellAnswer[][]; uniqueAnswers: boolean; mode: "matrix" | "clue-cells"; cellClues?: Array<{ actor: string; actorId?: number; actorProfilePath: string | null; genre: string }>; createdAt: number };
+type GridSecret = { id: string; category: GameCategoryId; difficulty: string; rows: string[]; rowProfiles?: Array<string | null>; rowActorIds?: Array<number | null>; columns: string[]; cells: CellAnswer[][]; uniqueAnswers: boolean; mode: "matrix" | "clue-cells"; cellClues?: Array<{ actor: string; actorId?: number; actorProfilePath: string | null; genre: string }>; usedMovieIds?: number[]; createdAt: number };
 type GridMovie = { key: string; title: string; posterPath: string | null; tmdbId: number; mediaType: "movie"; genres: string[]; actors: Array<{ id: number; name: string }> };
 
 async function loadGridMovie(tmdbId: number): Promise<GridMovie | null> {
@@ -90,7 +91,7 @@ function toAnswer(title: GameTitle): CellAnswer {
   return { key: title.key, title: title.title, aliases: [title.title, title.originalTitle, ...title.aliases].filter(Boolean), posterPath: title.posterPath, tmdbId: title.tmdbId, mediaType: title.mediaType, genres: title.genres };
 }
 
-function createGrid(titles: GameTitle[], category: GameCategoryId, difficulty: "easy" | "medium" | "hard", usedIds: Set<number>): Omit<GridSecret, "id" | "createdAt" | "category" | "difficulty"> | null {
+function createGrid(titles: GameTitle[], category: GameCategoryId, difficulty: "easy" | "medium" | "hard", usedIds: Set<number>, seed: string): Omit<GridSecret, "id" | "createdAt" | "category" | "difficulty"> | null {
   const usable = titles.filter((title) =>
     title?.mediaType === "movie" &&
     !usedIds.has(title.tmdbId) &&
@@ -114,24 +115,25 @@ function createGrid(titles: GameTitle[], category: GameCategoryId, difficulty: "
   const genreNames = [...genres.entries()].filter(([, count]) => count >= 2).sort((a, b) => b[1] - a[1]).slice(0, 8).map(([name]) => name);
   for (const actorSet of choose(actorNames, 3)) {
     for (const genreSet of choose(genreNames, 3)) {
-      const candidates = actorSet.flatMap((actor) => genreSet.map((genre) => usable
-        .filter((title) => title.genres.includes(genre) && title.cast.some((person) => person.name === actor))
-        .sort((a, b) => (b.voteAverage || 0) - (a.voteAverage || 0) || a.voteCount - b.voteCount || a.popularity - b.popularity)
-        .slice(0, 20)
-        .map(toAnswer)));
+      const candidates = actorSet.flatMap((actor) => genreSet.map((genre) => shuffleGameTitlesByDecade(
+        usable.filter((title) => title.genres.includes(genre) && title.cast.some((person) => person.name === actor))
+          .sort((a, b) => (b.voteAverage || 0) - (a.voteAverage || 0) || a.voteCount - b.voteCount || a.popularity - b.popularity),
+        `${seed}:${actor}:${genre}`
+      ).slice(0, 20).map(toAnswer)));
       if (candidates.some((items) => items.length === 0)) continue;
       const uniqueAssignment = solveDistinct(candidates);
       if (uniqueAssignment) {
-        return { rows: actorSet, rowProfiles: actorSet.map((name) => actors.get(name)?.profilePath || null), rowActorIds: actorSet.map((name) => actors.get(name)?.id || null), columns: genreSet, cells: candidates, uniqueAnswers: true, mode: "matrix" };
+        return { rows: actorSet, rowProfiles: actorSet.map((name) => actors.get(name)?.profilePath || null), rowActorIds: actorSet.map((name) => actors.get(name)?.id || null), columns: genreSet, cells: candidates, uniqueAnswers: true, mode: "matrix", usedMovieIds: uniqueAssignment.map((answer) => answer.tmdbId) };
       }
     }
   }
   if (usable.length >= 9) {
-    const selected = [...usable].sort((a, b) => (b.voteAverage || 0) - (a.voteAverage || 0) || a.voteCount - b.voteCount || a.popularity - b.popularity).slice(0, Math.min(30, usable.length));
-    const shuffled = selected.sort(() => Math.random() - 0.5).slice(0, 9);
+    const ranked = [...usable].sort((a, b) => (b.voteAverage || 0) - (a.voteAverage || 0) || a.voteCount - b.voteCount || a.popularity - b.popularity);
+    const shuffled = shuffleGameTitlesByDecade(ranked, `${seed}:clue-cells`).slice(0, 9);
     return {
       rows: [], columns: [], cells: shuffled.map((title) => [toAnswer(title)]), uniqueAnswers: true,
       mode: "clue-cells",
+      usedMovieIds: shuffled.map((title) => title.tmdbId),
       cellClues: shuffled.map((title) => ({ actor: title.cast[0].name, actorId: title.cast[0].id, actorProfilePath: title.cast[0].profilePath || null, genre: title.genres[0] })),
     };
   }
@@ -146,12 +148,13 @@ export async function GET(request: NextRequest) {
   }
   try {
     const db = getFirebaseAdminDatabase();
-    const [snapshot, dailySnapshot] = await Promise.all([
+    const [snapshot, dailySnapshot, cooldownSnapshot] = await Promise.all([
       db.ref("games/catalogue").get(),
       db.ref(`games/daily/${utcGameDate()}`).get(),
+      db.ref("games/movieCooldown").get(),
     ]);
     let titles = Object.values((snapshot.val() || {}) as Record<string, GameTitle>);
-    const usedIds = new Set<number>();
+    const usedIds = activeGameMovieIds(cooldownSnapshot.val());
     const daily = (dailySnapshot.val() || {}) as Record<string, Record<string, unknown>>;
     for (const row of Object.values(daily)) {
       const reveal = row?.reveal && typeof row.reveal === "object" ? row.reveal as Record<string, unknown> : null;
@@ -168,15 +171,19 @@ export async function GET(request: NextRequest) {
         }
       }
     }
-    let grid = createGrid(titles, category as GameCategoryId, difficulty as "easy" | "medium" | "hard", usedIds);
+    const seed = `${utcGameDate()}:${category}:${difficulty}:${Date.now()}`;
+    let grid = createGrid(titles, category as GameCategoryId, difficulty as "easy" | "medium" | "hard", usedIds, seed);
     if (!grid) {
       titles = await expandGameCategoryCatalogue(category as GameCategoryId, titles);
-      grid = createGrid(titles, category as GameCategoryId, difficulty as "easy" | "medium" | "hard", usedIds);
+      grid = createGrid(titles, category as GameCategoryId, difficulty as "easy" | "medium" | "hard", usedIds, seed);
     }
     if (!grid) return NextResponse.json({ error: "A grid for this language is still being prepared. Please try again after the next catalogue refresh." }, { status: 503 });
     const id = randomUUID().replace(/-/g, "");
     const secret: GridSecret = { ...grid, id, category: category as GameCategoryId, difficulty, createdAt: Date.now() };
-    await getFirebaseAdminDatabase().ref(`games/grids/${id}`).set(secret);
+    await Promise.all([
+      db.ref(`games/grids/${id}`).set(secret),
+      db.ref("games/movieCooldown").transaction((current: Record<string, number> | null) => recordGameMovieUse(current, grid!.usedMovieIds || [])),
+    ]);
     return NextResponse.json({ id, category, difficulty, rows: grid.rows, rowProfiles: grid.rowProfiles, rowActorIds: grid.rowActorIds, columns: grid.columns, uniqueAnswers: grid.uniqueAnswers, mode: grid.mode, cellClues: grid.cellClues, maxGuesses: 9 }, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {
     console.error("Could not create games grid:", error);

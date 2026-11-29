@@ -3,6 +3,7 @@ import { getFirebaseAdminDatabase } from "@/lib/firebase-admin";
 import { getAdminIdentity } from "@/lib/admin-auth";
 import { fetchTmdb } from "@/lib/tmdb-transport";
 import { buildRevealClues, classifyGameTitle, GAME_CATEGORIES, hasDocumentaryGenre, isDocumentaryGameTitle, normalizeGameAnswer, utcGameDate, type GameCategoryId, type GameTitle } from "@/lib/games/types";
+import { activeGameMovieIds, recordGameMovieUse } from "@/lib/games/movie-cooldown";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -177,6 +178,11 @@ export async function POST(request: NextRequest) {
     }
     if (body.action !== "schedule") return NextResponse.json({ error: "Choose preview or schedule." }, { status: 400 });
     const db = getFirebaseAdminDatabase();
+    const cooldownSnapshot = await db.ref("games/movieCooldown").get();
+    const recentlyUsedIds = activeGameMovieIds(cooldownSnapshot.val());
+    if (movies.some((movie) => recentlyUsedIds.has(movie.tmdbId))) {
+      return NextResponse.json({ error: "One or more selected movies were used in a game within the last three months." }, { status: 409 });
+    }
     const dailyRef = db.ref(`games/daily/${date}`);
     const result = await dailyRef.transaction((current: Record<string, unknown> | null) => {
       const daily = current || {};
@@ -186,6 +192,7 @@ export async function POST(request: NextRequest) {
       return { ...daily, [categoryId]: { ...row, [kind]: puzzle } };
     });
     if (!result.committed) return NextResponse.json({ error: "A selected movie is already used by another game on this date. Pick another movie." }, { status: 409 });
+    await db.ref("games/movieCooldown").transaction((current: Record<string, number> | null) => recordGameMovieUse(current, movies.map((movie) => movie.tmdbId)));
     return NextResponse.json({ ok: true, date, category, kind, movies: movies.map((movie) => movie.title) }, { headers: { "Cache-Control": "private, no-store" } });
   } catch (error) {
     console.error("Admin daily game schedule failed:", error);

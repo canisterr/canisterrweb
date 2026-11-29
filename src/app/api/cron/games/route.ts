@@ -3,6 +3,7 @@ import { getFirebaseAdminDatabase } from "@/lib/firebase-admin";
 import { fetchTmdb } from "@/lib/tmdb-transport";
 import { buildRevealClues, classifyGameTitle, GAME_CATEGORIES, hasDocumentaryGenre, isDocumentaryGameTitle, normalizeGameAnswer, utcGameDate, type GameCategoryId, type GameTitle } from "@/lib/games/types";
 import { ensureProductionCompanies } from "@/lib/games/production-companies";
+import { activeGameMovieIds, dailyGameMovieCooldown, mergeGameMovieCooldowns, shuffleGameTitlesByDecade } from "@/lib/games/movie-cooldown";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -172,7 +173,16 @@ export async function GET(request: Request) {
     const dailyRef = db.ref(`games/daily/${targetDate}`);
     const existingDaily = await dailyRef.get();
     const existingGames = (existingDaily.val() || {}) as Record<string, Record<string, unknown>>;
-    const usedMovieIds = new Set<number>();
+    const targetTimestamp = Date.parse(`${targetDate}T00:00:00.000Z`);
+    const historyStart = new Date(targetTimestamp - 90 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+    const [cooldownSnapshot, historySnapshot] = await Promise.all([
+      db.ref("games/movieCooldown").get(),
+      db.ref("games/daily").orderByKey().startAt(historyStart).endAt(targetDate).get(),
+    ]);
+    const now = Date.now();
+    const historyCooldown = dailyGameMovieCooldown(historySnapshot.val(), now);
+    const seededCooldown = mergeGameMovieCooldowns(cooldownSnapshot.val(), historyCooldown, now);
+    const usedMovieIds = activeGameMovieIds(seededCooldown, now);
     for (const row of Object.values(existingGames)) {
       const reveal = row?.reveal && typeof row.reveal === "object" ? row.reveal as Record<string, unknown> : null;
       if (reveal?.answerMediaType === "movie" && typeof reveal.answerTmdbId === "number") usedMovieIds.add(reveal.answerTmdbId);
@@ -199,16 +209,17 @@ export async function GET(request: Request) {
       const pool = allTitles.filter((title) => title.mediaType === "movie" && classifyGameTitle(title).includes(category.id) && title.voteCount >= 50 && title.releaseDate && title.releaseDate <= targetDate && !usedMovieIds.has(title.tmdbId));
       if (!hasMovieReveal && pool.length >= 1) {
         const gems = pool.filter((title) => (title.voteAverage || 0) >= 6.8 && title.voteCount <= 30_000);
-        const candidates = (gems.length >= 3 ? gems : pool).slice().sort((a, b) =>
+        const ranked = (gems.length >= 3 ? gems : pool).slice().sort((a, b) =>
           (b.voteAverage || 0) - (a.voteAverage || 0) || a.voteCount - b.voteCount || a.popularity - b.popularity
         );
+        const candidates = shuffleGameTitlesByDecade(ranked, `${targetDate}:${category.id}:reveal`);
         const offset = [...category.id].reduce((sum, character) => sum + character.charCodeAt(0), 0);
         const day = Math.floor(Date.parse(`${targetDate}T00:00:00Z`) / 86_400_000);
         const selected = candidates[(day + offset) % candidates.length];
         generated[category.id] = { reveal: dailyReveal(await ensureProductionCompanies(selected), category.id, targetDate) };
         usedMovieIds.add(selected.tmdbId);
       }
-      const connectionPool = pool.filter((title) => title.cast.length >= 2 && !usedMovieIds.has(title.tmdbId));
+      const connectionPool = shuffleGameTitlesByDecade(pool.filter((title) => title.cast.length >= 2 && !usedMovieIds.has(title.tmdbId)), `${targetDate}:${category.id}:connection`);
       let connection: ReturnType<typeof dailyConnection> = null;
       for (let left = 0; left < connectionPool.length && !connection; left += 1) {
         for (let right = left + 1; right < connectionPool.length && !connection; right += 1) {
@@ -239,6 +250,9 @@ export async function GET(request: Request) {
       mergedGames[category] = { ...(mergedGames[category] || {}), ...(keepReveal ? { reveal: oldReveal } : {}), ...(keepConnection ? { connection: oldConnection } : {}) };
     }
     await dailyRef.set(mergedGames);
+    const todayCooldown = dailyGameMovieCooldown({ [targetDate]: mergedGames }, now);
+    const allNewCooldown = mergeGameMovieCooldowns(historyCooldown, todayCooldown, now);
+    await db.ref("games/movieCooldown").transaction((current: Record<string, number> | null) => mergeGameMovieCooldowns(current, allNewCooldown, now));
     await db.ref("games/meta").update({ catalogueUpdatedAt: Date.now(), puzzlesGeneratedFor: targetDate, seedCategory: seedCategory.id });
     return NextResponse.json({ ok: true, targetDate, seedCategory: seedCategory.id, catalogueSize: allTitles.length, discoveries, detailsCalls, categoriesReady: Object.keys(generated).length });
   } catch (error) {
