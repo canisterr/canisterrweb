@@ -51,6 +51,7 @@ export default function LandingExperience() {
         <nav className="canisterr-main-nav" aria-label="Main navigation">
           <a href="#films">Films</a>
           <a href="#series">Series</a>
+          <Link href="/about">About</Link>
           <Link href="/auth/login">Sign in</Link>
           <Link href="/auth/signup" className="canisterr-nav-join">Create account</Link>
         </nav>
@@ -127,7 +128,7 @@ export default function LandingExperience() {
       <footer className="canisterr-site-footer">
         <Link href="/" className="canisterr-footer-mark">canisterr<span>.</span></Link>
         <p>This product uses the TMDB API but is not endorsed or certified by TMDB.</p>
-        <nav aria-label="Footer links"><Link href="/privacy">Privacy</Link><Link href="/terms">Terms</Link><Link href="/credits">Credits</Link><a href="mailto:support@canisterr.com">Contact</a></nav>
+        <nav aria-label="Footer links"><Link href="/about">About</Link><Link href="/privacy">Privacy</Link><Link href="/terms">Terms</Link><Link href="/credits">Credits</Link><a href="mailto:support@canisterr.com">Contact</a></nav>
       </footer>
     </div>
   );

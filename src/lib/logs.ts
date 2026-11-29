@@ -23,6 +23,7 @@ import { scheduleHonoursRecalculation } from "@/lib/honours-client";
 
 const IMPORTED_RATINGS_CSV_NOTE = "Imported from ratings CSV";
 let userLogPermissionWarningShown = false;
+const userMovieLogRequests = new Map<string, Promise<MovieLogWithContent[]>>();
 
 function isPermissionDeniedError(error: unknown) {
   const message = error instanceof Error ? error.message : String(error);
@@ -533,20 +534,37 @@ export async function getUserMovieLogs(
   const cacheKey = `logs_v2_${userId}_${limit}${options.summaryOnly ? "_summary" : ""}${options.contentType ? `_${options.contentType}` : ""}_${options.startDate || ""}_${options.endDate || ""}`;
   const TTL = 5 * 60 * 1000; // 5 minutes
 
+  const loadNetwork = () => {
+    const existing = userMovieLogRequests.get(cacheKey);
+    if (existing) return existing;
+
+    const request = getUserMovieLogsFromNetwork(
+      userId,
+      limit,
+      currentUser,
+      options.summaryOnly,
+      options.contentType,
+      options.startDate,
+      options.endDate
+    ).then((fresh) => {
+      lsSet(cacheKey, fresh, TTL);
+      return fresh;
+    }).finally(() => {
+      userMovieLogRequests.delete(cacheKey);
+    });
+
+    userMovieLogRequests.set(cacheKey, request);
+    return request;
+  };
+
   const cached = lsGet<MovieLogWithContent[]>(cacheKey, TTL);
-  if (!options.fresh && cached && cached.length > 0) {
-    if (!options.summaryOnly && !options.startDate && !options.endDate) {
-      // Full-detail consumers keep the existing background refresh behavior.
-      getUserMovieLogsFromNetwork(userId, limit, currentUser, false, options.contentType).then((fresh) => {
-        if (fresh.length > 0) lsSet(cacheKey, fresh, TTL);
-      }).catch(() => {});
-    }
+  if (!options.fresh && cached !== null) {
+    // A valid five-minute cache hit is returned without a background fetch.
+    // Explicit fresh reads and cache misses still load from the source.
     return cached;
   }
 
-  const fresh = await getUserMovieLogsFromNetwork(userId, limit, currentUser, options.summaryOnly, options.contentType, options.startDate, options.endDate);
-  if (fresh.length > 0) lsSet(cacheKey, fresh, TTL);
-  return fresh;
+  return loadNetwork();
 }
 
 /** Load only today's matching logs before looking up content details. */
