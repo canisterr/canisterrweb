@@ -1,13 +1,13 @@
 "use client";
 
-import { useState, useEffect, useMemo, useRef, type ChangeEvent } from "react";
+import { useState, useEffect, useMemo, useRef } from "react";
 import { useRouter, useParams, useSearchParams } from "next/navigation";
 import PageLayout from "@/components/PageLayout";
 import LogMovieModal from "@/components/LogMovieModal";
 import { MovieLog, MovieLogWithContent, User, Content, LogCommentWithUser } from "@/types";
 import { deleteMovieLog, updateMovieLog, getVisibleLogNotes } from "@/lib/logs";
 import { getTvEpisodeBadgeLabel } from "@/lib/tv-log-label";
-import { likeLogAndNotify, unlikeLog, getLogLikes } from "@/lib/log-likes";
+import { likeLogAndNotify, unlikeLog, getLogLikes, getLogLikers } from "@/lib/log-likes";
 import { getMovieDetails } from "@/lib/tmdb";
 import { getShowDetails } from "@/lib/tvmaze";
 import {
@@ -19,28 +19,27 @@ import {
   Heart,
   Sparkles,
   CalendarDays,
-  X,
   Send,
-  Upload,
   Share2,
 } from "lucide-react";
 import Link from "next/link";
-import { auth, db } from "@/lib/firebase";
-import { ref, get, query, orderByChild, equalTo } from "firebase/database";
-import { onAuthStateChanged } from "firebase/auth";
+import { subscribeToSupabaseAuthChanges } from "@/lib/supabase/auth-listener";
+import { createClient } from "@/lib/supabase/client";
 import {
   createLogComment,
   getLogComments,
   getLogCommentLikers,
   likeLogComment,
   unlikeLogComment,
+  deleteLogComment,
 } from "@/lib/log-comments";
 import { buildLogUrl } from "@/lib/log-url";
 import { setPendingLoadingTitle } from "@/lib/loading-title";
-import { getUsersByIds } from "@/lib/users";
+import { getUserProfile } from "@/lib/users";
 import { formatRelativeTime as relativeTime } from "@/lib/format";
 import { buildCrewPath } from "@/lib/crew";
 import LikersModal from "@/components/LikersModal";
+import ReportMenu from "@/components/ReportMenu";
 
 type CrewCredit = {
   id: number;
@@ -68,94 +67,8 @@ function linkify(text: string) {
   });
 }
 
-function fileToDataUrl(file: File): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (typeof reader.result === "string") {
-        resolve(reader.result);
-        return;
-      }
-      reject(new Error("Could not read file"));
-    };
-    reader.onerror = () => reject(reader.error || new Error("Could not read file"));
-    reader.readAsDataURL(file);
-  });
-}
-
 function getSeasonLabel(log: MovieLogWithContent): string {
   return getTvEpisodeBadgeLabel(log);
-}
-
-function TicketActionsModal({
-  imageUrl,
-  title,
-  uploading,
-  onClose,
-  onDelete,
-  onReplace,
-}: {
-  imageUrl: string | null;
-  title: string;
-  uploading: boolean;
-  onClose: () => void;
-  onDelete: () => void;
-  onReplace: () => void;
-}) {
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm">
-      <div className="w-full max-w-sm border border-white/10 bg-[#101010] p-4 shadow-2xl sm:p-5">
-        <div className="mb-4 flex items-center justify-between">
-          <div>
-            <p className="text-[10px] font-black uppercase tracking-[0.22em] text-[#ffb36b]/80">Ticket image</p>
-            <h3 className="mt-1 text-base font-semibold text-[#f5f0de]">{title}</h3>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="rounded-full p-2 text-white/55 hover:bg-white/5"
-            aria-label="Close"
-          >
-            <X className="h-4 w-4" />
-          </button>
-        </div>
-
-        {imageUrl && (
-          <div className="mb-4 overflow-hidden bg-black">
-            <img loading="lazy" src={imageUrl} alt={`${title} ticket preview`} className="h-56 w-full object-cover" />
-          </div>
-        )}
-
-        <div className="space-y-2">
-          <button
-            type="button"
-            onClick={onReplace}
-            disabled={uploading}
-            className="flex w-full items-center gap-3 border border-white/10 bg-white/5 px-4 py-3 text-left text-sm font-semibold text-[#f5f0de] transition hover:bg-white/10 disabled:opacity-60"
-          >
-            <Upload className="h-4 w-4 text-[#ff7a1a]" />
-            {uploading ? "Uploading..." : "Replace image"}
-          </button>
-          <button
-            type="button"
-            onClick={onDelete}
-            disabled={uploading}
-            className="flex w-full items-center gap-3 border border-rose-500/20 bg-rose-500/10 px-4 py-3 text-left text-sm font-semibold text-rose-200 transition hover:bg-rose-500/15 disabled:opacity-60"
-          >
-            <Trash2 className="h-4 w-4" />
-            Delete image
-          </button>
-          <button
-            type="button"
-            onClick={onClose}
-            className="w-full px-4 py-3 text-sm font-semibold text-[#f5f0de]/70 transition hover:text-[#f5f0de]"
-          >
-            Cancel
-          </button>
-        </div>
-      </div>
-    </div>
-  );
 }
 
 function sortLogCommentTree(
@@ -202,6 +115,7 @@ function CommentThread({
   onReply,
   onToggleLike,
   onOpenLikers,
+  onDelete,
   onJumpToProfile,
 }: {
   comment: LogCommentWithUser;
@@ -216,9 +130,12 @@ function CommentThread({
   onReply: (parentId: string, ownerId: string) => Promise<void>;
   onToggleLike: (comment: LogCommentWithUser) => Promise<void>;
   onOpenLikers: (commentId: string) => Promise<void>;
+  onDelete: (comment: LogCommentWithUser) => Promise<void>;
   onJumpToProfile: (user: User) => string;
 }) {
+  const [showActions, setShowActions] = useState(false);
   const highlighted = highlightedCommentId === comment.id;
+  const canDelete = currentUser?.id === comment.user_id || currentUser?.id === logOwnerId;
   return (
     <div
       id={`log-comment-${comment.id}`}
@@ -245,15 +162,46 @@ function CommentThread({
         </Link>
 
         <div className="min-w-0 flex-1">
-          <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-            <Link href={onJumpToProfile(comment.user)} className="text-sm font-black text-[#f5f0de] transition hover:text-[#ffb36b]">
-              {comment.user.name}
-            </Link>
-            <span className="text-xs text-slate-400">{relativeTime(comment.created_at)}</span>
-            {comment.user_id === logOwnerId && (
-              <span className="rounded-none bg-[#ff7a1a]/10 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-[#ffb36b]">
-                owner
-              </span>
+          <div className="flex items-start justify-between gap-2">
+            <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+              <Link href={onJumpToProfile(comment.user)} className="text-sm font-black text-[#f5f0de] transition hover:text-[#ffb36b]">
+                {comment.user.name}
+              </Link>
+              <span className="text-xs text-slate-400">{relativeTime(comment.created_at)}</span>
+              {comment.user_id === logOwnerId && (
+                <span className="rounded-none bg-[#ff7a1a]/10 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-[#ffb36b]">
+                  owner
+                </span>
+              )}
+            </div>
+            {currentUser && (
+              <div className="relative -mr-2 -mt-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setShowActions((open) => !open)}
+                  className="rounded-full p-2 text-white/45 transition hover:bg-white/5 hover:text-[#f5f0de]"
+                  aria-label="Comment actions"
+                  aria-expanded={showActions}
+                >
+                  <MoreVertical className="h-4 w-4" />
+                </button>
+                {showActions && (
+                  <div className="absolute right-0 top-full z-20 min-w-40 border border-white/10 bg-[#111111] p-1 shadow-xl">
+                    {currentUser.id !== comment.user_id && <ReportMenu targetType="comment" targetId={comment.id} targetLabel={comment.content} inlineAction onChooseReport={() => setShowActions(false)} />}
+                    {canDelete && <>
+                    <button
+                      type="button"
+                      onClick={() => { setShowActions(false); void onDelete(comment); }}
+                      disabled={submitting}
+                      className="flex w-full items-center gap-2 px-3 py-2 text-left text-xs font-semibold text-rose-300 transition hover:bg-rose-500/10 disabled:opacity-50"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                      Delete comment
+                    </button>
+                    </>}
+                  </div>
+                )}
+              </div>
             )}
           </div>
 
@@ -332,6 +280,7 @@ function CommentThread({
               onReply={onReply}
               onToggleLike={onToggleLike}
               onOpenLikers={onOpenLikers}
+              onDelete={onDelete}
               onJumpToProfile={onJumpToProfile}
             />
           ))}
@@ -375,10 +324,8 @@ export default function LogDetailPage() {
   const [commentLikesTitle, setCommentLikesTitle] = useState("");
   const [highlightedCommentId, setHighlightedCommentId] = useState<string | null>(null);
   const [commentLikeLoadingId, setCommentLikeLoadingId] = useState<string | null>(null);
-  const [ticketImageUrl, setTicketImageUrl] = useState<string | null>(null);
-  const [ticketUploading, setTicketUploading] = useState(false);
-  const [showTicketActions, setShowTicketActions] = useState(false);
-  const ticketInputRef = useRef<HTMLInputElement | null>(null);
+  const [commentDeleteLoadingId, setCommentDeleteLoadingId] = useState<string | null>(null);
+  const [commentActionError, setCommentActionError] = useState("");
 
   const getFallbackContent = (contentType: "movie" | "tv", contentId: number): Content => {
     if (contentType === "tv") {
@@ -420,64 +367,35 @@ export default function LogDetailPage() {
   };
 
   useEffect(() => {
-    const unsubscribe = onAuthStateChanged(auth, async (firebaseUser) => {
-      if (!firebaseUser) {
-        router.push("/auth/login");
-        return;
-      }
-
+    let cancelled = false;
+    const supabase = createClient();
+    const unsubscribe = subscribeToSupabaseAuthChanges(async (signedInUser) => {
+      if (!signedInUser) { router.push("/auth/login"); return; }
       try {
-        // Fetch user
-        const userRef = ref(db, `users/${firebaseUser.uid}`);
-        const [userSnapshot, logSnapshot] = await Promise.all([
-          get(userRef),
-          get(ref(db, `movie_logs/${logId}`)),
+        const [currentUser, logResult] = await Promise.all([
+          getUserProfile(signedInUser.id),
+          supabase.from("movie_logs").select("*").eq("id", logId).maybeSingle(),
         ]);
-        const userData = userSnapshot.val();
-
-        const currentUser: User = {
-          id: firebaseUser.uid,
-          username: userData?.username || "user",
-          name: userData?.name || firebaseUser.displayName || "User",
-          avatar_url: userData?.avatar_url || null,
-          created_at: userData?.createdAt || new Date().toISOString(),
-        };
-
-        setUser(currentUser);
-
-        // Fetch log by ID so friend logs are viewable too
-        if (!logSnapshot.exists()) {
-          router.push("/logs");
-          return;
-        }
-
-        const logData = logSnapshot.val() || {};
+        if (logResult.error) throw logResult.error;
+        if (!logResult.data) { router.push("/logs"); return; }
+        const logData = logResult.data as MovieLog;
         const contentType: "movie" | "tv" = logData.content_type === "tv" ? "tv" : "movie";
         const logContentId = Number(logData.content_id || 0);
-
-        const [content, ownerSnapshot, likes, logComments, historySnapshot] = await Promise.all([
+        const [content, owner, likes, logComments, historyResult] = await Promise.all([
           contentType === "tv"
             ? getShowDetails(logContentId).then((details) => details || getFallbackContent("tv", logContentId)).catch(() => getFallbackContent("tv", logContentId))
             : getMovieDetails(logContentId).then((details) => details || getFallbackContent("movie", logContentId)).catch(() => getFallbackContent("movie", logContentId)),
-          logData.user_id === currentUser.id ? Promise.resolve(null) : get(ref(db, `users/${logData.user_id}`)).catch(() => null),
+          logData.user_id === currentUser.id ? Promise.resolve(currentUser) : getUserProfile(logData.user_id),
           getLogLikes(logId, currentUser.id).catch(() => ({ count: 0, liked: false })),
           getLogComments(logId, currentUser.id).catch(() => []),
-          get(query(ref(db, "movie_logs"), orderByChild("content_id"), equalTo(logContentId))).catch(() => null),
+          supabase.from("movie_logs").select("*").eq("user_id", logData.user_id).eq("content_id", logContentId).eq("content_type", contentType).eq("watch_later", false).not("watched_date", "is", null).order("watched_date", { ascending: false }).limit(100),
         ]);
-
-        const ownerData = ownerSnapshot?.val() || (logData.user_id === currentUser.id ? userData : null);
-
-        const logOwner: User = {
-          id: ownerData?.id || logData.user_id,
-          username: ownerData?.username || "user",
-          name: ownerData?.name || "User",
-          avatar_url: ownerData?.avatar_url || null,
-          created_at: ownerData?.createdAt || ownerData?.created_at || new Date().toISOString(),
-        };
-
+        if (historyResult.error) throw historyResult.error;
+        if (cancelled) return;
+        const logOwner = owner || { id: logData.user_id, username: "user", name: "User", avatar_url: null, created_at: new Date().toISOString() } as User;
         const foundLog: MovieLogWithContent = {
-          id: logId,
           ...logData,
+          id: logId,
           content_id: logContentId,
           content_type: contentType,
           watched_date: logData.watched_date || new Date().toISOString().slice(0, 10),
@@ -485,39 +403,24 @@ export default function LogDetailPage() {
           notes: getVisibleLogNotes(logData),
           created_at: logData.created_at || new Date().toISOString(),
           updated_at: logData.updated_at || new Date().toISOString(),
-          content,
+          content: content as Content,
           user: logOwner,
         };
-
+        setUser(currentUser);
         setLog(foundLog);
-        setTicketImageUrl((foundLog as MovieLog).ticket_image_url || null);
         setLikeCount(likes.count);
         setLiked(likes.liked);
         setComments(logComments);
         setCommentsLoading(false);
-
-        // Reuse the film and owner already loaded above for this log's history.
-        if (historySnapshot?.exists()) {
-          const logs = (Object.entries(historySnapshot.val() || {}) as Array<[string, MovieLog]>)
-            .filter(([, item]) => item.user_id === foundLog.user_id && item.content_type === contentType && !item.watch_later && Boolean(item.watched_date))
-            .map(([id, item]) => ({ ...item, id, notes: getVisibleLogNotes(item), content, user: logOwner } as MovieLogWithContent));
-          logs.sort((a, b) => {
-            const dateA = new Date(a.watched_date || a.created_at).getTime();
-            const dateB = new Date(b.watched_date || b.created_at).getTime();
-            return dateB - dateA;
-          });
-          setUserLogs(logs.slice(0, 100));
-        }
-
+        const logs = (historyResult.data || []).map((item) => ({ ...item, notes: getVisibleLogNotes(item as MovieLog), content, user: logOwner } as MovieLogWithContent));
+        setUserLogs(logs);
         setLoading(false);
       } catch (error) {
         console.error("Error loading log:", error);
-        setCommentsLoading(false);
-        setLoading(false);
+        if (!cancelled) { setCommentsLoading(false); setLoading(false); }
       }
     });
-
-    return () => unsubscribe();
+    return () => { cancelled = true; unsubscribe(); };
   }, [logId, router]);
   // Like/unlike handler (must be outside useEffect and only defined once)
   const handleLike = async () => {
@@ -544,29 +447,7 @@ export default function LogDetailPage() {
     setShowLikesModal(true);
     setLikersLoading(true);
     try {
-      const likesRef = ref(db, `log_likes/${log.id}`);
-      const likesSnapshot = await get(likesRef);
-      const userIds = likesSnapshot.exists() ? Object.keys(likesSnapshot.val() || {}) : [];
-      if (userIds.length === 0) {
-        setLikers([]);
-        return;
-      }
-
-      const usersData = await getUsersByIds(userIds);
-      const nextLikers = userIds
-        .map((id) => {
-          const raw = usersData[id];
-          if (!raw) return null;
-          return {
-            id: raw.id || id,
-            username: raw.username || "user",
-            name: raw.name || "User",
-            avatar_url: raw.avatar_url || null,
-            created_at: raw.created_at || new Date().toISOString(),
-          } as User;
-        })
-        .filter(Boolean) as User[];
-      setLikers(nextLikers);
+      setLikers(await getLogLikers(log.id));
     } catch (error) {
       console.error("Error loading log likes:", error);
       setLikers([]);
@@ -588,30 +469,6 @@ export default function LogDetailPage() {
     }
   };
 
-  const handleTicketUploadClick = () => {
-    setShowTicketActions(false);
-    ticketInputRef.current?.click();
-  };
-
-  const handleDeleteTicketImage = async () => {
-    if (!log || !user || log.user_id !== user.id) return;
-
-    try {
-      setTicketUploading(true);
-      await updateMovieLog(log.id, {
-        ticket_image_url: null,
-      } as Partial<MovieLog>);
-      setTicketImageUrl(null);
-      setLog((prev) => (prev ? { ...prev, ticket_image_url: null } : prev));
-      setShowTicketActions(false);
-    } catch (error) {
-      console.error("Error deleting ticket image:", error);
-      alert("Failed to delete the image. Please try again.");
-    } finally {
-      setTicketUploading(false);
-    }
-  };
-
   const handleLogUpdated = (updatedLog: MovieLogWithContent) => {
     setLog((prev) =>
       prev
@@ -623,41 +480,7 @@ export default function LogDetailPage() {
           }
         : prev
     );
-    setTicketImageUrl(updatedLog.ticket_image_url || null);
     setShowEditLogModal(false);
-  };
-
-  const handleTicketFileChange = async (event: ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0];
-    if (!file || !log || !user || log.user_id !== user.id) return;
-
-    if (!file.type.startsWith("image/")) {
-      alert("Please select an image file.");
-      return;
-    }
-
-    if (file.size > 8 * 1024 * 1024) {
-      alert("Image size must be 8MB or smaller.");
-      return;
-    }
-
-    try {
-      setTicketUploading(true);
-      const downloadUrl = await fileToDataUrl(file);
-      await updateMovieLog(log.id, {
-        ticket_image_url: downloadUrl,
-      } as Partial<MovieLog>);
-
-      setTicketImageUrl(downloadUrl);
-      setLog((prev) => (prev ? { ...prev, ticket_image_url: downloadUrl } : prev));
-      setShowTicketActions(false);
-    } catch (error) {
-      console.error("Error uploading ticket image:", error);
-      alert("Failed to upload the image. Please try again.");
-    } finally {
-      setTicketUploading(false);
-      event.target.value = "";
-    }
   };
 
   // Format date as '4th May 2026'
@@ -780,6 +603,31 @@ export default function LogDetailPage() {
     }
   };
 
+  const handleDeleteComment = async (comment: LogCommentWithUser) => {
+    if (!user || !log || (user.id !== comment.user_id && user.id !== log.user_id)) return;
+    const confirmed = window.confirm("Delete this comment? Any replies to it will also be removed.");
+    if (!confirmed) return;
+
+    setCommentDeleteLoadingId(comment.id);
+    setCommentActionError("");
+    try {
+      await deleteLogComment(log.id, comment.id);
+      await refreshComments();
+    } catch (error) {
+      console.error("Could not delete comment:", error);
+      const detail = error && typeof error === "object" && "message" in error ? String(error.message) : "";
+      if (/delete_log_comment|PGRST202|schema cache/i.test(detail)) {
+        setCommentActionError("Comment deletion needs one Supabase migration. Apply 202611300022_delete_log_comment_rpc.sql, then try again.");
+      } else if (detail.includes("Only the comment author or the log owner")) {
+        setCommentActionError(detail);
+      } else {
+        setCommentActionError("Could not delete that comment. Please try again.");
+      }
+    } finally {
+      setCommentDeleteLoadingId(null);
+    }
+  };
+
   const releaseYear = log?.content.release_date ? new Date(log.content.release_date).getFullYear() : null;
   const directorCredit = log?.content_type === "movie"
     ? ((log.content as Content & { crew_details?: CrewCredit[] }).crew_details || []).find(
@@ -787,7 +635,6 @@ export default function LogDetailPage() {
       ) || null
     : null;
   const directorName = directorCredit?.name || log?.content.director || null;
-  const hasTicketImage = Boolean(ticketImageUrl);
   const sortedComments = useMemo(
     () => sortLogCommentTree(comments, commentSort, log?.user_id),
     [commentSort, comments, log?.user_id]
@@ -933,6 +780,7 @@ export default function LogDetailPage() {
                       </button>
                     </>
                   )}
+                  {!isOwnLog && <ReportMenu targetType="log" targetId={log.id} targetLabel="Log" inlineAction onChooseReport={() => setShowMenu(false)} />}
                 </div>
               )}
             </div>
@@ -941,32 +789,14 @@ export default function LogDetailPage() {
           <section className="grid grid-cols-[minmax(0,8.5rem)_minmax(0,1fr)] gap-4 sm:grid-cols-[12rem_minmax(0,1fr)] sm:gap-7">
             <div className="min-w-0">
               <div className="relative aspect-[2/3] w-full overflow-hidden rounded-lg bg-black shadow-xl">
-                {hasTicketImage ? (
-                  <img loading="lazy" src={ticketImageUrl || ""} alt={`${log.content.title} ticket`} className="h-full w-full object-cover" />
-                ) : (
-                  <Link href={contentHref} className="absolute inset-0 block" aria-label={`Open ${log.content.title}`}>
-                    {log.content.poster_url ? (
-                      <img loading="lazy" src={log.content.poster_url} alt={log.content.title} className="h-full w-full object-cover" />
-                    ) : (
-                      <span className="flex h-full w-full items-center justify-center bg-white/3 text-xs text-white/35">No poster</span>
-                    )}
-                  </Link>
-                )}
-                {isOwnLog && hasTicketImage && (
-                  <button type="button" onClick={() => setShowTicketActions(true)} className="absolute right-2 top-2 inline-flex h-8 w-8 items-center justify-center rounded-full bg-black/70 text-[#f5f0de] hover:bg-black" aria-label="Open ticket actions">
-                    <MoreVertical className="h-4 w-4" />
-                  </button>
-                )}
+                <Link href={contentHref} className="absolute inset-0 block" aria-label={`Open ${log.content.title}`}>
+                  {log.content.poster_url ? (
+                    <img loading="lazy" src={log.content.poster_url} alt={log.content.title} className="h-full w-full object-cover" />
+                  ) : (
+                    <span className="flex h-full w-full items-center justify-center bg-white/3 text-xs text-white/35">No poster</span>
+                  )}
+                </Link>
               </div>
-              {isOwnLog && (
-                <input
-                  ref={ticketInputRef}
-                  type="file"
-                  accept="image/*"
-                  className="hidden"
-                  onChange={handleTicketFileChange}
-                />
-              )}
             </div>
 
             <div className="flex min-w-0 flex-col justify-center py-1">
@@ -1194,6 +1024,9 @@ export default function LogDetailPage() {
           </div>
 
           <div className="mt-3 divide-y divide-white/[0.06]">
+            {commentActionError && (
+              <p role="alert" className="py-2 text-xs text-rose-300">{commentActionError}</p>
+            )}
             {commentsLoading ? (
               <p className="py-3 text-xs text-white/35">Loading comments…</p>
             ) : sortedComments.length === 0 ? (
@@ -1211,11 +1044,12 @@ export default function LogDetailPage() {
                   replyText={replyText}
                   setReplyingTo={setReplyingTo}
                   setReplyText={setReplyText}
-                  submitting={submittingComment || commentLikeLoadingId === comment.id}
+                  submitting={submittingComment || commentLikeLoadingId === comment.id || commentDeleteLoadingId === comment.id}
                   highlightedCommentId={highlightedCommentId}
                   onReply={handleReply}
                   onToggleLike={handleToggleCommentLike}
                   onOpenLikers={handleOpenCommentLikes}
+                  onDelete={handleDeleteComment}
                   onJumpToProfile={profileHref}
                 />
               ))
@@ -1292,16 +1126,6 @@ export default function LogDetailPage() {
           existingLog={log}
           onLogUpdated={handleLogUpdated}
           theme="brutalist"
-        />
-      )}
-      {showTicketActions && (
-        <TicketActionsModal
-          imageUrl={ticketImageUrl}
-          title={log.content.title}
-          uploading={ticketUploading}
-          onClose={() => setShowTicketActions(false)}
-          onDelete={handleDeleteTicketImage}
-          onReplace={handleTicketUploadClick}
         />
       )}
     </PageLayout>

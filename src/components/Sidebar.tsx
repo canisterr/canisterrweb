@@ -6,7 +6,7 @@ import Image from "@/components/AppImage";
 import { usePathname } from "next/navigation";
 import type { User } from "@/types";
 import { ChevronRight, Clapperboard, Gamepad2, House, LibraryBig, Send, ShieldCheck } from "lucide-react";
-import { auth } from "@/lib/firebase";
+import { createClient } from "@/lib/supabase/client";
 
 interface SidebarProps {
   user: User | null;
@@ -32,13 +32,14 @@ export default function Sidebar({
   useEffect(() => {
     let cancelled = false;
     setIsAdmin(false);
-    const currentUser = auth.currentUser;
-    if (!userId || !currentUser || currentUser.uid !== userId) return;
-
-    void currentUser.getIdToken().then((token) => fetch("/api/admin/access", {
-      headers: { Authorization: `Bearer ${token}` },
+    if (!userId) return;
+    void createClient().auth.getSession().then(({ data: { session } }) => {
+      if (!session || session.user.id !== userId) return null;
+      return fetch("/api/admin/access", {
+      headers: { Authorization: `Bearer ${session.access_token}` },
       cache: "no-store",
-    })).then((response) => response.ok ? response.json() as Promise<{ isAdmin?: boolean }> : { isAdmin: false })
+    });
+    }).then((response) => response?.ok ? response.json() as Promise<{ isAdmin?: boolean }> : { isAdmin: false })
       .then((result) => { if (!cancelled) setIsAdmin(result.isAdmin === true); })
       .catch(() => { if (!cancelled) setIsAdmin(false); });
 

@@ -3,14 +3,13 @@
 import { useEffect, useMemo, useState } from "react";
 import { useParams, usePathname, useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
-import { onAuthStateChanged } from "firebase/auth";
-import { get, ref } from "firebase/database";
+import { subscribeToSupabaseAuthChanges } from "@/lib/supabase/auth-listener";
 import { ArrowLeft, Bookmark, Check, Plus, Share2 } from "lucide-react";
 import PageLayout from "@/components/PageLayout";
 import TopActionBanner from "@/components/TopActionBanner";
 import AddToListModal from "@/components/AddToListModal";
 import LogMovieModal from "@/components/LogMovieModal";
-import { auth, db } from "@/lib/firebase";
+import { getUserProfile } from "@/lib/users";
 import { TMDB_TV_ID_OFFSET, type ShowDetails } from "@/lib/tvmaze";
 import { buildLogUrl } from "@/lib/log-url";
 import { setPendingLoadingTitle } from "@/lib/loading-title";
@@ -274,22 +273,21 @@ export default function TVShowPage() {
   }, [bannerMessage]);
 
   useEffect(() => {
-    const unsubscribe = onAuthStateChanged(auth, async (firebaseUser) => {
-      if (!firebaseUser) {
+    const unsubscribe = subscribeToSupabaseAuthChanges(async (signedInUser) => {
+      if (!signedInUser) {
         setUser(null);
         return;
       }
 
       try {
-        const userSnapshot = await get(ref(db, `users/${firebaseUser.uid}`));
-        const userData = userSnapshot.val();
+        const userData = await getUserProfile(signedInUser.id);
 
         const currentUser: User = {
-          id: firebaseUser.uid,
+          id: signedInUser.id,
           username: userData?.username || "user",
-          name: userData?.name || firebaseUser.displayName || "User",
+          name: userData?.name || signedInUser.user_metadata?.name || "User",
           avatar_url: userData?.avatar_url || null,
-          created_at: userData?.createdAt || new Date().toISOString(),
+          created_at: userData?.created_at || new Date().toISOString(),
         };
 
         setUser(currentUser);

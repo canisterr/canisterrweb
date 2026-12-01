@@ -1,5 +1,4 @@
-import { get, ref } from "firebase/database";
-import { db } from "@/lib/firebase";
+import { createClient } from "@/lib/supabase/client";
 import { UserTasteWithContent } from "@/types";
 import { getUserTasteProfile } from "./user-taste";
 import { normalizeUserRecord, getUsersByIds } from "./users";
@@ -18,8 +17,8 @@ export interface Friend {
 /**
  * Get all users who have a minimum taste profile (7+ movies).
  *
- * Counts come from the cached taste_signatures node (a handful of flat RTDB
- * reads) instead of re-enriching every taste item of every user with a live
+ * Counts come from cached taste_signatures rows instead of re-enriching every
+ * taste item of every user with a live
  * TMDB call — that used to happen on every render of this list. Users who
  * haven't had a signature computed yet (pre-migration) fall back to a raw
  * count from user_tastes, which is still just a flat read, no enrichment.
@@ -28,17 +27,14 @@ export async function getAvailableFriends(
   currentUserId: string
 ): Promise<Friend[]> {
   try {
-    const [signatures, rawTastesSnapshot] = await Promise.all([
+    const [signatures, tastesResult] = await Promise.all([
       getAllTasteSignatures(),
-      get(ref(db, "user_tastes")),
+      createClient().from("user_tastes").select("user_id"),
     ]);
+    if (tastesResult.error) throw tastesResult.error;
 
     const fallbackCounts = new Map<string, number>();
-    if (rawTastesSnapshot.exists()) {
-      Object.values(rawTastesSnapshot.val() as Record<string, { user_id: string }>).forEach((taste) => {
-        fallbackCounts.set(taste.user_id, (fallbackCounts.get(taste.user_id) || 0) + 1);
-      });
-    }
+    (tastesResult.data || []).forEach((taste) => fallbackCounts.set(taste.user_id, (fallbackCounts.get(taste.user_id) || 0) + 1));
 
     const userIds = Array.from(
       new Set([...Object.keys(signatures), ...fallbackCounts.keys()])
@@ -89,8 +85,8 @@ export interface LeaderboardEntry {
  * and re-enriching everyone's full taste profile on every click.
  *
  * Friends without a cached signature yet (never triggered a recompute) are
- * skipped rather than computed on the spot, to keep this a handful of RTDB
- * reads instead of reintroducing a bulk TMDB fetch.
+ * skipped rather than computed on the spot, to keep database reads small
+ * instead of reintroducing a bulk TMDB fetch.
  */
 export async function getFriendLeaderboard(currentUserId: string): Promise<LeaderboardEntry[]> {
   try {

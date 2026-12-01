@@ -1,11 +1,10 @@
-import { db } from "@/lib/firebase";
-import { equalTo, get, orderByChild, query, ref } from "firebase/database";
+import { createClient } from "@/lib/supabase/client";
+import { getUserFollowRecords } from "@/lib/profile";
 import { Content, MovieLog, MovieLogWithContent, User } from "@/types";
 import { getMovieDetails } from "./tmdb";
 import { getShowDetails } from "./tvmaze";
-import { getLogsForUser, getVisibleLogNotes } from "./logs";
+import { getVisibleLogNotes } from "./logs";
 import { getAllUsersCached, getDisplayUserName, getUsersByIds } from "./users";
-import { getTmdbPosterUrl } from "./performance";
 import { lsGet, lsSet } from "./local-cache";
 
 const FRIEND_LOG_SUMMARY_TTL_MS = 30 * 24 * 60 * 60 * 1000;
@@ -28,25 +27,6 @@ async function loadContentSummaryForLog(log: MovieLog): Promise<Content> {
   const cached = lsGet<LogContentSummary>(cacheKey, FRIEND_LOG_SUMMARY_TTL_MS);
   if (cached?.title) {
     return { ...createFallbackContentForLog(log), ...cached } as Content;
-  }
-
-  if (log.content_type === "movie") {
-    try {
-      const snapshot = await get(ref(db, `movies/${log.content_id}`));
-      if (snapshot.exists()) {
-        const movie = snapshot.val() as { title?: string; poster_path?: string | null; poster_url?: string | null };
-        if (movie.title) {
-          const summary = {
-            title: movie.title,
-            poster_url: getTmdbPosterUrl(movie.poster_url || movie.poster_path, "w500"),
-          };
-          lsSet(cacheKey, summary, FRIEND_LOG_SUMMARY_TTL_MS);
-          return { ...createFallbackContentForLog(log), ...summary } as Content;
-        }
-      }
-    } catch {
-      // The movie catalog is optional; fall through to the detail provider.
-    }
   }
 
   const content = log.content_type === "tv"
@@ -139,19 +119,9 @@ export async function getFriendLogs(
     const summaryOnly = options.summaryOnly === true;
 
     // 1. Get list of users that current user is following
-    const followSnapshot = await get(
-      query(ref(db, "follows"), orderByChild("follower_id"), equalTo(userId))
-    );
-
-    if (!followSnapshot.exists()) {
-      options.onFollowingCount?.(0);
-      return [];
-    }
-
-    const allFollows = followSnapshot.val();
-    const followingIds = Object.values(allFollows)
-      .filter((follow: any) => follow.follower_id === userId && follow.status === "accepted")
-      .map((follow: any) => follow.following_id);
+    const followingIds = (await getUserFollowRecords(userId))
+      .filter((follow) => follow.follower_id === userId && follow.status === "accepted")
+      .map((follow) => follow.following_id);
     options.onFollowingCount?.(followingIds.length);
 
     if (followingIds.length === 0) {
@@ -161,29 +131,23 @@ export async function getFriendLogs(
     // Watchlist records are stored in movie_logs with watch_later=true.
     // Reading all watched_movies markers here is unnecessary and can make
     // the entire feed fail during a fresh authentication session.
-    const friendLogsByUser = await Promise.all(
-      followingIds.map((followingId) => getLogsForUser(followingId))
-    );
+    const createdAfter = typeof daysBack === "number" && Number.isFinite(daysBack)
+      ? new Date(Date.now() - daysBack * 24 * 60 * 60 * 1000).toISOString()
+      : null;
+    let logsQuery = createClient().from("movie_logs").select("*").in("user_id", followingIds).eq("watch_later", false).not("watched_date", "is", null).order("watched_date", { ascending: false }).order("created_at", { ascending: false });
+    if (createdAfter) logsQuery = logsQuery.gte("created_at", createdAfter);
+    const { data: friendRows, error: logsError } = await logsQuery.limit(maxItems ? Math.min(1000, maxItems * (dedupeByContent ? 4 : 1)) : 500);
+    if (logsError) throw logsError;
 
     // 3. Filter logs from following users created in last X days
-    const dateThreshold =
-      typeof daysBack === "number" && Number.isFinite(daysBack)
-        ? new Date(Date.now() - daysBack * 24 * 60 * 60 * 1000)
-        : null;
-
-    const allLogs = friendLogsByUser.flat();
-    const filteredLogs = allLogs
+    const filteredLogs = (friendRows || [])
       .filter((log: any) => {
-        const logDate = new Date(log.created_at);
         if (!followingIds.includes(log.user_id) || log.watch_later || !log.watched_date) {
           return false;
         }
-        if (!dateThreshold) {
-          return true;
-        }
-        return logDate >= dateThreshold;
+        return true;
       })
-      .sort((a: any, b: any) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
+      .sort((a: any, b: any) => String(b.watched_date).localeCompare(String(a.watched_date)) || new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
 
     const dedupedLogs = dedupeByContent
       ? filteredLogs.reduce((acc: any[], log: any) => {

@@ -11,8 +11,8 @@ export type PosterItem = {
 };
 
 const tmdbTitles = [
-  "La La Land",
-  "Barbie",
+  "Drama",
+  "La Bola Negra",
   "Project Hail Mary",
   "12 Angry Men",
   "The Dark Knight",
@@ -105,12 +105,12 @@ export async function fetchTVMazePoster(title: string): Promise<PosterItem> {
 async function loadHomepagePosters(): Promise<PosterItem[]> {
   const [tmdbPosters, breakingBad] = await Promise.all([
     Promise.all(tmdbTitles.map(fetchTMDBPoster)),
-    fetchTVMazePoster("Breaking Bad"),
+    fetchTVMazePoster("Ted Lasso"),
   ]);
 
   return [...tmdbPosters, breakingBad];
 }
 
-export const getHomepagePosters = unstable_cache(loadHomepagePosters, ["homepage-posters-v1"], {
+export const getHomepagePosters = unstable_cache(loadHomepagePosters, ["homepage-posters-v2"], {
   revalidate: DAY_IN_SECONDS,
 });

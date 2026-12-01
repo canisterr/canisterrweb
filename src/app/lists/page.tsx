@@ -4,15 +4,13 @@ import { useMemo, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import PageLayout from "@/components/PageLayout";
 import { User, List, ListItem, ListCollaborator, ListCollaboratorWithUser } from "@/types";
-import { auth, db } from "@/lib/firebase";
-import { onAuthStateChanged } from "firebase/auth";
-import { ref, get } from "firebase/database";
+import { subscribeToSupabaseAuthChanges } from "@/lib/supabase/auth-listener";
 import { signOut as authSignOut } from "@/lib/auth";
 import {
   createList,
   syncListCollaboratorIds,
 } from "@/lib/lists";
-import { createFallbackUser, getUsersByIds } from "@/lib/users";
+import { createFallbackUser, getUsersByIds, getUserProfile } from "@/lib/users";
 import { ChevronLeft, ChevronRight, Film, Globe, Loader2, Lock, Plus, Search } from "lucide-react";
 import Link from "next/link";
 import { AnimatedBackground } from "@/components/core/animated-background";
@@ -20,6 +18,7 @@ import { getLogsForUser } from "@/lib/logs";
 import { getMovieCardSummary } from "@/lib/tmdb";
 import { getShowCardSummary } from "@/lib/tvmaze";
 import { getAuthorizedListData } from "@/lib/authorized-list-data";
+import type { FeaturedList } from "@/lib/featured-lists";
 
 type DiscoverList = List & {
   collaborators: ListCollaboratorWithUser[];
@@ -31,9 +30,10 @@ type ListItemWithPoster = ListItem & { poster_url_snapshot?: string | null };
 
 async function loadListCards(userId: string) {
   const data = await getAuthorizedListData();
+  const followedUserIds = new Set(data.followedUserIds);
   const allLists = data.lists;
   const allItems = Object.values(data.items) as ListItemWithPoster[];
-  const allCollaborators = Object.values(data.collaborators);
+  const allCollaborators = Object.values(data.collaborators).filter((collaborator) => collaborator.status !== "pending");
   const collaboratorsByList = new Map<string, ListCollaborator[]>();
   const itemsByList = new Map<string, ListItemWithPoster[]>();
 
@@ -54,7 +54,9 @@ async function loadListCards(userId: string) {
   ).sort((a, b) => Date.parse(b.updated_at) - Date.parse(a.updated_at));
   const publicLists = lists.filter((list) => list.privacy === "public")
     .sort((a, b) => Date.parse(b.updated_at) - Date.parse(a.updated_at)).slice(0, 30);
-  const selectedLists = Array.from(new Map([...ownLists, ...publicLists].map((list) => [list.id, list])).values());
+  const followedPublicLists = lists.filter((list) => list.privacy === "public" && followedUserIds.has(list.owner_id))
+    .sort((a, b) => Date.parse(b.updated_at) - Date.parse(a.updated_at));
+  const selectedLists = Array.from(new Map([...ownLists, ...publicLists, ...followedPublicLists].map((list) => [list.id, list])).values());
   const userIds = selectedLists.flatMap((list) => [
     list.owner_id,
     ...(collaboratorsByList.get(list.id) || []).map((collab) => collab.user_id),
@@ -110,6 +112,7 @@ async function loadListCards(userId: string) {
   return {
     userLists: ownLists.map((list) => cardsById.get(list.id)!),
     publicLists: publicLists.map((list) => cardsById.get(list.id)!),
+    friendLists: followedPublicLists.map((list) => cardsById.get(list.id)!),
     covers,
   };
 }
@@ -147,9 +150,7 @@ function getDisplayName(user?: User | null, fallback = "Unknown") {
 
 function buildListAttribution(list: DiscoverList, currentUserId: string) {
   const ownerEntry = list.collaborators.find((collab) => collab.role === "owner" || collab.user_id === list.owner_id);
-  const creatorName = list.owner_id === currentUserId
-    ? "You"
-    : getDisplayName(ownerEntry?.user, list.owner_id);
+  const creatorName = getDisplayName(ownerEntry?.user, list.owner_id === currentUserId ? "Your profile" : list.owner_id);
 
   const collaboratorNames = list.collaborators
     .filter((collab) => collab.user_id !== list.owner_id)
@@ -372,6 +373,8 @@ export default function ListsPage() {
   const [retryLoad, setRetryLoad] = useState(0);
   const [userLists, setUserLists] = useState<DiscoverList[]>([]);
   const [publicLists, setPublicLists] = useState<DiscoverList[]>([]);
+  const [friendListCards, setFriendListCards] = useState<DiscoverList[]>([]);
+  const [canisterrCollections, setCanisterrCollections] = useState<FeaturedList[]>([]);
   const [listCovers, setListCovers] = useState<Record<string, string[]>>({});
   const [watchlistCount, setWatchlistCount] = useState(0);
   const [watchlistCovers, setWatchlistCovers] = useState<string[]>([]);
@@ -384,8 +387,18 @@ export default function ListsPage() {
   const [activeSection, setActiveSection] = useState<"global" | "friends" | "your">("global");
   const [globalSearch, setGlobalSearch] = useState("");
   useEffect(() => {
-    const unsubscribe = onAuthStateChanged(auth, async (firebaseUser) => {
-      if (!firebaseUser) {
+    let cancelled = false;
+    void fetch("/api/canisterr-collections", { cache: "no-store" })
+      .then((response) => response.json())
+      .then((body) => {
+        if (!cancelled) setCanisterrCollections(Array.isArray(body.lists) ? body.lists as FeaturedList[] : []);
+      })
+      .catch(() => {});
+    return () => { cancelled = true; };
+  }, []);
+  useEffect(() => {
+    const unsubscribe = subscribeToSupabaseAuthChanges(async (authUser) => {
+      if (!authUser) {
         router.push("/auth/login");
         return;
       }
@@ -394,16 +407,14 @@ export default function ListsPage() {
       setListsLoadError(false);
       try {
         // Fetch user
-        const userRef = ref(db, `users/${firebaseUser.uid}`);
-        const userSnapshot = await get(userRef);
-        const userData = userSnapshot.val();
+        const userData = await getUserProfile(authUser.id);
 
         const currentUser: User = {
-          id: userData?.id || firebaseUser.uid,
+          id: userData?.id || authUser.id,
           username: userData?.username || "user",
-          name: userData?.name || firebaseUser.displayName || "User",
+          name: userData?.name || authUser.user_metadata?.name || authUser.user_metadata?.full_name || "User",
           avatar_url: userData?.avatar_url || null,
-          created_at: userData?.createdAt || new Date().toISOString(),
+          created_at: userData.created_at || new Date().toISOString(),
         };
 
         setUser(currentUser);
@@ -426,6 +437,7 @@ export default function ListsPage() {
         })).then((posters) => setWatchlistCovers(posters.filter((poster): poster is string => Boolean(poster)))).catch(() => {});
         setUserLists(listCards.userLists);
         setPublicLists(listCards.publicLists);
+        setFriendListCards(listCards.friendLists);
         setListCovers(listCards.covers);
 
         await Promise.all(
@@ -434,7 +446,7 @@ export default function ListsPage() {
             .filter((list) => !list.collaborator_ids || Object.keys(list.collaborator_ids).length === 0)
             .map((list) => syncListCollaboratorIds(
               list.id,
-              [list.owner_id, ...list.collaborators.map((collab) => collab.user_id)]
+              [list.owner_id, ...list.collaborators.filter((collab) => collab.status !== "pending").map((collab) => collab.user_id)]
             ))
         );
 
@@ -518,30 +530,57 @@ export default function ListsPage() {
     engagementScore: 0,
   } : null;
 
-  const ownedLists = useMemo(
-    () => userLists.filter((list) => list.owner_id === currentUserId),
-    [userLists, currentUserId]
-  );
-
-  const friendLists = useMemo(
-    () => userLists.filter((list) => list.owner_id !== currentUserId),
-    [userLists, currentUserId]
-  );
-
   const filteredPublicLists = useMemo(
     () => publicLists.filter((list) => matchesQuery(list, globalSearch)),
     [publicLists, globalSearch]
   );
 
   const filteredFriendLists = useMemo(
-    () => friendLists.filter((list) => matchesQuery(list, globalSearch)),
-    [friendLists, globalSearch]
+    () => friendListCards.filter((list) => matchesQuery(list, globalSearch)),
+    [friendListCards, globalSearch]
   );
 
   const filteredOwnedLists = useMemo(
-    () => ownedLists.filter((list) => matchesQuery(list, globalSearch)),
-    [ownedLists, globalSearch]
+    () => userLists.filter((list) => matchesQuery(list, globalSearch)),
+    [userLists, globalSearch]
   );
+
+  const canisterrListCards = useMemo(() => {
+    const canisterrUser: User = {
+      id: "canisterr",
+      username: "canisterr",
+      name: "Canisterr",
+      avatar_url: "/logo-ui.webp",
+      created_at: new Date(0).toISOString(),
+    };
+    const normalizedSearch = globalSearch.trim().toLowerCase();
+
+    return canisterrCollections
+      .filter((collection) => !normalizedSearch || collection.title.toLowerCase().includes(normalizedSearch) || (collection.description || "").toLowerCase().includes(normalizedSearch))
+      .map((collection) => {
+        const id = `canisterr_${collection.id}`;
+        const list: DiscoverList = {
+          id,
+          name: collection.title,
+          description: collection.description || null,
+          owner_id: "canisterr",
+          privacy: "public",
+          is_ranked: false,
+          view_type: "grid",
+          show_unwatched_first: false,
+          cover_type: "grid",
+          cover_image_url: null,
+          created_at: collection.created_at,
+          updated_at: collection.updated_at,
+          editorial_source: "canisterr",
+          expires_at: collection.expires_at,
+          collaborators: [{ id: `${id}-owner`, list_id: id, user_id: "canisterr", role: "owner", joined_at: collection.created_at, user: canisterrUser }],
+          item_count: collection.items.length,
+          engagementScore: 0,
+        };
+        return { collection, list };
+      });
+  }, [canisterrCollections, globalSearch]);
 
   if (!user) {
     return null;
@@ -612,6 +651,20 @@ export default function ListsPage() {
 
         {activeSection === "global" && (
           <section className="scroll-mt-28 pt-8">
+            {canisterrListCards.length > 0 && (
+              <div className="mb-6">
+                {canisterrListCards.map(({ collection, list }) => (
+                  <ListCard
+                    key={collection.id}
+                    list={list}
+                    coverImages={collection.items.map((item) => item.poster_url).filter(Boolean)}
+                    compact
+                    currentUserId={currentUserId}
+                    href={`/lists/canisterr_${collection.id}`}
+                  />
+                ))}
+              </div>
+            )}
             {listLoadStatus || (filteredPublicLists.length > 0 ? (
               <div className="space-y-4">
                 {filteredPublicLists.map((list) => (

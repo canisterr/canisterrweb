@@ -28,7 +28,7 @@ const sections = [
     title: "3. Legal grounds and service providers",
     body: [
       "We use account information to provide the service you request, use consent where required, and process limited technical information for security, reliability, and legal obligations. The legal ground depends on your location and the specific processing.",
-      "Canisterr uses Firebase services from Google for authentication, database storage, and push delivery; TMDB for film, television, and watch-provider metadata (including JustWatch-sourced availability data); TVmaze for television metadata; and the configured hosting and email providers to operate the service. These providers process information under their own terms and applicable service agreements.",
+      "Canisterr uses Supabase for authentication and database storage, browser-standard Web Push for notifications when enabled, TMDB for film, television, and watch-provider metadata (including JustWatch-sourced availability data), TVmaze for television metadata, and the configured hosting and email providers to operate the service. These providers process information under their own terms and applicable service agreements.",
       "We do not sell personal information for money. We do not currently run behavior-based advertising. If that changes, we will update this policy and obtain any consent required by law before enabling it.",
     ],
   },

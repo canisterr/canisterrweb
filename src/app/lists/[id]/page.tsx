@@ -3,8 +3,7 @@
 import { useEffect, useState } from "react";
 import { useRouter, useParams } from "next/navigation";
 import Link from "next/link";
-import { onAuthStateChanged } from "firebase/auth";
-import { get, ref } from "firebase/database";
+import { subscribeToSupabaseAuthChanges } from "@/lib/supabase/auth-listener";
 import {
   ArrowLeft,
   Lock,
@@ -28,7 +27,8 @@ import {
 } from "lucide-react";
 import PageLayout from "@/components/PageLayout";
 import { User, ListWithItems, ListCollaboratorWithUser } from "@/types";
-import { auth, db } from "@/lib/firebase";
+import { getUserProfile, getUsersByIds } from "@/lib/users";
+import { getUserFollowRecords } from "@/lib/profile";
 import { signOut as authSignOut } from "@/lib/auth";
 import { normalizeListIdParam } from "@/lib/list-ids";
 import {
@@ -43,12 +43,14 @@ import {
   createList,
   addItemToList,
   syncListCollaboratorIds,
+  leaveSharedList,
 } from "@/lib/lists";
 import { getUserWatchedMovies, upsertWatchedMovie, type WatchedMovie } from "@/lib/watched-movies";
-import { canInviteCollaborators, isUsernameBlocked, mergeSettings } from "@/lib/settings";
+import { canInviteCollaborators, getUserSettings, getUserSettingsByIds, isUsernameBlocked, mergeSettings } from "@/lib/settings";
 import { createCollaborationRequestNotification } from "@/lib/notifications";
+import ReportMenu from "@/components/ReportMenu";
 
-function MenuButton({ onEdit, onAddItems, canEdit, isOwner, onDelete, onClone, onShare, cloneLoading, onToggleWatchedStatus, watchedStatusEnabled, viewType, onSetViewType, onToggleReorder, reorderMode }: {
+function MenuButton({ onEdit, onAddItems, canEdit, isOwner, onDelete, onClone, onShare, cloneLoading, onToggleWatchedStatus, watchedStatusEnabled, viewType, onSetViewType, onToggleReorder, reorderMode, listId, listName }: {
   onEdit: () => void;
   onAddItems: () => void;
   canEdit: boolean;
@@ -63,6 +65,8 @@ function MenuButton({ onEdit, onAddItems, canEdit, isOwner, onDelete, onClone, o
   onSetViewType: (viewType: "grid" | "list") => void;
   onToggleReorder?: () => void;
   reorderMode?: boolean;
+  listId: string;
+  listName: string;
   }) {
   const [open, setOpen] = useState(false);
   return (
@@ -105,6 +109,7 @@ function MenuButton({ onEdit, onAddItems, canEdit, isOwner, onDelete, onClone, o
               <Share2 className="h-4 w-4 text-white/55" strokeWidth={1.8} />
               Share list
             </button>}
+            {!isOwner && <ReportMenu targetType="list" targetId={listId} targetLabel={listName} inlineAction onChooseReport={() => setOpen(false)} />}
             <button type="button" aria-pressed={Boolean(watchedStatusEnabled)} onClick={() => { setOpen(false); onToggleWatchedStatus?.(); }} className="flex w-full items-center gap-3 rounded-md px-3 py-2.5 text-left text-sm font-medium text-[#f5f0de] hover:bg-white/[0.06]">
               <Eye className="h-4 w-4 text-white/55" strokeWidth={1.8} />
               Watched status
@@ -243,31 +248,32 @@ export default function ListDetailPage() {
       return;
     }
 
-    const unsubscribe = onAuthStateChanged(auth, async (firebaseUser) => {
+    const unsubscribe = subscribeToSupabaseAuthChanges(async (authUser) => {
       if (cancelled) return;
 
-      if (!firebaseUser) {
+      if (!authUser) {
         await loadPublicList();
         return;
       }
 
       try {
-        const userRef = ref(db, `users/${firebaseUser.uid}`);
-        const userSnapshot = await get(userRef);
-        const userData = userSnapshot.val();
+        const [userData, userSettings] = await Promise.all([
+          getUserProfile(authUser.id),
+          getUserSettings(authUser.id),
+        ]);
 
         const currentUser: User = {
-          id: userData?.id || firebaseUser.uid,
+          id: userData?.id || authUser.id,
           username: userData?.username || "user",
-          name: userData?.name || firebaseUser.displayName || "User",
+          name: userData?.name || authUser.user_metadata?.name || authUser.user_metadata?.full_name || "User",
           avatar_url: userData?.avatar_url || null,
-          created_at: userData?.createdAt || new Date().toISOString(),
+          created_at: userData.created_at || new Date().toISOString(),
         };
 
         if (cancelled) return;
 
         setUser(currentUser);
-        setCurrentUserSettings(mergeSettings(userData?.settings));
+        setCurrentUserSettings(userSettings);
 
         const listData = await getListWithDetails(listId);
         if (cancelled) return;
@@ -282,8 +288,7 @@ export default function ListDetailPage() {
 
           setIsCollaborator(
             listData.owner_id === currentUser.id ||
-            Boolean(listData.collaborator_ids?.[currentUser.id]) ||
-            listData.collaborators.some((collaborator) => collaborator.user_id === currentUser.id)
+            listData.collaborators.some((collaborator) => collaborator.user_id === currentUser.id && collaborator.status !== "pending")
           );
 
           if (listData.owner_id === currentUser.id) {
@@ -496,7 +501,7 @@ export default function ListDetailPage() {
   };
 
   const handleRemoveCollaborator = async (collaboratorId: string) => {
-    if (!list) return;
+    if (!list || !user || list.owner_id !== user.id) return;
 
     try {
       await removeCollaborator(collaboratorId, listId);
@@ -512,62 +517,24 @@ export default function ListDetailPage() {
   };
 
   const handleOpenAddCollaborator = async () => {
-    if (!user) return;
+    if (!user || !list || list.owner_id !== user.id) return;
     if (!canInviteCollaborators(currentUserSettings)) {
       alert("Your collaboration invites are turned off in settings.");
       return;
     }
 
     try {
-      // Fetch accepted followers/friends
-      const followsRef = ref(db, "follows");
-      const followsSnapshot = await get(followsRef);
-      const allFollows = followsSnapshot.exists() ? followsSnapshot.val() : {};
-
-      // Get friends (both who follow user and user follows)
-      const friendIds = new Set<string>();
-      Object.values(allFollows).forEach((follow: any) => {
-        if (follow.status === "accepted") {
-          if (follow.follower_id === user.id) {
-            friendIds.add(follow.following_id);
-          }
-          if (follow.following_id === user.id) {
-            friendIds.add(follow.follower_id);
-          }
-        }
-      });
-
-      // Get friend users and exclude already added collaborators
+      const acceptedFollows = (await getUserFollowRecords(user.id)).filter((follow) => follow.status === "accepted");
+      const friendIds = new Set(acceptedFollows.map((follow) => follow.follower_id === user.id ? follow.following_id : follow.follower_id));
       const existingCollabIds = new Set(list?.collaborators.map((c) => c.user_id) || []);
-
-      const friends: User[] = [];
-      await Promise.all(
-        Array.from(friendIds).map(async (friendId) => {
-          if (existingCollabIds.has(friendId)) return;
-
-          const userSnapshot = await get(ref(db, `users/${friendId}`));
-          const userData = userSnapshot.exists() ? userSnapshot.val() : null;
-          if (userData) {
-            const friendSettings = mergeSettings(userData?.settings);
-            if (
-              friendSettings.account.status !== "active" ||
-              !friendSettings.social.allowCollaborations ||
-              isUsernameBlocked(friendSettings, user.username) ||
-              isUsernameBlocked(currentUserSettings, userData.username || "")
-            ) {
-              return;
-            }
-
-            friends.push({
-              id: userData.id || friendId,
-              username: userData.username || "",
-              name: userData.name || "",
-              avatar_url: userData.avatar_url || null,
-              created_at: userData.created_at || userData.createdAt || new Date().toISOString(),
-            });
-          }
-        })
-      );
+      const candidates = await getUsersByIds([...friendIds].filter((id) => !existingCollabIds.has(id)));
+      const settingsById = await getUserSettingsByIds(Object.keys(candidates));
+      const friends = Object.values(candidates).filter((friend) => {
+        const friendSettings = settingsById[friend.id];
+        return friendSettings?.account.status === "active" && friendSettings.social.allowCollaborations
+          && !isUsernameBlocked(friendSettings, user.username)
+          && !isUsernameBlocked(currentUserSettings, friend.username);
+      });
 
       setAvailableFriends(friends);
       setFilteredFriends(friends);
@@ -607,7 +574,7 @@ export default function ListDetailPage() {
   };
 
   const handleAddCollaborators = async () => {
-    if (!list || !user || selectedFriends.length === 0) return;
+    if (!list || !user || list.owner_id !== user.id || selectedFriends.length === 0) return;
 
     try {
       setAddingCollaborators(true);
@@ -636,6 +603,18 @@ export default function ListDetailPage() {
       alert("Failed to add collaborators");
     } finally {
       setAddingCollaborators(false);
+    }
+  };
+
+  const handleLeaveSharedList = async () => {
+    if (!list || !user || list.owner_id === user.id) return;
+    try {
+      await leaveSharedList(list.id);
+      setShowCollaboratorsModal(false);
+      router.push("/lists");
+    } catch (error) {
+      console.error("Error leaving shared list:", error);
+      alert("Could not leave this list. Please try again.");
     }
   };
 
@@ -706,7 +685,9 @@ export default function ListDetailPage() {
       <div className="px-2 py-4 sm:p-8">
         {!viewerHasAuth && (
           <div className="mb-5 rounded-2xl border border-white/10 bg-white/5 px-4 py-3 text-sm text-white/70">
-            You’re viewing a public list. Sign in to clone it, add collaborators, or manage your own lists.
+            {list?.privacy === "private"
+              ? "You’re viewing a private list featured on a public profile. Its titles are visible to people who can view that profile. Sign in to clone it or create your own lists."
+              : "You’re viewing a public list. Sign in to clone it or create your own lists."}
           </div>
         )}
         {/* Header with Back and Title */}
@@ -766,6 +747,8 @@ export default function ListDetailPage() {
                   onSetViewType={(nextViewType) => void handleViewTypeChange(nextViewType)}
                   onToggleReorder={canEdit && viewType === "list" ? () => setReorderMode((v) => !v) : undefined}
                   reorderMode={reorderMode}
+                  listId={list.id}
+                  listName={list.name}
                 />
               </div>
             )}
@@ -1077,37 +1060,67 @@ export default function ListDetailPage() {
           <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
             <div className="flex max-h-96 w-full max-w-md flex-col border border-white/10 bg-[#111111] p-6 text-[#f5f0de] mx-4">
               <h3 className="mb-4 text-xl font-bold text-[#f5f0de]">Collaborators</h3>
-              <div className="grid grid-cols-2 sm:grid-cols-3 gap-4 mb-4">
+              <div className="mb-4 grid grid-cols-1 gap-2">
                 {(Array.isArray(list.collaborators) ? list.collaborators : []).map((collaborator, idx) => (
-                  <Link
-                    key={`collab-${idx}`}
-                    href={`/profile/${collaborator.user.username}`}
-                    onClick={() => setShowCollaboratorsModal(false)}
-                    className="flex items-center gap-2 border border-white/10 bg-white/[0.03] p-3 transition hover:bg-white/[0.06]"
-                  >
-                    {collaborator.user.avatar_url && (
-                      <img loading="lazy"
-                        src={collaborator.user.avatar_url}
-                        alt={collaborator.user.name}
-                        className="w-8 h-8 rounded-full"
-                      />
+                  <div key={`collab-${idx}`} className="flex min-w-0 items-center gap-2 border border-white/10 bg-white/[0.03] p-2">
+                    <Link
+                      href={`/profile/${collaborator.user.username}`}
+                      onClick={() => setShowCollaboratorsModal(false)}
+                      className="flex min-w-0 flex-1 items-center gap-2"
+                    >
+                      {collaborator.user.avatar_url ? (
+                        <img loading="lazy"
+                          src={collaborator.user.avatar_url}
+                          alt={collaborator.user.name}
+                          className="h-8 w-8 shrink-0 rounded-full object-cover"
+                        />
+                      ) : (
+                        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white/10 text-xs font-bold text-[#f5f0de]">
+                          {collaborator.user.name?.charAt(0)?.toUpperCase() || "U"}
+                        </span>
+                      )}
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate text-sm font-semibold text-[#f5f0de]">
+                          {collaborator.user.name}
+                        </span>
+                        <span className="block truncate text-xs text-white/55">
+                          {collaborator.role === "owner" ? "Owner" : collaborator.status === "pending" ? "Pending" : "Collaborator"}
+                        </span>
+                      </span>
+                    </Link>
+                    {isOwner && collaborator.role !== "owner" && (
+                      <button
+                        type="button"
+                        onClick={() => void handleRemoveCollaborator(collaborator.id)}
+                        className="shrink-0 rounded-md p-2 text-white/45 transition hover:bg-red-500/10 hover:text-red-300"
+                        aria-label={`${collaborator.status === "pending" ? "Cancel invitation to" : "Remove"} ${collaborator.user.name}`}
+                        title={collaborator.status === "pending" ? "Cancel invitation" : "Remove collaborator"}
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </button>
                     )}
-                    <div className="flex-1 min-w-0">
-                      <p className="truncate text-sm font-semibold text-[#f5f0de]">
-                        {collaborator.user.name}
-                      </p>
-                      <p className="capitalize text-xs text-white/55">{collaborator.role}</p>
-                    </div>
-                  </Link>
+                  </div>
                 ))}
               </div>
-              <button
-                onClick={handleOpenAddCollaborator}
-                className="mb-2 flex items-center gap-2 rounded-lg bg-[#ff7a1a] px-4 py-2 font-medium text-[#0a0a0a] transition-colors hover:bg-[#ff8d3b]"
-              >
-                <UserPlus className="w-4 h-4" />
-                Add Collaborator
-              </button>
+              {isOwner && (
+                <button
+                  onClick={handleOpenAddCollaborator}
+                  className="mb-2 flex items-center gap-2 rounded-lg bg-[#ff7a1a] px-4 py-2 font-medium text-[#0a0a0a] transition-colors hover:bg-[#ff8d3b]"
+                >
+                  <UserPlus className="w-4 h-4" />
+                  Add Collaborator
+                </button>
+              )}
+              {!isOwner && isCollaborator && (
+                <button
+                  type="button"
+                  onClick={() => void handleLeaveSharedList()}
+                  className="mb-2 flex items-center gap-2 rounded-lg border border-white/10 px-4 py-2 font-medium text-[#f5f0de]/75 transition-colors hover:bg-white/5"
+                >
+                  <UserX className="h-4 w-4" />
+                  Leave list
+                </button>
+              )}
               <button
                 onClick={() => setShowCollaboratorsModal(false)}
                 className="w-full rounded-lg border border-white/10 px-4 py-2 font-medium text-[#f5f0de] transition-colors hover:bg-white/5"

@@ -1,5 +1,4 @@
-import { db } from "@/lib/firebase";
-import { ref, get } from "firebase/database";
+import { createClient } from "@/lib/supabase/client";
 import type { User } from "@/types";
 import { getUsersByIds } from "@/lib/users";
 
@@ -39,29 +38,26 @@ export async function getLogEngagementBatch(
     return Object.fromEntries(uniqueLogIds.map((logId) => [logId, getEmptyLogEngagement()]));
   }
 
-  const reads = await Promise.all(
-    uniqueLogIds.map(async (logId) => {
-      const [likesResult, commentsResult, savesResult] = await Promise.allSettled([
-        get(ref(db, `log_likes/${logId}`)),
-        get(ref(db, `log_comments/${logId}`)),
-        options.includeSaves === false ? Promise.resolve(null) : get(ref(db, `log_saves/${logId}`)),
-      ]);
-      const likesSnap = likesResult.status === "fulfilled" ? likesResult.value : null;
-      const commentsSnap = commentsResult.status === "fulfilled" ? commentsResult.value : null;
-      const savesSnap = savesResult.status === "fulfilled" ? savesResult.value : null;
-
-      const likeUserIds = likesSnap?.exists() ? Object.keys(likesSnap.val() || {}) : [];
-      const saves = savesSnap?.exists() ? savesSnap.val() : {};
-
-      return {
-        logId,
-        likeUserIds,
-        commentsCount: commentsSnap?.exists() ? Object.keys(commentsSnap.val() || {}).length : 0,
-        savesCount: Object.keys(saves || {}).length,
-        saved: currentUserId ? !!saves?.[currentUserId] : false,
-      };
-    })
-  );
+  const supabase = createClient();
+  const [likesResult, commentsResult, savesResult] = await Promise.all([
+    supabase.from("log_likes").select("log_id,user_id").in("log_id", uniqueLogIds),
+    supabase.from("log_comments").select("log_id,id").in("log_id", uniqueLogIds),
+    options.includeSaves === false ? Promise.resolve({ data: [], error: null }) : supabase.from("log_saves").select("log_id,user_id").in("log_id", uniqueLogIds),
+  ]);
+  if (likesResult.error) throw likesResult.error;
+  if (commentsResult.error) throw commentsResult.error;
+  if (savesResult.error) throw savesResult.error;
+  const likesByLog = new Map<string, string[]>();
+  const commentsByLog = new Map<string, number>();
+  const savesByLog = new Map<string, string[]>();
+  (likesResult.data || []).forEach((row) => likesByLog.set(row.log_id, [...(likesByLog.get(row.log_id) || []), row.user_id]));
+  (commentsResult.data || []).forEach((row) => commentsByLog.set(row.log_id, (commentsByLog.get(row.log_id) || 0) + 1));
+  (savesResult.data || []).forEach((row) => savesByLog.set(row.log_id, [...(savesByLog.get(row.log_id) || []), row.user_id]));
+  const reads = uniqueLogIds.map((logId) => {
+    const likeUserIds = likesByLog.get(logId) || [];
+    const saveUserIds = savesByLog.get(logId) || [];
+    return { logId, likeUserIds, commentsCount: commentsByLog.get(logId) || 0, savesCount: saveUserIds.length, saved: Boolean(currentUserId && saveUserIds.includes(currentUserId)) };
+  });
 
   const likerIdsToResolve = new Set<string>();
   reads.forEach((entry) => {

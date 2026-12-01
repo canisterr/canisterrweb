@@ -2,13 +2,11 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import { onAuthStateChanged } from "firebase/auth";
-import { get, ref } from "firebase/database";
 import AuthShell, { authInputClass, authLabelClass } from "@/components/auth/AuthShell";
-import { auth, db } from "@/lib/firebase";
 import { checkUsernameAvailability, completeGoogleSignup } from "@/lib/auth";
 import { getUsernameValidationError } from "@/lib/username-index";
-import type { User } from "firebase/auth";
+import { createClient } from "@/lib/supabase/client";
+import type { User } from "@supabase/supabase-js";
 
 function safeReturnPath(path: string | null): string {
   return path?.startsWith("/") && !path.startsWith("//") ? path : "/dashboard";
@@ -46,28 +44,33 @@ export default function CompleteGoogleProfilePage() {
   }, [username, usernameValidationError]);
 
   useEffect(() => {
-    return onAuthStateChanged(auth, (user) => {
-      if (!user) {
+    const supabase = createClient();
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
+      const authUser = session?.user;
+      if (!authUser) {
         window.location.replace("/auth/signup");
         return;
       }
-      void get(ref(db, `users/${user.uid}`)).then((profile) => {
-        const profileData = profile.val();
-        const storedUsername = typeof profileData?.username === "string" ? profileData.username : "";
-        if (profile.exists() && !getUsernameValidationError(storedUsername)) {
-          window.location.replace(safeReturnPath(new URLSearchParams(window.location.search).get("redirect")));
-          return;
-        }
-        setCurrentUser(user);
-        setUsername(makeUsername(storedUsername || user.displayName || user.email?.split("@")[0] || "cinephile"));
-        setUsernameAvailable(null);
-        setCheckingUsername(true);
-        setLoading(false);
-      }).catch(() => {
-        setError("Could not load your account profile. Please try again.");
-        setLoading(false);
+      queueMicrotask(() => {
+        void Promise.resolve(supabase.from("users").select("username,name").eq("id", authUser.id).maybeSingle()).then(({ data, error: profileError }) => {
+          if (profileError) throw profileError;
+          const storedUsername = typeof data?.username === "string" ? data.username : "";
+          if (data && !getUsernameValidationError(storedUsername)) {
+            window.location.replace(safeReturnPath(new URLSearchParams(window.location.search).get("redirect")));
+            return;
+          }
+          setCurrentUser(authUser);
+          setUsername(makeUsername(storedUsername || authUser.user_metadata?.name || authUser.email?.split("@")[0] || "cinephile"));
+          setUsernameAvailable(null);
+          setCheckingUsername(true);
+          setLoading(false);
+        }).catch(() => {
+          setError("Could not load your account profile. Please try again.");
+          setLoading(false);
+        });
       });
     });
+    return () => subscription.unsubscribe();
   }, []);
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
@@ -81,7 +84,7 @@ export default function CompleteGoogleProfilePage() {
 
     setSaving(true);
     try {
-      await completeGoogleSignup(currentUser, username, currentUser.displayName || "", {
+      await completeGoogleSignup(currentUser, username, currentUser.user_metadata?.name || currentUser.user_metadata?.full_name || "", {
         termsAccepted: accepted,
         privacyAccepted: accepted,
       });

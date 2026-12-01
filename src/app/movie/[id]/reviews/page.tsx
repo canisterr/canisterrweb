@@ -3,12 +3,12 @@
 import { useEffect, useMemo, useState } from "react";
 import { useParams, usePathname, useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
-import { onAuthStateChanged } from "firebase/auth";
-import { ref, get } from "firebase/database";
+import { subscribeToSupabaseAuthChanges } from "@/lib/supabase/auth-listener";
 import { ArrowLeft, Filter, X, Users } from "lucide-react";
 import PageLayout from "@/components/PageLayout";
 import LogFeedCard from "@/components/LogFeedCard";
-import { auth, db } from "@/lib/firebase";
+import { createClient } from "@/lib/supabase/client";
+import { getUserProfile } from "@/lib/users";
 import { signOut as authSignOut } from "@/lib/auth";
 import { getLogsForContent, getVisibleLogNotes } from "@/lib/logs";
 import { Movie, MovieLogWithContent, MovieReactionValue, User } from "@/types";
@@ -50,35 +50,22 @@ export default function MovieReviewsPage() {
   const [showFilterModal, setShowFilterModal] = useState(false);
 
   useEffect(() => {
-    const unsubscribe = onAuthStateChanged(auth, async (firebaseUser) => {
-      if (!firebaseUser) {
+    const unsubscribe = subscribeToSupabaseAuthChanges(async (signedInUser) => {
+      if (!signedInUser) {
         setUser(null);
         setFriendIds([]);
         return;
       }
 
       try {
-        const userRef = ref(db, `users/${firebaseUser.uid}`);
-        const userSnapshot = await get(userRef);
-        const userData = userSnapshot.val();
-
-        const currentUser: User = {
-          id: userData?.id || firebaseUser.uid,
-          username: userData?.username || "user",
-          name: userData?.name || firebaseUser.displayName || "User",
-          avatar_url: userData?.avatar_url || null,
-          created_at: userData?.createdAt || new Date().toISOString(),
-        };
+        const currentUser = await getUserProfile(signedInUser.id);
 
         setUser(currentUser);
 
-        const followsRef = ref(db, "follows");
-        const followsSnapshot = await get(followsRef);
-        if (followsSnapshot.exists()) {
-          const allFollows = followsSnapshot.val();
+        const { data: follows } = await createClient().from("follows").select("follower_id,following_id").eq("status", "accepted").or(`follower_id.eq.${currentUser.id},following_id.eq.${currentUser.id}`);
+        if (follows?.length) {
           const acceptedFriendIds = new Set<string>();
-
-          Object.values(allFollows).forEach((follow: any) => {
+          follows.forEach((follow: any) => {
             if (follow.status !== "accepted") return;
             if (follow.follower_id === currentUser.id) acceptedFriendIds.add(follow.following_id);
             if (follow.following_id === currentUser.id) acceptedFriendIds.add(follow.follower_id);

@@ -236,6 +236,7 @@ export interface ListCollaborator {
   list_id: string;
   user_id: string;
   role: "owner" | "collaborator";
+  status?: "pending" | "accepted";
   joined_at: string;
 }
 
@@ -262,14 +263,14 @@ export interface MovieLog {
   user_id: string;
   content_id: number;
   content_type: "movie" | "tv";
-  watched_date: string; // Date when the movie was watched (YYYY-MM-DD)
+  watched_date: string; // YYYY-MM-DD when watched; empty in app memory for watchlist-only rows
   reaction: MovieReactionValue | null; // 0=Bad, 1=Good, 1.5=Average, 2=Masterpiece, null=unrated
   notes: string; // Review/thoughts
   contains_spoiler?: boolean; // Hide review text until the reader reveals it
   mood?: string; // How they felt (e.g., "happy", "sad", "excited")
   watch_later?: boolean; // For watchlist - movie to watch later (not watched yet)
   release_date_snapshot?: string | null;
-  countdown_date?: string;
+  countdown_date?: string | null;
   title_snapshot?: string;
   poster_url_snapshot?: string | null;
   release_notify?: boolean;
@@ -290,7 +291,6 @@ export interface MovieLog {
     rewatch?: string | boolean; // Stored rewatch flag from older and newer payloads
   };
 
-  ticket_image_url?: string | null; // Custom image/ticket uploaded for the log
   imported_from_csv?: boolean; // Marks logs created from a ratings CSV import
   content_summary?: { title: string; poster_url: string | null }; // Card metadata captured when the log is created
 

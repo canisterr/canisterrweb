@@ -3,16 +3,15 @@
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { onAuthStateChanged } from "firebase/auth";
-import { get, ref } from "firebase/database";
-import { Bell, Check, Settings, Trash2, X } from "lucide-react";
+import { subscribeToSupabaseAuthChanges } from "@/lib/supabase/auth-listener";
+import { Bell, Check, Settings, Trash2 } from "lucide-react";
 import PageLayout from "@/components/PageLayout";
 import RouteLoadingSkeleton from "@/components/RouteLoadingSkeleton";
-import { auth, db } from "@/lib/firebase";
-import { isPermissionDeniedError } from "@/lib/firebase-errors";
 import { subscribeToUserNotifications } from "@/lib/notification-subscription";
 import { signOut as authSignOut } from "@/lib/auth";
 import type { User } from "@/types";
+import { getUserProfile } from "@/lib/users";
+import { respondToListInvitation } from "@/lib/lists";
 import {
   clearAllNotifications,
   clearSelectedNotifications,
@@ -46,40 +45,19 @@ export default function NotificationsPage() {
   const [loading, setLoading] = useState(true);
   const [activeFilter, setActiveFilter] = useState<NotificationFilter>("all");
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [actionError, setActionError] = useState("");
 
   useEffect(() => {
     let unsubscribeNotifications: (() => void) | null = null;
 
-    const unsubscribe = onAuthStateChanged(auth, async (firebaseUser) => {
-      if (!firebaseUser) {
+    const unsubscribe = subscribeToSupabaseAuthChanges(async (authUser) => {
+      if (!authUser) {
         router.push("/auth/login");
         return;
       }
 
       try {
-        const userRef = ref(db, `users/${firebaseUser.uid}`);
-        const userSnapshot = await get(userRef);
-
-        let currentUser: User | null = null;
-
-        if (userSnapshot.exists()) {
-          const userData = userSnapshot.val();
-          currentUser = {
-            id: firebaseUser.uid,
-            username: userData.username,
-            name: userData.name,
-            avatar_url: userData.avatar_url || null,
-            created_at: userData.createdAt,
-          };
-        } else {
-          currentUser = {
-            id: firebaseUser.uid,
-            username: "user",
-            name: firebaseUser.displayName || "User",
-            avatar_url: null,
-            created_at: new Date().toISOString(),
-          };
-        }
+        const currentUser: User = await getUserProfile(authUser.id);
 
         setUser(currentUser);
 
@@ -94,13 +72,6 @@ export default function NotificationsPage() {
             setNotifications(sortNotificationItems(parseNotificationItems(value)));
           },
           (error) => {
-            if (isPermissionDeniedError(error)) {
-              console.warn("Notifications page listener is unavailable with the current Firebase permissions.");
-              setNotifications([]);
-              setLoading(false);
-              return;
-            }
-
             console.error("Notifications page listener failed:", error);
             setNotifications([]);
             setLoading(false);
@@ -131,11 +102,18 @@ export default function NotificationsPage() {
   const handleDelete = async (noteId: string) => {
     if (!user) return;
 
+    const deletedNotification = notifications.find((note) => note.id === noteId);
+    setActionError("");
     setBusyId(noteId);
+    setNotifications((current) => current.filter((note) => note.id !== noteId));
     try {
       await clearSelectedNotifications(user.id, [noteId]);
     } catch (error) {
       console.error("Error deleting notification:", error);
+      if (deletedNotification) {
+        setNotifications((current) => sortNotificationItems([...current, deletedNotification]));
+      }
+      setActionError("Could not delete that notification. Please try again.");
     } finally {
       setBusyId(null);
     }
@@ -168,6 +146,20 @@ export default function NotificationsPage() {
     }
   };
 
+  const handleListInvitation = async (note: NotificationItem, accept: boolean) => {
+    if (!user || !note.listId) return;
+    setBusyId(note.id);
+    try {
+      await respondToListInvitation(note.listId, accept);
+      await clearSelectedNotifications(user.id, [note.id]);
+      setNotifications((previous) => previous.filter((item) => item.id !== note.id));
+    } catch (error) {
+      console.error("Could not respond to list invitation:", error);
+    } finally {
+      setBusyId(null);
+    }
+  };
+
   const handleSignOut = async () => {
     try {
       await authSignOut();
@@ -183,35 +175,34 @@ export default function NotificationsPage() {
 
   return (
     <PageLayout user={user} onSignOut={handleSignOut} theme="brutalist">
-      <div className="mx-auto max-w-4xl px-4 py-6 sm:px-6 lg:px-8">
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-          <div>
-            <div className="inline-flex items-center gap-2 text-xs font-black uppercase tracking-[0.24em] text-[#ffb36b]">
-              <Bell className="h-3.5 w-3.5" />
-              Notifications
+      <div className="mx-auto min-h-[calc(100dvh-5rem)] max-w-2xl border-x border-white/[0.08] px-4 sm:px-6">
+        <header className="sticky top-0 z-20 -mx-4 flex items-center justify-between border-b border-white/[0.08] bg-[#090909]/95 px-4 py-3 backdrop-blur-md sm:-mx-6 sm:px-6">
+          <div className="flex min-w-0 items-center gap-3">
+            <div className="min-w-0">
+              <h1 className="truncate text-lg font-extrabold tracking-tight text-[#f5f0de]">Notifications</h1>
+              <p className="text-xs text-[#f5f0de]/45">{notifications.length} updates</p>
             </div>
-            <h1 className="mt-3 text-3xl font-black tracking-tight text-[#f5f0de] sm:text-4xl">
-              Notifications
-            </h1>
           </div>
+          <div className="flex shrink-0 items-center gap-4">
+            <button
+              type="button"
+              onClick={handleClearAll}
+              className="text-xs font-semibold text-[#f5f0de]/55 transition hover:text-[#ff9b52]"
+            >
+              Clear all
+            </button>
+            <Link
+              href="/profile/settings/notifications"
+              aria-label="Notification settings"
+              title="Notification settings"
+              className="rounded-full p-2 text-[#f5f0de]/55 transition hover:bg-white/[0.06] hover:text-[#f5f0de]"
+            >
+              <Settings className="h-4 w-4" />
+            </Link>
+          </div>
+        </header>
 
-          <button
-            type="button"
-            onClick={handleClearAll}
-            className="inline-flex items-center gap-2 text-sm font-bold text-[#ffb36b] transition hover:text-[#ff7a1a]"
-          >
-            Clear all
-          </button>
-          <Link
-            href="/profile/settings/notifications"
-            className="inline-flex items-center gap-2 text-sm font-bold text-[#f5f0de]/65 transition hover:text-[#f5f0de]"
-          >
-            <Settings className="h-4 w-4" />
-            Settings
-          </Link>
-        </div>
-
-        <div className="mt-6 flex flex-wrap gap-2 border-b border-white/10 pb-4">
+        <div className="-mx-4 flex w-full flex-nowrap snap-x gap-1 overflow-x-auto border-b border-white/[0.08] px-4 py-2 [scrollbar-width:none] sm:-mx-6 sm:px-6 [&::-webkit-scrollbar]:hidden">
           {([
             ["all", "All"],
             ["requests", "Requests"],
@@ -223,10 +214,10 @@ export default function NotificationsPage() {
               key={value}
               type="button"
               onClick={() => setActiveFilter(value)}
-              className={`rounded-full px-3 py-1.5 text-sm font-bold transition ${
+              className={`shrink-0 snap-start whitespace-nowrap rounded-full px-4 py-2 text-sm font-semibold transition ${
                 activeFilter === value
                   ? "bg-[#ff7a1a] text-black"
-                  : "text-[#f5f0de]/55 hover:text-[#f5f0de]"
+                  : "text-[#f5f0de]/55 hover:bg-white/[0.06] hover:text-[#f5f0de]"
               }`}
             >
               {label}
@@ -234,9 +225,14 @@ export default function NotificationsPage() {
           ))}
         </div>
 
-        <div className="mt-2 space-y-0 divide-y divide-white/10">
+        <div className="-mx-4 divide-y divide-white/[0.08] sm:-mx-6">
+          {actionError && (
+            <p role="alert" className="border-b border-red-400/20 bg-red-400/[0.06] px-4 py-3 text-sm text-red-200 sm:px-6">
+              {actionError}
+            </p>
+          )}
           {filteredNotifications.length === 0 ? (
-            <p className="py-12 text-sm text-[#f5f0de]/55">No notifications in this filter.</p>
+            <p className="px-4 py-14 text-center text-sm text-[#f5f0de]/50 sm:px-6">You’re all caught up.</p>
           ) : (
             filteredNotifications.map((note) => {
               const avatar = note.type === "release_reminder" ? (
@@ -256,30 +252,42 @@ export default function NotificationsPage() {
               );
 
               return (
-                <article key={note.id} className="flex flex-col gap-4 py-4 sm:flex-row sm:items-start sm:justify-between">
-                  <Link href={notificationHref(note)} className="flex min-w-0 items-start gap-3">
-                    {avatar}
-                    <div className="min-w-0">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <p className="text-sm font-black text-[#f5f0de]">{note.type === "release_reminder" ? "Release reminder" : note.fromUser?.name || "Someone"}</p>
-                        <span className="text-[10px] font-black uppercase tracking-[0.18em] text-[#ffb36b]/70">
-                          {getNotificationFilter(note)}
-                        </span>
+                <article key={note.id} className="group relative flex gap-3 px-4 py-4 transition hover:bg-white/[0.025] sm:px-6">
+                  <Link href={notificationHref(note)} aria-label={`Open notification from ${note.fromUser?.name || "Canisterr"}`} className="absolute inset-0 z-0" />
+                  <div className="relative z-[1] pointer-events-none">{avatar}</div>
+                  <div className="relative z-[1] min-w-0 flex-1">
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="min-w-0">
+                        <p className="text-sm leading-5 text-[#f5f0de]/75">
+                          <span className="font-bold text-[#f5f0de]">{note.type === "release_reminder" ? "Release reminder" : note.type === "moderation_warning" ? "Account warning" : note.fromUser?.name || "Someone"}</span>
+                          <span> {notificationText(note)}</span>
+                        </p>
+                        <p className="mt-1 text-xs text-[#f5f0de]/40">{formatNotificationDate(note.createdAt, true)}</p>
                       </div>
-                      <p className="mt-1 text-sm leading-6 text-[#f5f0de]/75">{notificationText(note)}</p>
-                      <p className="mt-1 text-xs text-[#f5f0de]/45">{formatNotificationDate(note.createdAt, true)}</p>
-                      <span className="mt-2 inline-flex text-sm font-bold text-[#ffb36b] transition hover:text-[#ff7a1a]">
-                        Open related item
-                      </span>
+                      <button
+                        type="button"
+                        aria-label="Delete notification"
+                        onClick={() => void handleDelete(note.id)}
+                        disabled={busyId === note.id}
+                        className="relative z-20 -mr-2 -mt-2 rounded-full p-2 text-[#f5f0de]/50 opacity-100 transition hover:bg-white/[0.07] hover:text-[#f5f0de] disabled:opacity-40 sm:opacity-0 sm:group-hover:opacity-100 sm:focus:opacity-100"
+                        onPointerDown={(event) => event.stopPropagation()}
+                        onKeyDown={(event) => event.stopPropagation()}
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </button>
                     </div>
-                  </Link>
+                    {note.type === "collaboration_request" && note.listId && (
+                      <Link href={notificationHref(note)} className="relative z-10 mt-2 inline-flex text-sm font-semibold text-[#ff9b52] hover:text-[#ff7a1a]">
+                        Open list
+                      </Link>
+                    )}
 
                   {note.type === "follow_request" && (
-                    <div className="flex flex-wrap gap-3">
+                    <div className="relative z-10 mt-3 flex flex-wrap items-center gap-2">
                       {note.followedBack ? (
-                        <span className="inline-flex items-center gap-2 text-xs font-black text-[#ff7a1a]">
+                        <span className="inline-flex items-center gap-1.5 rounded-full bg-[#ff7a1a]/12 px-3 py-1.5 text-xs font-semibold text-[#ff9b52]">
                           <Check className="h-3.5 w-3.5" />
-                          Following
+                          Following back
                         </span>
                       ) : (
                         <>
@@ -287,34 +295,36 @@ export default function NotificationsPage() {
                             type="button"
                             onClick={() => handleFollowBack(note)}
                             disabled={busyId === note.id}
-                            className="inline-flex items-center gap-2 text-xs font-black text-[#ffb36b] transition hover:text-[#ff7a1a] disabled:opacity-50"
+                            className="inline-flex items-center justify-center rounded-full bg-[#f5f0de] px-4 py-2 text-xs font-bold text-black transition hover:bg-white disabled:opacity-50"
                           >
-                            <Check className="h-3.5 w-3.5" />
-                            Follow back
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => handleDelete(note.id)}
-                            disabled={busyId === note.id}
-                            className="inline-flex items-center gap-2 text-xs font-black text-[#f5f0de]/60 transition hover:text-[#f5f0de] disabled:opacity-50"
-                          >
-                            <Trash2 className="h-3.5 w-3.5" />
-                            Delete
+                            Follow
                           </button>
                         </>
                       )}
                     </div>
                   )}
 
-                  <button
-                    type="button"
-                    onClick={() => handleDelete(note.id)}
-                    disabled={busyId === note.id}
-                    className="inline-flex items-center gap-2 self-start text-xs font-black text-[#f5f0de]/40 transition hover:text-[#f5f0de] disabled:opacity-50 sm:pt-1"
-                  >
-                    <Trash2 className="h-3.5 w-3.5" />
-                    Delete
-                  </button>
+                  {note.type === "collaboration_request" && note.listId && (
+                    <div className="relative z-10 mt-3 flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => void handleListInvitation(note, true)}
+                        disabled={busyId === note.id}
+                        className="inline-flex items-center justify-center rounded-full bg-[#f5f0de] px-4 py-2 text-xs font-bold text-black transition hover:bg-white disabled:opacity-50"
+                      >
+                        Accept list
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void handleListInvitation(note, false)}
+                        disabled={busyId === note.id}
+                        className="inline-flex items-center justify-center rounded-full border border-white/15 px-4 py-2 text-xs font-semibold text-[#f5f0de]/75 transition hover:bg-white/[0.06] hover:text-[#f5f0de] disabled:opacity-50"
+                      >
+                        Decline
+                      </button>
+                    </div>
+                  )}
+                  </div>
                 </article>
               );
             })

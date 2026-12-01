@@ -1,5 +1,4 @@
-import { get, ref, set } from "firebase/database";
-import { db } from "@/lib/firebase";
+import { createClient } from "@/lib/supabase/client";
 import { UserTasteWithContent } from "@/types";
 import { getUserTasteProfile } from "@/lib/user-taste";
 import { getUserMovieLogs } from "@/lib/logs";
@@ -159,47 +158,6 @@ function buildWeightedAffinities(
 
 function mapToRecord(map: Map<string, number>): Record<string, number> {
   return Object.fromEntries(map);
-}
-
-const ENCODED_KEY_PREFIX = "__firebase_encoded__";
-const INVALID_FIREBASE_KEY_CHARS = /[.#$/[\]]/;
-const INVALID_FIREBASE_KEY_CHARS_GLOBAL = /[.#$/[\]]/g;
-
-function encodeAffinityKey(key: string): string {
-  if (!INVALID_FIREBASE_KEY_CHARS.test(key) && !key.startsWith(ENCODED_KEY_PREFIX)) return key;
-  return ENCODED_KEY_PREFIX + encodeURIComponent(key).replace(INVALID_FIREBASE_KEY_CHARS_GLOBAL, (character) =>
-    `%${character.charCodeAt(0).toString(16).toUpperCase()}`
-  );
-}
-
-function decodeAffinityKey(key: string): string {
-  if (!key.startsWith(ENCODED_KEY_PREFIX)) return key;
-  try {
-    return decodeURIComponent(key.slice(ENCODED_KEY_PREFIX.length));
-  } catch {
-    return key;
-  }
-}
-
-function transformAffinities(
-  affinities: Record<string, number>,
-  transformKey: (key: string) => string
-): Record<string, number> {
-  return Object.fromEntries(
-    Object.entries(affinities).map(([key, value]) => [transformKey(key), value])
-  );
-}
-
-function transformSignatureKeys(
-  signature: TasteSignature,
-  transformKey: (key: string) => string
-): TasteSignature {
-  return {
-    ...signature,
-    genreAffinities: transformAffinities(signature.genreAffinities, transformKey),
-    keywordAffinities: transformAffinities(signature.keywordAffinities, transformKey),
-    studioAffinities: transformAffinities(signature.studioAffinities, transformKey),
-  };
 }
 
 function getUserCreators(tastes: MatchTaste[]): Set<string> {
@@ -384,7 +342,8 @@ export async function recomputeTasteSignature(userId: string): Promise<TasteSign
   const signature = computeTasteSignature(tastes);
 
   try {
-    await set(ref(db, `taste_signatures/${userId}`), transformSignatureKeys(signature, encodeAffinityKey));
+    const { error } = await createClient().from("taste_signatures").upsert({ user_id: userId, signature, updated_at: new Date().toISOString() }, { onConflict: "user_id" });
+    if (error) throw error;
   } catch (error) {
     // Some environments intentionally disallow client writes to the cache path.
     // The computed signature is still valid for immediate use, so treat this
@@ -399,10 +358,9 @@ export async function recomputeTasteSignature(userId: string): Promise<TasteSign
 
 export async function getTasteSignature(userId: string): Promise<TasteSignature> {
   try {
-    const snapshot = await get(ref(db, `taste_signatures/${userId}`));
-    if (snapshot.exists()) {
-      return transformSignatureKeys(snapshot.val() as TasteSignature, decodeAffinityKey);
-    }
+    const { data, error } = await createClient().from("taste_signatures").select("signature").eq("user_id", userId).maybeSingle();
+    if (error) throw error;
+    if (data?.signature) return data.signature as TasteSignature;
   } catch (error) {
     if (!isPermissionDeniedError(error)) {
       console.error("getTasteSignature: read failed", userId, error);
@@ -413,20 +371,18 @@ export async function getTasteSignature(userId: string): Promise<TasteSignature>
 }
 
 /**
- * Bulk read of every cached signature, keyed by userId. Used by the friends
- * list / leaderboard so counting/scoring across many users stays a handful of
- * flat RTDB reads instead of one TMDB enrichment call per movie per user.
+ * Bulk read of cached signatures keyed by userId. Used by the friends list and
+ * leaderboard to keep scoring on a small number of Supabase queries.
  */
 export async function getAllTasteSignatures(): Promise<Record<string, TasteSignature>> {
   try {
-    const snapshot = await get(ref(db, "taste_signatures"));
-    if (!snapshot.exists()) return {};
-    return Object.fromEntries(
-      Object.entries(snapshot.val() as Record<string, TasteSignature>).map(([userId, signature]) => [
-        userId,
-        transformSignatureKeys(signature, decodeAffinityKey),
-      ])
-    );
+    const supabase = createClient();
+    const { data: { session } } = await supabase.auth.getSession();
+    if (!session) return {};
+    const response = await fetch("/api/taste-signatures", { headers: { Authorization: `Bearer ${session.access_token}` }, cache: "no-store" });
+    if (!response.ok) return {};
+    const signatures = await response.json() as Record<string, TasteSignature>;
+    return signatures;
   } catch (error) {
     if (!isPermissionDeniedError(error)) {
       console.error("getAllTasteSignatures: read failed", error);

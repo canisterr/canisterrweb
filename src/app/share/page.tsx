@@ -8,16 +8,15 @@ import ShareModal from "@/components/ShareModal";
 import TopActionBanner from "@/components/TopActionBanner";
 import { AnimatedBackground } from "@/components/core/animated-background";
 import { Content, ShareWithDetails, TMDBMovie, User } from "@/types";
-import { auth, db } from "@/lib/firebase";
-import { isPermissionDeniedError } from "@/lib/firebase-errors";
-import { onAuthStateChanged } from "firebase/auth";
-import { equalTo, get, onValue, orderByChild, query, ref, set, update } from "firebase/database";
+import { subscribeToSupabaseAuthChanges } from "@/lib/supabase/auth-listener";
+import { createClient } from "@/lib/supabase/client";
 import { signOut as authSignOut } from "@/lib/auth";
 import { getMovieDetails, searchMovies } from "@/lib/tmdb";
 import { getShowDetails, searchShows, ShowDetails } from "@/lib/tvmaze";
-import { isUsernameBlocked, mergeSettings } from "@/lib/settings";
+import { getUserSettingsByIds, isUsernameBlocked, mergeSettings } from "@/lib/settings";
 import { createShareReceivedNotification } from "@/lib/notifications";
 import { getUsersByIds } from "@/lib/users";
+import { getShareActivity, getShareById } from "@/lib/share-data";
 import { ChevronLeft, ChevronRight, SendHorizontal, Trash2 } from "lucide-react";
 
 type SearchResultItem = {
@@ -192,279 +191,90 @@ function SharePageContent() {
   );
 
   useEffect(() => {
-    let unsubscribeFollowers = () => {};
-    let unsubscribeShares = () => {};
-    let unsubscribeReceivedShares = () => {};
+    let cancelled = false;
+    let authRun = 0;
+    let stopRealtime = () => {};
+    const supabase = createClient();
 
-    const unsubscribeAuth = onAuthStateChanged(auth, async (firebaseUser) => {
-      if (!firebaseUser) {
+    const unsubscribeAuth = subscribeToSupabaseAuthChanges(async (signedInUser) => {
+      const currentRun = ++authRun;
+      stopRealtime();
+      stopRealtime = () => {};
+      if (!signedInUser) {
         router.push("/auth/login");
         return;
       }
-
       try {
-        const userRef = ref(db, `users/${firebaseUser.uid}`);
-        const userSnapshot = await get(userRef);
-        const latestCurrentUserSettings = mergeSettings(userSnapshot.exists() ? userSnapshot.val()?.settings : null);
-
-        let currentUser: User;
-
-        if (userSnapshot.exists()) {
-          const userData = userSnapshot.val();
-          currentUser = {
-            id: firebaseUser.uid,
-            username: userData.username,
-            name: userData.name,
-            avatar_url: userData.avatar_url || null,
-            created_at: userData.createdAt,
-            email: userData.email,
-            bio: userData.bio,
-          };
-        } else {
-          currentUser = {
-            id: firebaseUser.uid,
-            username: firebaseUser.email?.split("@")[0] || "user",
-            name: firebaseUser.displayName || "User",
-            avatar_url: null,
-            created_at: new Date().toISOString(),
-            email: firebaseUser.email || undefined,
-            bio: "",
-          };
-        }
-
+        const { data: row, error } = await supabase.from("users").select("id,username,name,avatar_url,created_at,email,bio,settings").eq("id", signedInUser.id).maybeSingle();
+        if (error) throw error;
+        const currentUser: User = {
+          id: row?.id || signedInUser.id,
+          username: row?.username || signedInUser.email?.split("@")[0] || "user",
+          name: row?.name || signedInUser.user_metadata?.name || "User",
+          avatar_url: row?.avatar_url || null,
+          created_at: row?.created_at || new Date().toISOString(),
+          email: row?.email || signedInUser.email || undefined,
+          bio: row?.bio || "",
+        };
+        const currentSettings = mergeSettings(row?.settings);
+        if (cancelled) return;
         setUser(currentUser);
 
         if (!hasInitializedFromParams.current) {
           hasInitializedFromParams.current = true;
-          if (movieIdParam) {
-            const movieId = Number.parseInt(movieIdParam, 10);
-            if (!Number.isNaN(movieId)) {
-              try {
-                const movie = await getMovieDetails(movieId);
-                if (movie) {
-                  setSelectedContents((prev) => [...prev, createMovieContent(movie, new Date().toISOString())!]);
-                  setCurrentStep(2);
-                }
-              } catch (error) {
-                console.error("Error fetching movie from URL param:", error);
+          const contentId = Number.parseInt(movieIdParam || showIdParam || contentIdParam || "", 10);
+          if (!Number.isNaN(contentId)) {
+            try {
+              if (typeParam === "tv" || showIdParam) {
+                const show = await getShowDetails(contentId);
+                if (show) { setSelectedContents((prev) => [...prev, createShowContent(show, new Date().toISOString())]); setCurrentStep(2); }
+              } else {
+                const movie = await getMovieDetails(contentId);
+                if (movie) { setSelectedContents((prev) => [...prev, createMovieContent(movie, new Date().toISOString())!]); setCurrentStep(2); }
               }
-            }
-          } else if (showIdParam) {
-            const showId = Number.parseInt(showIdParam, 10);
-            if (!Number.isNaN(showId)) {
-              try {
-                const show = await getShowDetails(showId);
-                if (show) {
-                  setSelectedContents((prev) => [...prev, createShowContent(show, new Date().toISOString())]);
-                  setCurrentStep(2);
-                }
-              } catch (error) {
-                console.error("Error fetching TV show from URL param:", error);
-              }
-            }
-          } else if (contentIdParam && typeParam) {
-            const contentId = Number.parseInt(contentIdParam, 10);
-            if (!Number.isNaN(contentId)) {
-              try {
-                if (typeParam === "tv") {
-                  const show = await getShowDetails(contentId);
-                  if (show) {
-                    setSelectedContents((prev) => [...prev, createShowContent(show, new Date().toISOString())]);
-                    setCurrentStep(2);
-                  }
-                } else {
-                  const movie = await getMovieDetails(contentId);
-                  if (movie) {
-                    setSelectedContents((prev) => [...prev, createMovieContent(movie, new Date().toISOString())!]);
-                    setCurrentStep(2);
-                  }
-                }
-              } catch (error) {
-                console.error("Error fetching content from URL param:", error);
-              }
+            } catch (contentError) {
+              console.error("Error fetching content from URL:", contentError);
             }
           }
         }
 
-        setLoading(false);
-
-        const followsRef = query(
-          ref(db, "follows"),
-          orderByChild("follower_id"),
-          equalTo(currentUser.id)
-        );
-        unsubscribeFollowers = onValue(
-          followsRef,
-          (snapshot) => {
-            try {
-              if (!snapshot.exists()) {
-                setFollowers([]);
-                return;
-              }
-
-              const followsData = snapshot.val() as Record<string, FollowRecord>;
-              const acceptedFollows = Object.values(followsData).filter(
-                (follow) => follow.follower_id === currentUser.id && follow.status === "accepted"
-              );
-
-              const loadFollowers = async () => {
-                const followerIds = acceptedFollows.map((follow) => follow.following_id);
-                const followerUsers = await getUsersByIds(followerIds);
-                if (!followerIds.length) {
-                  setFollowers([]);
-                  return;
-                }
-
-                const followersList = followerIds
-                  .map((friendId) => followerUsers[friendId])
-                  .filter((friend): friend is User => Boolean(friend))
-                  .filter((friend) => {
-                    const friendSettings = mergeSettings((friend as any)?.settings);
-                    return (
-                      friendSettings.account.status === "active" &&
-                      !isUsernameBlocked(latestCurrentUserSettings, friend.username) &&
-                      !isUsernameBlocked(friendSettings, currentUser.username)
-                    );
-                  });
-
-                setFollowers(followersList);
-              };
-
-              void loadFollowers();
-            } catch (error) {
-              console.error("Error fetching followers:", error);
-              setFollowers([]);
-            }
-          },
-          (error) => {
-            if (isPermissionDeniedError(error)) {
-              console.warn("Followers listener is unavailable with the current Firebase permissions.");
-              setFollowers([]);
-              return;
-            }
-
-            console.error("Followers listener failed:", error);
-            setFollowers([]);
-          }
-        );
-
-        const sharesRef = query(
-          ref(db, "shares"),
-          orderByChild("sender_id"),
-          equalTo(currentUser.id)
-        );
-        unsubscribeShares = onValue(
-          sharesRef,
-          (snapshot) => {
-            if (!snapshot.exists()) {
-              setSentShares([]);
-              return;
-            }
-
-            try {
-              const sharesData = snapshot.val() as Record<string, ShareRecord>;
-              const sent = Object.entries(sharesData)
-                .map(([id, data]) => ({ id, ...data }))
-                .filter((share) => share.sender_id === currentUser.id)
-                .sort(
-                  (a, b) =>
-                    new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
-                );
-
-              void (async () => {
-                const userIds = Array.from(new Set(sent.map((share) => share.receiver_id)));
-                const usersById = await getUsersByIds(userIds);
-                const sentWithDetails = sent.map((share) => ({
-                  ...share,
-                  movie: share.movie || null,
-                  content: share.content || share.movie || null,
-                  receiver: usersById[share.receiver_id],
-                }));
-                setSentShares(sentWithDetails as ShareWithDetails[]);
-              })();
-            } catch (error) {
-              console.error("Error fetching sent shares:", error);
-              setSentShares([]);
-            }
-          },
-          (error) => {
-            if (isPermissionDeniedError(error)) {
-              console.warn("Shares listener is unavailable with the current Firebase permissions.");
-              setSentShares([]);
-              return;
-            }
-
-            console.error("Shares listener failed:", error);
-            setSentShares([]);
-          }
-        );
-
-        const receivedSharesRef = query(
-          ref(db, "shares"),
-          orderByChild("receiver_id"),
-          equalTo(currentUser.id)
-        );
-        unsubscribeReceivedShares = onValue(
-          receivedSharesRef,
-          (snapshot) => {
-            if (!snapshot.exists()) {
-              setReceivedShares([]);
-              return;
-            }
-
-            try {
-              const sharesData = snapshot.val() as Record<string, ShareRecord>;
-              const received = Object.entries(sharesData)
-                .map(([id, data]) => ({ id, ...data }))
-                .filter((share) => share.receiver_id === currentUser.id)
-                .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
-
-              void (async () => {
-                const userIds = Array.from(new Set(received.map((share) => share.sender_id)));
-                const usersById = await getUsersByIds(userIds);
-                const receivedWithDetails = received.map((share) => ({
-                  ...share,
-                  movie: share.movie || null,
-                  content: share.content || share.movie || null,
-                  sender: usersById[share.sender_id],
-                }));
-                setReceivedShares(receivedWithDetails as ShareWithDetails[]);
-              })();
-            } catch (error) {
-              console.error("Error fetching received shares:", error);
-              setReceivedShares([]);
-            }
-          },
-          (error) => {
-            if (isPermissionDeniedError(error)) {
-              console.warn("Received shares listener is unavailable with the current Firebase permissions.");
-              setReceivedShares([]);
-              return;
-            }
-
-            console.error("Received shares listener failed:", error);
-            setReceivedShares([]);
-          }
-        );
-      } catch (error) {
-        console.error("Error fetching user:", error);
-        setLoading(false);
+        const loadActivity = async () => {
+          const [{ data: followRows, error: followError }, activity] = await Promise.all([
+            supabase.from("follows").select("following_id").eq("follower_id", currentUser.id).eq("status", "accepted"),
+            getShareActivity(currentUser.id),
+          ]);
+          if (followError) throw followError;
+          const friendIds = (followRows || []).map((follow) => follow.following_id);
+          const [friendUsers, friendSettings] = await Promise.all([getUsersByIds(friendIds), getUserSettingsByIds(friendIds)]);
+          const visibleFriends = friendIds.map((id) => friendUsers[id]).filter((friend): friend is User => Boolean(friend)).filter((friend) => {
+            const settings = friendSettings[friend.id];
+            return settings?.account.status === "active" && !isUsernameBlocked(currentSettings, friend.username) && !isUsernameBlocked(settings, currentUser.username);
+          });
+          if (cancelled) return;
+          setFollowers(visibleFriends);
+          setSentShares(activity.sent);
+          setReceivedShares(activity.received);
+          setLoading(false);
+        };
+        await loadActivity();
+        if (cancelled || currentRun !== authRun) return;
+        const channel = supabase.channel(`share-page:${currentUser.id}:${currentRun}`)
+          .on("postgres_changes", { event: "*", schema: "public", table: "shares" }, () => void loadActivity())
+          .on("postgres_changes", { event: "*", schema: "public", table: "follows" }, () => void loadActivity())
+          .subscribe();
+        stopRealtime = () => { void supabase.removeChannel(channel); };
+      } catch (loadError) {
+        console.error("Error loading share page:", loadError);
+        if (!cancelled) setLoading(false);
       }
     });
 
     return () => {
-      unsubscribeFollowers();
-      unsubscribeShares();
-      unsubscribeReceivedShares();
+      cancelled = true;
+      stopRealtime();
       unsubscribeAuth();
     };
-  }, [
-    router,
-    movieIdParam,
-    showIdParam,
-    contentIdParam,
-    typeParam,
-  ]);
+  }, [router, movieIdParam, showIdParam, contentIdParam, typeParam]);
 
   useEffect(() => {
     if (!user || !shareIdParam) return;
@@ -478,20 +288,9 @@ function SharePageContent() {
       }
 
       try {
-        const shareSnapshot = await get(ref(db, `shares/${shareIdParam}`));
-        if (!shareSnapshot.exists()) return;
-
-        const shareData = shareSnapshot.val() as ShareRecord;
-        const usersData = await getUsersByIds([shareData.sender_id, shareData.receiver_id]);
-
-        setSelectedShare({
-          id: shareIdParam,
-          ...shareData,
-          movie: shareData.movie || null,
-          content: shareData.content || shareData.movie || null,
-          sender: usersData[shareData.sender_id],
-          receiver: usersData[shareData.receiver_id],
-        } as ShareWithDetails);
+        const share = await getShareById(shareIdParam);
+        if (!share) return;
+        setSelectedShare(share);
         setActivePanel("history");
       } catch (error) {
         console.error("Error loading share from URL:", error);
@@ -675,24 +474,26 @@ function SharePageContent() {
     setSending(true);
     try {
       const createdAt = new Date().toISOString();
-      const shares = pairs.map(({ recipient, content }, index) => {
+      const plannedShares = pairs.map(({ recipient, content }) => {
         const contentType: "movie" | "tv" = content.type === "tv" ? "tv" : "movie";
-        const shareId = `share-${user.id}-${recipient.id}-${contentType}-${content.id}-${Date.now()}-${index}`;
         return {
-          recipient, content, contentType, shareId,
+          recipient, content, contentType,
           record: {
-            id: shareId,
             sender_id: user.id,
             receiver_id: recipient.id,
             content_id: content.id,
             content_type: contentType,
-            content,
             note: shareNote || null,
             created_at: createdAt,
           },
         };
       });
-      await update(ref(db), Object.fromEntries(shares.map(({ shareId, record }) => [`shares/${shareId}`, record])));
+      const { data: insertedShares, error: insertError } = await createClient().from("shares").insert(plannedShares.map((share) => share.record)).select("*");
+      if (insertError) throw insertError;
+      const shares = (insertedShares || []).map((record) => {
+        const planned = plannedShares.find((item) => item.recipient.id === record.receiver_id && item.content.id === record.content_id && item.contentType === record.content_type);
+        return { ...planned!, ...record, shareId: record.id };
+      });
       const firstShareByRecipient = new Map<string, typeof shares>();
       for (const share of shares) {
         const recipientShares = firstShareByRecipient.get(share.recipient.id) || [];
@@ -723,13 +524,16 @@ function SharePageContent() {
     setSending(true);
     try {
       // One database read covers every selected title and recipient.
-      const snapshot = await get(ref(db, "watched_movies"));
-      const watched = (snapshot.val() || {}) as Record<string, { logged?: boolean; list_marked?: boolean }>;
+      const { data: watchedRows, error: watchedError } = await createClient().from("watched_movies")
+        .select("user_id,content_id,content_type,logged,list_marked")
+        .in("user_id", selectedRecipients.map((recipient) => recipient.id))
+        .in("content_id", selectedContents.map((content) => content.id));
+      if (watchedError) throw watchedError;
+      const watched = new Set((watchedRows || []).filter((row) => row.logged || row.list_marked).map((row) => `${row.user_id}:${row.content_type}:${row.content_id}`));
       const conflicts = selectedRecipients.flatMap((recipient) => selectedContents
         .filter((content) => {
           const type = content.type === "tv" ? "tv" : "movie";
-          const record = watched[`${recipient.id}__${type}__${content.id}`];
-          return Boolean(record?.logged || record?.list_marked);
+          return watched.has(`${recipient.id}:${type}:${content.id}`);
         })
         .map((content) => ({ recipient, content })));
       if (conflicts.length) {
@@ -764,7 +568,8 @@ function SharePageContent() {
 
   const handleRemoveShare = async (shareId: string) => {
     try {
-      await set(ref(db, `shares/${shareId}`), null);
+      const { error } = await createClient().from("shares").delete().eq("id", shareId);
+      if (error) throw error;
       setSentShares((prev) => prev.filter((share) => share.id !== shareId));
       setReceivedShares((prev) => prev.filter((share) => share.id !== shareId));
     } catch (error) {
@@ -799,14 +604,15 @@ function SharePageContent() {
       <TopActionBanner message={bannerMessage} />
       <div className="min-h-screen px-3 pb-6 pt-3 sm:px-6 sm:pt-5">
         <div className="mx-auto w-full max-w-5xl">
-          <div className="mb-5 flex items-center justify-center gap-2.5 sm:mb-6 sm:gap-3">
+          <div className="mb-4 flex justify-center sm:mb-5">
+            <div className="flex w-fit items-center gap-1 rounded-xl border border-[#292929] bg-[#111111] p-1">
             <button
               type="button"
               onClick={() => setActivePanel("share")}
-              className={`inline-flex items-center justify-center rounded-[20px] border px-5 py-2.5 text-sm font-bold transition sm:px-7 sm:py-3.5 sm:text-xl ${
+              className={`inline-flex min-w-20 items-center justify-center rounded-lg px-4 py-2 text-xs font-bold transition sm:min-w-24 sm:px-5 sm:text-sm ${
                 activePanel === "share"
-                  ? "border-[#ff7a1a] bg-[#ff7a1a] text-black"
-                  : "border-[#292929] bg-[#171717] text-[#f5f0de] hover:border-white/20 hover:bg-[#1c1c1c]"
+                  ? "bg-[#24211d] text-[#ff9b52] shadow-[inset_0_-2px_0_#ff7a1a]"
+                  : "text-white/60 hover:bg-white/[0.04] hover:text-[#f5f0de]"
               }`}
             >
               Share
@@ -814,14 +620,15 @@ function SharePageContent() {
             <button
               type="button"
               onClick={() => setActivePanel("history")}
-              className={`inline-flex items-center justify-center rounded-[20px] border px-5 py-2.5 text-sm font-bold transition sm:px-7 sm:py-3.5 sm:text-xl ${
+              className={`inline-flex min-w-20 items-center justify-center rounded-lg px-4 py-2 text-xs font-bold transition sm:min-w-24 sm:px-5 sm:text-sm ${
                 activePanel === "history"
-                  ? "border-[#ff7a1a] bg-[#ff7a1a] text-black"
-                  : "border-[#292929] bg-[#171717] text-[#f5f0de] hover:border-white/20 hover:bg-[#1c1c1c]"
+                  ? "bg-[#24211d] text-[#ff9b52] shadow-[inset_0_-2px_0_#ff7a1a]"
+                  : "text-white/60 hover:bg-white/[0.04] hover:text-[#f5f0de]"
               }`}
             >
               History
             </button>
+            </div>
           </div>
 
           {activePanel === "share" ? (

@@ -1,15 +1,4 @@
-import { db } from "@/lib/firebase";
-import {
-  ref,
-  set,
-  get,
-  push,
-  remove,
-  query,
-  orderByChild,
-  equalTo,
-  update,
-} from "firebase/database";
+import { createClient } from "@/lib/supabase/client";
 import { MovieLog, MovieLogWithContent, MovieReactionValue, User, Content, Movie } from "@/types";
 import { getMovieDetails } from "./tmdb";
 import { getShowCardSummary, getShowDetails } from "./tvmaze";
@@ -134,17 +123,14 @@ async function getContentForLog(log: MovieLog, summaryOnly = false): Promise<Con
       }
     } else {
       try {
-        const snapshot = await get(ref(db, `movies/${log.content_id}`));
-        if (snapshot.exists()) {
-          const movie = snapshot.val() as { title?: string; poster_path?: string | null; poster_url?: string | null };
-          if (movie.title) {
+        const { data: movie } = await createClient().from("movies").select("title,poster_url").eq("id", log.content_id).maybeSingle();
+        if (movie?.title) {
             const summary = {
               title: movie.title,
-              poster_url: getTmdbPosterUrl(movie.poster_url || movie.poster_path, "w500"),
+              poster_url: getTmdbPosterUrl(movie.poster_url, "w500"),
             };
             lsSet(cacheKey, summary, summaryTtl);
             return { ...createFallbackContentForLog(log), ...summary };
-          }
         }
       } catch {
         // Older logs may have no catalog entry; show the fallback summary.
@@ -219,9 +205,14 @@ export async function getLogsForUser(userId: string): Promise<MovieLog[]> {
   if (existingRequest) return existingRequest;
 
   const request = (async () => {
-    const logsQuery = query(ref(db, "movie_logs"), orderByChild("user_id"), equalTo(userId));
-    const snapshot = await get(logsQuery);
-    const logs = snapshot.exists() ? Object.values(snapshot.val()) as MovieLog[] : [];
+    const { data, error } = await createClient().from("movie_logs").select("*").eq("user_id", userId).order("watched_date", { ascending: false });
+    if (error) throw error;
+    // Watchlist-only rows store NULL in Postgres; the app's existing log model
+    // uses an empty string to represent an unwatched entry.
+    const logs = (data || []).map((log) => ({
+      ...log,
+      watched_date: log.watched_date ?? "",
+    })) as MovieLog[];
     userLogCache.set(userId, { expiresAt: Date.now() + USER_LOG_CACHE_TTL_MS, logs });
     return logs;
   })();
@@ -252,7 +243,6 @@ export async function createMovieLog(
     watched_with?: string;
     mood?: string;
   },
-  ticketImageUrl?: string | null,
   importedFromCsv?: boolean,
   season?: number,
   episode?: number,
@@ -260,10 +250,7 @@ export async function createMovieLog(
   containsSpoiler?: boolean,
   contentSummary?: { title: string; poster_url: string | null }
 ): Promise<MovieLog> {
-  const logRef = push(ref(db, "movie_logs"));
-  const logId = logRef.key;
-
-  if (!logId) throw new Error("Failed to generate log ID");
+  const logId = crypto.randomUUID();
 
   // Clean up context_log to remove undefined values
   const cleanedContextLog = contextLog
@@ -284,7 +271,7 @@ export async function createMovieLog(
     updated_at: new Date().toISOString(),
   };
 
-  // Firebase rejects undefined values, so only persist optional fields when present.
+  // Omit optional fields when they are undefined so the database payload stays clean.
   if (mood !== undefined) {
     newLog.mood = mood;
   }
@@ -292,10 +279,6 @@ export async function createMovieLog(
   // Only add context_log if it has values
   if (Object.keys(cleanedContextLog).length > 0) {
     (newLog as any).context_log = cleanedContextLog;
-  }
-
-  if (ticketImageUrl) {
-    newLog.ticket_image_url = ticketImageUrl;
   }
 
   if (importedFromCsv) {
@@ -318,7 +301,8 @@ export async function createMovieLog(
     newLog.episode_title = episodeTitle.trim();
   }
 
-  await set(logRef, newLog);
+  const { error: insertError } = await createClient().from("movie_logs").insert(newLog);
+  if (insertError) throw insertError;
   invalidateUserLogsCache(userId);
   scheduleHonoursRecalculation(userId);
   try {
@@ -351,14 +335,15 @@ export async function createImportedMovieLogs(
 ): Promise<number> {
   if (!entries.length) return 0;
 
-  const dbRef = ref(db);
-  const watchedQuery = query(ref(db, "watched_movies"), orderByChild("user_id"), equalTo(userId));
-  const logsQuery = query(ref(db, "movie_logs"), orderByChild("user_id"), equalTo(userId));
-  const [watchedSnapshot, logsSnapshot] = await Promise.all([get(watchedQuery), get(logsQuery)]);
+  const supabase = createClient();
+  const [{ data: watchedData, error: watchedError }, { data: logsData, error: logsError }] = await Promise.all([
+    supabase.from("watched_movies").select("*").eq("user_id", userId),
+    supabase.from("movie_logs").select("*").eq("user_id", userId),
+  ]);
+  if (watchedError) throw watchedError;
+  if (logsError) throw logsError;
   const existingImportedCounts = new Map<string, number>();
-  const existingLogs = logsSnapshot.exists()
-    ? Object.values(logsSnapshot.val() as Record<string, MovieLog>)
-    : [];
+  const existingLogs = (logsData || []) as MovieLog[];
   for (const log of existingLogs) {
     if (!isImportedRatingsCsvLog(log)) continue;
     const key = `${log.content_id}-${log.watched_date}`;
@@ -373,19 +358,16 @@ export async function createImportedMovieLogs(
   });
   if (!entriesToWrite.length) return 0;
 
-  const watchedRows = watchedSnapshot.exists()
-    ? Object.values(watchedSnapshot.val() as Record<string, { content_id?: number; content_type?: string; logged?: boolean; list_marked?: boolean; created_at?: string }>)
-    : [];
+  const watchedRows = (watchedData || []) as Array<{ content_id?: number; content_type?: string; logged?: boolean; list_marked?: boolean; created_at?: string }>;
   const watchedByKey = new Map(
     watchedRows.map((row) => [`${row.content_type}-${row.content_id}`, row] as const)
   );
   const now = new Date().toISOString();
-  const updates: Record<string, unknown> = {};
+  const logsToInsert: MovieLog[] = [];
+  const watchedToUpsert: Array<Record<string, unknown>> = [];
 
   for (const entry of entriesToWrite) {
-    const logRef = push(ref(db, "movie_logs"));
-    const logId = logRef.key;
-    if (!logId) throw new Error("Failed to generate an imported log ID.");
+    const logId = crypto.randomUUID();
 
     const log: MovieLog = {
       id: logId,
@@ -400,9 +382,8 @@ export async function createImportedMovieLogs(
       imported_from_csv: true,
       ...(entry.contentSummary ? { content_summary: entry.contentSummary } : {}),
     };
-    updates[`movie_logs/${logId}`] = log;
+    logsToInsert.push(log);
 
-    const watchedId = `${userId}__movie__${entry.contentId}`;
     const existing = watchedByKey.get(`movie-${entry.contentId}`);
     watchedByKey.set(`movie-${entry.contentId}`, {
       content_id: entry.contentId,
@@ -411,8 +392,7 @@ export async function createImportedMovieLogs(
       list_marked: Boolean(existing?.list_marked),
       created_at: existing?.created_at || now,
     });
-    updates[`watched_movies/${watchedId}`] = {
-      id: watchedId,
+    watchedToUpsert.push({
       user_id: userId,
       content_id: entry.contentId,
       content_type: "movie",
@@ -420,13 +400,18 @@ export async function createImportedMovieLogs(
       list_marked: Boolean(existing?.list_marked),
       created_at: existing?.created_at || now,
       updated_at: now,
-    };
+    });
   }
-
-  const paths = Object.entries(updates);
-  for (let offset = 0; offset < paths.length; offset += 400) {
-    await update(dbRef, Object.fromEntries(paths.slice(offset, offset + 400)));
-  }
+  // Diary CSVs can contain many watches of one title. Keep every movie_log,
+  // but only send one row per watched_movies conflict key in this upsert.
+  const uniqueWatchedToUpsert = Array.from(new Map(
+    watchedToUpsert.map((row) => [`${row.user_id}-${row.content_type}-${row.content_id}`, row] as const)
+  ).values());
+  const { error: insertError } = await supabase.from("movie_logs").insert(logsToInsert);
+  if (insertError) throw insertError;
+  const { error: watchedUpsertError } = await supabase.from("watched_movies")
+    .upsert(uniqueWatchedToUpsert, { onConflict: "user_id,content_type,content_id" });
+  if (watchedUpsertError) throw watchedUpsertError;
 
   invalidateUserLogsCache(userId);
   scheduleHonoursRecalculation(userId);
@@ -454,24 +439,17 @@ export async function updateMovieLog(
   logId: string,
   updates: Partial<MovieLog>
 ): Promise<void> {
-  const logRef = ref(db, `movie_logs/${logId}`);
-  const snapshot = await get(logRef);
-
-  if (!snapshot.exists()) {
-    throw new Error("Log not found");
-  }
-
-  const currentLog = snapshot.val();
+  const supabase = createClient();
+  const { data: currentLog, error: readError } = await supabase.from("movie_logs").select("*").eq("id", logId).single();
+  if (readError || !currentLog) throw new Error("Log not found");
   const mergedLog = {
     ...currentLog,
     ...updates,
     updated_at: new Date().toISOString(),
   } as MovieLog;
 
-  // RTDB rejects `undefined` anywhere in a value passed to set(). Treat an
-  // undefined patch as a request to clear that optional field, and strip any
-  // nested undefined values before writing (for example, when mood is cleared
-  // while editing a log).
+  // JSON payloads cannot represent `undefined`. Treat an undefined patch as a
+  // request to clear that optional field before sending the row to Supabase.
   for (const [key, value] of Object.entries(updates)) {
     if (value === undefined) delete (mergedLog as unknown as Record<string, unknown>)[key];
   }
@@ -486,7 +464,8 @@ export async function updateMovieLog(
   };
   const safeLog = removeUndefined(mergedLog);
 
-  await set(logRef, safeLog as MovieLog);
+  const { error } = await supabase.from("movie_logs").update(safeLog as Partial<MovieLog>).eq("id", logId);
+  if (error) throw error;
   invalidateUserLogsCache(mergedLog.user_id);
   scheduleHonoursRecalculation(mergedLog.user_id);
 
@@ -506,20 +485,22 @@ export async function updateMovieLog(
  * Delete a movie log
  */
 export async function deleteMovieLog(logId: string): Promise<void> {
-  const logRef = ref(db, `movie_logs/${logId}`);
-  const snapshot = await get(logRef);
-  if (snapshot.exists()) {
-    const log = snapshot.val() as MovieLog;
+  const supabase = createClient();
+  const { data: log, error: readError } = await supabase.from("movie_logs").select("*").eq("id", logId).maybeSingle();
+  if (readError) throw readError;
+  if (log) {
     if (!log.watch_later) {
       await removeWatchedMovieSource(log.user_id, log.content_id, log.content_type, "log");
     }
-    await remove(logRef);
+    const { error } = await supabase.from("movie_logs").delete().eq("id", logId);
+    if (error) throw error;
     invalidateUserLogsCache(log.user_id);
     scheduleHonoursRecalculation(log.user_id);
     triggerTasteSignatureRefresh(log.user_id);
     return;
   }
-  await remove(logRef);
+  const { error } = await supabase.from("movie_logs").delete().eq("id", logId);
+  if (error) throw error;
 }
 
 /**
@@ -625,7 +606,7 @@ async function getUserMovieLogsFromNetwork(
     if (isPermissionDeniedError(error)) {
       if (!userLogPermissionWarningShown) {
         userLogPermissionWarningShown = true;
-        console.warn("User movie log lookups are unavailable with the current Firebase read permissions.");
+        console.warn("User movie log lookups are unavailable with the current database permissions.");
       }
       return [];
     }
@@ -640,14 +621,11 @@ async function getUserMovieLogsFromNetwork(
  */
 export async function getPublicMovieLogs(limit: number = 50): Promise<MovieLogWithContent[]> {
   try {
-    const snapshot = await get(ref(db, "movie_logs"));
-
-    if (!snapshot.exists()) return [];
-
-    const allLogs = snapshot.val();
-    const publicLogs = Object.values(allLogs)
-      .sort((a: any, b: any) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime())
-      .slice(0, limit) as MovieLog[];
+    const { data, error } = await createClient().from("movie_logs").select("*")
+      .eq("watch_later", false).not("watched_date", "is", null)
+      .order("created_at", { ascending: false }).limit(limit);
+    if (error) throw error;
+    const publicLogs = (data || []) as MovieLog[];
 
     const uniqueUserIds = Array.from(new Set(publicLogs.map((log) => log.user_id)));
     const [contentMap, userEntries] = await Promise.all([
@@ -679,25 +657,11 @@ export async function getLogsForContent(
   limit: number = 20
 ): Promise<MovieLogWithContent[]> {
   try {
-    const snapshot = await get(query(
-      ref(db, "movie_logs"),
-      orderByChild("content_id"),
-      equalTo(contentId)
-    ));
-
-    if (!snapshot.exists()) return [];
-
-    const allLogs = snapshot.val();
-    const contentLogs = Object.values(allLogs)
-      .filter(
-        (log: any) =>
-          log.content_type === contentType &&
-          Number(log.content_id) === contentId &&
-          !log.watch_later &&
-          Boolean(log.watched_date)
-      )
-      .sort((a: any, b: any) => new Date(b.watched_date).getTime() - new Date(a.watched_date).getTime())
-      .slice(0, limit) as MovieLog[];
+    const { data, error } = await createClient().from("movie_logs").select("*")
+      .eq("content_type", contentType).eq("content_id", contentId).eq("watch_later", false)
+      .not("watched_date", "is", null).order("watched_date", { ascending: false }).limit(limit);
+    if (error) throw error;
+    const contentLogs = (data || []) as MovieLog[];
 
     // Fetch content and user details
     const content =
@@ -882,24 +846,22 @@ export async function addToWatchlist(
     };
     if (existing) {
       if (Object.keys(snapshotFields).length) {
-        await update(ref(db, `movie_logs/${existing.id}`), snapshotFields);
+        const { error } = await createClient().from("movie_logs").update(snapshotFields).eq("id", existing.id);
+        if (error) throw error;
         invalidateUserLogsCache(userId);
         scheduleHonoursRecalculation(userId);
       }
       return { ...existing, ...snapshotFields };
     }
 
-    const logRef = push(ref(db, "movie_logs"));
-    const logId = logRef.key;
-
-    if (!logId) throw new Error("Failed to generate log ID");
+    const logId = crypto.randomUUID();
 
     const newLog: MovieLog = {
       id: logId,
       user_id: userId,
       content_id: contentId,
       content_type: contentType,
-      watched_date: "", // Not watched yet
+      watched_date: "", // Normalized for the in-memory MovieLog shape
       reaction: 0, // No reaction yet
       notes: "",
       watch_later: true, // Mark as watch later
@@ -909,32 +871,38 @@ export async function addToWatchlist(
       updated_at: new Date().toISOString(),
     };
 
-    await set(logRef, newLog);
+    const { error } = await createClient().from("movie_logs").insert({ ...newLog, watched_date: null });
+    if (error) throw error;
     invalidateUserLogsCache(userId);
     scheduleHonoursRecalculation(userId);
     console.log("Added to watchlist:", contentId);
     return newLog;
   } catch (error) {
-    console.error("Error adding to watchlist:", error);
-    throw error;
+    const message = error instanceof Error ? error.message : (error as { message?: string } | null)?.message;
+    console.error("Error adding to watchlist:", message || error);
+    throw new Error(message || "Could not add this title to your watchlist.", { cause: error });
   }
 }
 
 export async function setWatchlistCountdown(logId: string, countdownDate: string | null): Promise<void> {
-  const snapshot = await get(ref(db, `movie_logs/${logId}`));
-  if (!snapshot.exists() || snapshot.val()?.watch_later !== true) {
+  const { data, error } = await createClient().from("movie_logs").select("watch_later").eq("id", logId).maybeSingle();
+  if (error) throw error;
+  if (!data || data.watch_later !== true) {
     throw new Error("This tracked title is no longer on the Watchlist.");
   }
   if (countdownDate && (!/^\d{4}-\d{2}-\d{2}$/.test(countdownDate) || countdownDate <= new Date().toISOString().slice(0, 10))) {
     throw new Error("Choose a future release date for the countdown.");
   }
-  await updateMovieLog(logId, { countdown_date: countdownDate || undefined });
+  await updateMovieLog(logId, { countdown_date: countdownDate });
 }
 
 export async function removeFromWatchlist(log: Pick<MovieLog, "id">): Promise<void> {
-  const snapshot = await get(ref(db, `movie_logs/${log.id}`));
-  const userId = snapshot.exists() ? (snapshot.val() as MovieLog).user_id : null;
-  await remove(ref(db, `movie_logs/${log.id}`));
+  const supabase = createClient();
+  const { data, error: readError } = await supabase.from("movie_logs").select("user_id").eq("id", log.id).maybeSingle();
+  if (readError) throw readError;
+  const userId = data?.user_id || null;
+  const { error } = await supabase.from("movie_logs").delete().eq("id", log.id);
+  if (error) throw error;
   if (userId) invalidateUserLogsCache(userId);
   if (userId) scheduleHonoursRecalculation(userId);
 }

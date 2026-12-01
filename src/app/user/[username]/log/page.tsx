@@ -5,9 +5,8 @@ import { useRouter, useParams } from "next/navigation";
 import PageLayout from "@/components/PageLayout";
 import TopActionBanner from "@/components/TopActionBanner";
 import { User, MovieLogWithContent, Content } from "@/types";
-import { auth, db } from "@/lib/firebase";
-import { onAuthStateChanged } from "firebase/auth";
-import { ref, get } from "firebase/database";
+import { subscribeToSupabaseAuthChanges } from "@/lib/supabase/auth-listener";
+import { getUserProfile } from "@/lib/users";
 import { signOut as authSignOut } from "@/lib/auth";
 import { getUserMovieLogs, deleteMovieLog } from "@/lib/logs";
 import { getTvEpisodeBadgeLabel } from "@/lib/tv-log-label";
@@ -281,22 +280,20 @@ export default function UserLogPage() {
   const isOwner = user && profileUser && user.username === profileUser.username;
 
   useEffect(() => {
-    const unsubscribe = onAuthStateChanged(auth, async (firebaseUser) => {
-      if (!firebaseUser) {
+    const unsubscribe = subscribeToSupabaseAuthChanges(async (signedInUser) => {
+      if (!signedInUser) {
         router.push("/auth/login");
         return;
       }
 
       // Get logged-in user
-      const userRef = ref(db, `users/${firebaseUser.uid}`);
-      const userSnapshot = await get(userRef);
-      const userData = userSnapshot.val();
+      const userData = await getUserProfile(signedInUser.id);
       const currentUser: User = {
-        id: userData?.id || firebaseUser.uid,
-        username: userData?.username || firebaseUser.email?.split("@")[0] || "user",
-        name: userData?.name || firebaseUser.displayName || "User",
+        id: userData?.id || signedInUser.id,
+        username: userData?.username || signedInUser.email?.split("@")[0] || "user",
+        name: userData?.name || signedInUser.user_metadata?.name || "User",
         avatar_url: userData?.avatar_url || null,
-        created_at: userData?.createdAt || new Date().toISOString(),
+        created_at: userData?.created_at || new Date().toISOString(),
       };
       setUser(currentUser);
 

@@ -1,4 +1,4 @@
-import { getFirebaseAdminDatabase } from "@/lib/firebase-admin";
+import { getSupabaseGameDatabase } from "@/lib/games/supabase-db";
 import { fetchTmdb } from "@/lib/tmdb-transport";
 import { GAME_CATEGORIES, hasDocumentaryGenre, isDocumentaryGameTitle, utcGameDate, type GameCategoryId, type GameTitle } from "./types";
 
@@ -66,14 +66,15 @@ export async function expandGameCategoryCatalogue(category: GameCategoryId, exis
       popularity: number(raw.popularity, number(row.popularity)), voteCount: number(raw.vote_count, number(row.vote_count)), voteAverage: number(raw.vote_average, number(row.vote_average)), updatedAt: Date.now(),
     };
   }));
+  const db = getSupabaseGameDatabase();
   const documentaryKeys = existing.filter(isDocumentaryGameTitle).map((title) => title.key);
   if (documentaryKeys.length) {
     const removals = Object.fromEntries(documentaryKeys.map((key) => [key, null]));
-    await getFirebaseAdminDatabase().ref("games/catalogue").update(removals);
+    await Promise.all(Object.keys(removals).map((key) => db.ref(`games/catalogue/${key}`).remove()));
   }
   const merged = new Map(existing.filter((title) => !isDocumentaryGameTitle(title)).map((title) => [title.key, title]));
   const updates: Record<string, GameTitle> = {};
   for (const title of additions) if (title?.title) { merged.set(title.key, title); updates[title.key] = title; }
-  if (Object.keys(updates).length) await getFirebaseAdminDatabase().ref("games/catalogue").update(updates);
+  if (Object.keys(updates).length) await Promise.all(Object.entries(updates).map(([key, value]) => db.ref(`games/catalogue/${key}`).set(value)));
   return [...merged.values()];
 }

@@ -1,14 +1,11 @@
 "use client";
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
-import { onAuthStateChanged } from "firebase/auth";
-import { get, ref } from "firebase/database";
-import { auth, db } from "@/lib/firebase";
+import { createClient } from "@/lib/supabase/client";
 import { ensureCurrentUserProfile } from "@/lib/auth";
 import type { User } from "@/types";
 import { DEFAULT_SETTINGS, mergeSettings, type SettingsData } from "@/lib/settings";
 import { normalizeUserRecord } from "@/lib/users";
-import { syncUsernameIndex } from "@/lib/username-index";
 import { getUsernameValidationError } from "@/lib/username-utils";
 
 type CurrentUserContextValue = {
@@ -46,17 +43,19 @@ function writeCachedCurrentUser(userId: string, value: CachedCurrentUser) {
   }
 }
 
-function buildFallbackUser(firebaseUser: {
-  uid: string;
-  displayName: string | null;
-  email: string | null;
-  photoURL: string | null;
+function buildFallbackUser(authUser: {
+  id: string;
+  user_metadata: Record<string, unknown>;
+  email?: string | null;
 }): User {
-  return normalizeUserRecord(firebaseUser.uid, {
-    id: firebaseUser.uid,
-    username: firebaseUser.email?.split("@")[0] || "user",
-    name: firebaseUser.displayName || firebaseUser.email?.split("@")[0] || "User",
-    avatar_url: firebaseUser.photoURL || null,
+  return normalizeUserRecord(authUser.id, {
+    id: authUser.id,
+    username: typeof authUser.user_metadata.username === "string" ? authUser.user_metadata.username : undefined,
+    name: (typeof authUser.user_metadata.name === "string" ? authUser.user_metadata.name : null)
+      || (typeof authUser.user_metadata.full_name === "string" ? authUser.user_metadata.full_name : null)
+      || authUser.email?.split("@")[0] || "User",
+    avatar_url: (typeof authUser.user_metadata.avatar_url === "string" ? authUser.user_metadata.avatar_url : null)
+      || (typeof authUser.user_metadata.picture === "string" ? authUser.user_metadata.picture : null),
     created_at: new Date().toISOString(),
   });
 }
@@ -79,105 +78,76 @@ export function CurrentUserProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     let authVersion = 0;
-    const unsubscribe = onAuthStateChanged(auth, async (firebaseUser) => {
+    let activeUserId: string | null = null;
+    const supabase = createClient();
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
+      const authUser = session?.user || null;
       const currentVersion = ++authVersion;
-      if (!firebaseUser) {
+      activeUserId = authUser?.id || null;
+      if (!authUser) {
         setUser(null);
         setSettings(DEFAULT_SETTINGS);
         setLoading(false);
         return;
       }
 
-      const fallbackUser = buildFallbackUser({
-        uid: firebaseUser.uid,
-        displayName: firebaseUser.displayName,
-        email: firebaseUser.email,
-        photoURL: firebaseUser.photoURL,
-      });
-      const cached = readCachedCurrentUser(firebaseUser.uid);
+      const fallbackUser = buildFallbackUser(authUser);
+      const cached = readCachedCurrentUser(authUser.id);
 
       setUser(cached?.user || fallbackUser);
       setSettings(cached?.settings || DEFAULT_SETTINGS);
       setLoading(false);
 
-      try {
-        const userRef = ref(db, `users/${firebaseUser.uid}`);
-        const userSnapshot = await get(userRef);
-        let userData = userSnapshot.exists() ? userSnapshot.val() : null;
-        const hasStoredUsername =
-          typeof userData?.username === "string"
-          && !getUsernameValidationError(userData.username);
-
-        if (!hasStoredUsername) {
-          const isGoogleAccount = firebaseUser.providerData.some((provider) => provider.providerId === "google.com");
-          if (isGoogleAccount) {
-            setUser(null);
-            setSettings(DEFAULT_SETTINGS);
-            if (window.location.pathname !== "/auth/complete-profile") {
-              const currentPath = `${window.location.pathname}${window.location.search}`;
-              const redirect = currentPath.startsWith("/auth/") ? "" : `?redirect=${encodeURIComponent(currentPath)}`;
-              window.location.replace(`/auth/complete-profile${redirect}`);
-            }
-            return;
-          }
-
+      queueMicrotask(() => {
+        void (async () => {
           try {
-            const repairedUser = await ensureCurrentUserProfile({
-              uid: firebaseUser.uid,
-              email: firebaseUser.email,
-              displayName: firebaseUser.displayName,
-              photoURL: firebaseUser.photoURL,
-              getIdToken: () => firebaseUser.getIdToken(),
-            });
+            const { data, error } = await supabase.from("users").select("*").eq("id", authUser.id).maybeSingle();
+            if (error) throw error;
+            const userData = data || await ensureCurrentUserProfile(authUser);
+            const hasUsername = typeof userData.username === "string" && !getUsernameValidationError(userData.username);
+            if (!hasUsername) {
+              setUser(null);
+              setSettings(DEFAULT_SETTINGS);
+              if (window.location.pathname !== "/auth/complete-profile") {
+                const currentPath = `${window.location.pathname}${window.location.search}`;
+                const redirect = currentPath.startsWith("/auth/") ? "" : `?redirect=${encodeURIComponent(currentPath)}`;
+                window.location.replace(`/auth/complete-profile${redirect}`);
+              }
+              return;
+            }
 
-            userData = {
+            const nextSettings = mergeSettings(userData.settings);
+            const normalizedUser = normalizeUserRecord(authUser.id, {
               ...userData,
-              id: repairedUser.id,
-              username: repairedUser.username,
-              name: repairedUser.name,
-              avatar_url: repairedUser.avatar_url,
-              created_at: repairedUser.created_at,
-              createdAt: repairedUser.created_at,
+              id: authUser.id,
+              username: userData.username,
+              name: userData.name || fallbackUser.name,
+              avatar_url: userData.avatar_url || fallbackUser.avatar_url || null,
+              created_at: userData.created_at || authUser.created_at || new Date().toISOString(),
+            });
+            const nextUser: User = {
+              ...normalizedUser,
+              bio: userData.bio || "",
+              display_list_id: userData.display_list_id || undefined,
+              mood_tags: userData.mood_tags || [],
+              mood_tags_updated_at: userData.mood_tags_updated_at || undefined,
             };
-          } catch (repairError) {
-            console.warn("Current user profile repair failed:", repairError);
+
+            if (currentVersion !== authVersion || activeUserId !== authUser.id) return;
+            setSettings(nextSettings);
+            setUser(nextUser);
+            writeCachedCurrentUser(authUser.id, { user: nextUser, settings: nextSettings });
+          } catch {
+            if (currentVersion === authVersion && activeUserId === authUser.id && !cached) {
+              setSettings(DEFAULT_SETTINGS);
+              setUser(fallbackUser);
+            }
           }
-        }
-
-        const nextSettings = mergeSettings(userData?.settings);
-        const normalizedUser = normalizeUserRecord(firebaseUser.uid, {
-          id: userData?.id || firebaseUser.uid,
-          username: userData?.username || firebaseUser.email?.split("@")[0] || "user",
-          name: userData?.name || firebaseUser.displayName || firebaseUser.email?.split("@")[0] || "User",
-          avatar_url: userData?.avatar_url || firebaseUser.photoURL || null,
-          created_at: userData?.created_at || userData?.createdAt || new Date().toISOString(),
-        });
-
-        const nextUser: User = {
-          ...normalizedUser,
-          bio: userData?.bio || "",
-          display_list_id: userData?.display_list_id || undefined,
-          mood_tags: userData?.mood_tags || [],
-          mood_tags_updated_at: userData?.mood_tags_updated_at,
-        };
-
-        if (currentVersion !== authVersion || auth.currentUser?.uid !== firebaseUser.uid) return;
-        setSettings(nextSettings);
-        setUser(nextUser);
-        writeCachedCurrentUser(firebaseUser.uid, { user: nextUser, settings: nextSettings });
-
-        if (typeof userData?.username === "string" && userData.username.trim()) {
-          void syncUsernameIndex(firebaseUser.uid, userData.username).catch(() => {});
-        }
-      } catch {
-        if (currentVersion === authVersion && auth.currentUser?.uid === firebaseUser.uid && !cached) {
-          setSettings(DEFAULT_SETTINGS);
-          setUser(fallbackUser);
-        }
-      }
+        })();
+      });
     });
 
-    return () => unsubscribe();
+    return () => subscription.unsubscribe();
   }, []);
 
   const value = useMemo(

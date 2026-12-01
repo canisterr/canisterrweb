@@ -3,11 +3,9 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
-import { onAuthStateChanged } from "firebase/auth";
-import { get, onValue, ref, remove } from "firebase/database";
+import { subscribeToSupabaseAuthChanges } from "@/lib/supabase/auth-listener";
 import { ArrowLeft, Search } from "lucide-react";
-import { auth, db } from "@/lib/firebase";
-import { isPermissionDeniedError } from "@/lib/firebase-errors";
+import { createClient } from "@/lib/supabase/client";
 import { getUserByUsername } from "@/lib/profile";
 import { getUsersByIds } from "@/lib/users";
 import type { Content, ShareWithDetails, User } from "@/types";
@@ -31,41 +29,35 @@ export default function SharedMoviesPage() {
   const [removingShareId, setRemovingShareId] = useState<string | null>(null);
 
   useEffect(() => {
-    let unsubscribeShares: (() => void) | null = null;
-
-    const unsubscribe = onAuthStateChanged(auth, async (firebaseUser) => {
-      if (!firebaseUser) return window.location.assign("/auth/login");
+    let channel: ReturnType<ReturnType<typeof createClient>["channel"]> | null = null;
+    let cancelled = false;
+    const supabase = createClient();
+    const unsubscribe = subscribeToSupabaseAuthChanges(async (signedInUser) => {
+      if (!signedInUser) return window.location.assign("/auth/login");
       try {
-        const currentUserSnapshot = await get(ref(db, `users/${firebaseUser.uid}`));
-        if (!currentUserSnapshot.exists()) return window.location.assign("/profile/edit");
-
-        const currentUserData = currentUserSnapshot.val();
+        const { data: currentUserData, error: currentUserError } = await supabase.from("users").select("id,username,name,email,avatar_url,created_at,bio,settings").eq("id", signedInUser.id).maybeSingle();
+        if (currentUserError) throw currentUserError;
+        if (!currentUserData) return window.location.assign("/profile/edit");
         const currentSettings = mergeSettings(currentUserData?.settings);
         const me: User = {
-          id: currentUserData?.id || firebaseUser.uid,
+          id: currentUserData.id || signedInUser.id,
           username: currentUserData?.username || "user",
-          name: currentUserData?.name || firebaseUser.displayName || "User",
-          email: currentUserData?.email || firebaseUser.email || undefined,
+          name: currentUserData?.name || signedInUser.user_metadata?.name || "User",
+          email: currentUserData?.email || signedInUser.email || undefined,
           avatar_url: currentUserData?.avatar_url || null,
-          created_at: currentUserData?.createdAt || new Date().toISOString(),
+          created_at: currentUserData?.created_at || new Date().toISOString(),
           bio: currentUserData?.bio || "",
         };
 
         const viewed = await getUserByUsername(username);
         if (!viewed) return window.location.assign("/dashboard");
 
-        const viewedUserSnapshot = await get(ref(db, `users/${viewed.id}`));
-        const viewedRaw = viewedUserSnapshot.val() || viewed;
-        const viewedSettings = mergeSettings((viewedRaw as any)?.settings);
-
-        const followsSnapshot = await get(ref(db, "follows"));
-        const followsData = followsSnapshot.val() || {};
-        const isFollowingViewed = Object.values(followsData).some(
-          (follow: any) =>
-            follow?.follower_id === me.id &&
-            follow?.following_id === viewed.id &&
-            follow?.status === "accepted"
-        );
+        const [{ data: viewedRow }, { data: follow }] = await Promise.all([
+          supabase.from("user_profile_settings").select("settings").eq("id", viewed.id).maybeSingle(),
+          supabase.from("follows").select("id").eq("follower_id", me.id).eq("following_id", viewed.id).eq("status", "accepted").maybeSingle(),
+        ]);
+        const viewedSettings = mergeSettings(viewedRow?.settings);
+        const isFollowingViewed = Boolean(follow);
 
         const blockedByProfile = isUsernameBlocked(viewedSettings, me.username);
         const blockingProfile = isUsernameBlocked(currentSettings, viewed.username);
@@ -83,48 +75,34 @@ export default function SharedMoviesPage() {
 
         setCanAccessPage(true);
 
-        unsubscribeShares = onValue(
-          ref(db, "shares"),
-          async (snapshot) => {
-            if (!snapshot.exists()) {
-              setShares([]);
-              return;
-            }
-
-            const allShares = snapshot.val();
-            const relevant = Object.entries(allShares)
-              .map(([id, data]: any) => ({ id, ...data }))
-              .filter((share: any) =>
-                (share.sender_id === me.id && share.receiver_id === viewed.id) ||
-                (share.sender_id === viewed.id && share.receiver_id === me.id)
-              );
-
-            const usersById = await getUsersByIds(Array.from(new Set(relevant.flatMap((share: any) => [share.sender_id, share.receiver_id]))));
-            const mapped = relevant
-              .sort((a: any, b: any) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime())
-              .map((share: any) => ({
-                ...share,
-                movie: share.movie || null,
-                content: share.content || share.movie || null,
-                sender: usersById[share.sender_id],
-                receiver: usersById[share.receiver_id],
-              })) as ShareWithDetails[];
-
-            setShares(mapped);
-          },
-          (error) => {
-            if (isPermissionDeniedError(error)) {
-              console.warn("Shared movies listener is unavailable with the current Firebase permissions.");
-              setShares([]);
-              setLoading(false);
-              return;
-            }
-
-            console.error("Shared movies listener failed:", error);
-            setShares([]);
-            setLoading(false);
+        const loadShares = async () => {
+          const { data: records, error } = await supabase.from("shares").select("*")
+            .or(`and(sender_id.eq.${me.id},receiver_id.eq.${viewed.id}),and(sender_id.eq.${viewed.id},receiver_id.eq.${me.id})`)
+            .order("created_at", { ascending: false });
+          if (error) throw error;
+          if (!records?.length) { if (!cancelled) setShares([]); return; }
+          const movieIds = records.filter((share) => share.content_type === "movie").map((share) => share.content_id);
+          const showIds = records.filter((share) => share.content_type === "tv").map((share) => share.content_id);
+          const [{ data: movies }, { data: shows }] = await Promise.all([
+            movieIds.length ? supabase.from("movies").select("*").in("id", movieIds) : Promise.resolve({ data: [] }),
+            showIds.length ? supabase.from("tv_shows").select("*").in("id", showIds) : Promise.resolve({ data: [] }),
+          ]);
+          const contentByKey = new Map<string, Content>();
+          for (const row of [...(movies || []), ...(shows || [])]) {
+            const type = showIds.includes(row.id) ? "tv" : "movie";
+            contentByKey.set(`${type}:${row.id}`, { ...row, type, created_at: new Date().toISOString() } as Content);
           }
-        );
+          const usersById = await getUsersByIds(Array.from(new Set(records.flatMap((share) => [share.sender_id, share.receiver_id]))));
+          const mapped = records.map((share) => {
+            const content = contentByKey.get(`${share.content_type}:${share.content_id}`) || null;
+            return { ...share, movie: share.content_type === "movie" ? content : null, content, sender: usersById[share.sender_id], receiver: usersById[share.receiver_id] };
+          }) as ShareWithDetails[];
+          if (!cancelled) setShares(mapped);
+        };
+        await loadShares();
+        channel = supabase.channel(`shared-movies:${me.id}:${viewed.id}`)
+          .on("postgres_changes", { event: "*", schema: "public", table: "shares" }, () => void loadShares())
+          .subscribe();
 
         setLoading(false);
       } catch (error) {
@@ -134,7 +112,8 @@ export default function SharedMoviesPage() {
     });
 
     return () => {
-      unsubscribeShares?.();
+      cancelled = true;
+      if (channel) void supabase.removeChannel(channel);
       unsubscribe();
     };
   }, [username]);
@@ -174,7 +153,8 @@ export default function SharedMoviesPage() {
   const handleRemoveShared = async (shareId: string) => {
     try {
       setRemovingShareId(shareId);
-      await remove(ref(db, `shares/${shareId}`));
+      const { error } = await createClient().from("shares").delete().eq("id", shareId);
+      if (error) throw error;
     } catch (error) {
       console.error("Error removing shared item:", error);
     } finally {

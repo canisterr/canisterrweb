@@ -1,111 +1,34 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getFirebaseAdminDatabase, getFirebaseAdminMessaging } from "@/lib/firebase-admin";
-import { mergeSettings, notificationPreferenceForType, type NotificationType } from "@/lib/settings";
+import { createAdminClient } from "@/lib/supabase/admin";
+import { getSupabaseUserId } from "@/lib/supabase/auth-server";
+import { sendWebPushToUser } from "@/lib/web-push-server";
 
-type PushSendBody = {
-  userId?: string;
-  title?: string;
-  body?: string;
-  url?: string;
-  tag?: string;
-  type?: string;
-  notificationId?: string;
-  targetToken?: string;
-};
+type PushSendBody = { userId?: string; title?: string; body?: string; url?: string; tag?: string; type?: string; notificationId?: string; test?: boolean };
 
 export async function POST(request: NextRequest) {
   try {
-    const body = (await request.json()) as PushSendBody;
+    const senderId = await getSupabaseUserId(request);
+    if (!senderId) return NextResponse.json({ ok: false, error: "Unauthorized" }, { status: 401 });
+    const body = await request.json() as PushSendBody;
     const userId = body.userId?.trim();
     const title = body.title?.trim();
-    const messageBody = body.body?.trim();
+    const message = body.body?.trim();
+    if (!userId || !title || !message) return NextResponse.json({ ok: false, error: "Missing required fields." }, { status: 400 });
+    if (body.test && userId !== senderId) return NextResponse.json({ ok: false, error: "You can only test your own push subscription." }, { status: 403 });
 
-    if (!userId || !title || !messageBody) {
-      return NextResponse.json({ ok: false, error: "Missing required fields." }, { status: 400 });
+    const db = createAdminClient();
+    if (!body.test) {
+      const { data: recentNotification, error: notificationError } = await db.from("notifications")
+        .select("id").eq("user_id", userId).eq("from_user_id", senderId).eq("type", body.type || "")
+        .gte("created_at", new Date(Date.now() - 5 * 60_000).toISOString()).limit(1).maybeSingle();
+      if (notificationError) throw notificationError;
+      if (!recentNotification) return NextResponse.json({ ok: false, error: "No matching notification was found." }, { status: 403 });
     }
 
-    const db = getFirebaseAdminDatabase();
-    const [userSnapshot, tokensSnapshot] = await Promise.all([
-      db.ref(`users/${userId}`).get(),
-      db.ref(`users/${userId}/push_tokens`).get(),
-    ]);
-
-    const settings = mergeSettings(userSnapshot.exists() ? userSnapshot.val()?.settings : null);
-    if (!settings.notifications.pushNotifications) {
-      return NextResponse.json({ ok: true, skipped: "push-disabled" });
-    }
-
-    if (body.type) {
-      const preferenceKey = notificationPreferenceForType(body.type as NotificationType);
-      if (!settings.notifications[preferenceKey]) {
-        return NextResponse.json({ ok: true, skipped: `${preferenceKey}-disabled` });
-      }
-    }
-
-    if (!tokensSnapshot.exists()) {
-      return NextResponse.json({ ok: true, skipped: "no-tokens" });
-    }
-
-    const tokens = Object.entries(tokensSnapshot.val() as Record<string, { token?: string }>)
-      .map(([key, value]) => ({ key, token: value?.token?.trim() || "" }))
-      .filter((entry): entry is { key: string; token: string } => Boolean(entry.token));
-
-    if (tokens.length === 0) {
-      return NextResponse.json({ ok: true, skipped: "no-tokens" });
-    }
-
-    const targetToken = body.targetToken?.trim();
-    const targetTokens = targetToken ? tokens.filter((entry) => entry.token === targetToken) : tokens;
-
-    if (targetTokens.length === 0) {
-      return NextResponse.json({ ok: true, skipped: "target-token-not-found" });
-    }
-
-    const messaging = getFirebaseAdminMessaging();
-    const response = await messaging.sendEachForMulticast({
-      tokens: targetTokens.map((entry) => entry.token),
-      data: {
-        url: body.url || "/notifications",
-        tag: body.tag || body.notificationId || body.type || "canisterr",
-        type: body.type || "general",
-        notificationId: body.notificationId || "",
-        title,
-        body: messageBody,
-        link: body.url || "/notifications",
-      },
-      webpush: {
-        fcmOptions: {
-          link: body.url || "/notifications",
-        },
-      },
-    });
-
-    const removals: Promise<unknown>[] = [];
-    response.responses.forEach((result, index) => {
-      if (result.success) return;
-      const errorCode = result.error?.code || "";
-      if (errorCode.includes("registration-token-not-registered") || errorCode.includes("invalid-registration-token")) {
-        removals.push(db.ref(`users/${userId}/push_tokens/${targetTokens[index].key}`).remove());
-      }
-    });
-
-    if (removals.length > 0) {
-      await Promise.all(removals);
-    }
-
-    return NextResponse.json({
-      ok: true,
-      successCount: response.successCount,
-      failureCount: response.failureCount,
-    });
+    const result = await sendWebPushToUser(userId, { title, body: message, url: body.url, tag: body.tag || body.notificationId || body.type, type: body.type });
+    return NextResponse.json({ ok: true, ...result });
   } catch (error) {
     console.error("Push send route failed:", error);
-    return NextResponse.json(
-      {
-        ok: false,
-        error: error instanceof Error ? error.message : "Failed to send push notification.",
-      },
-      { status: 500 }
-    );
+    return NextResponse.json({ ok: false, error: error instanceof Error ? error.message : "Failed to send push notification." }, { status: 500 });
   }
 }

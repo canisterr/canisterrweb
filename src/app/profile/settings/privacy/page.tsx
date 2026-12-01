@@ -43,14 +43,13 @@ export default function SettingsPrivacyPage() {
             </div>
           </div>
         </SettingLine>
-        <SettingLine title="Profile visibility" description="Who can open your profile page.">
+        <SettingLine title="Profile visibility" description="Public profiles are visible to anyone without following. Private profiles are hidden.">
           <select
             className={selectClass}
             value={settings.privacy.profileVisibility}
             onChange={(event) => void updateSection("privacy", { profileVisibility: event.target.value as any })}
           >
-            <option value="public">Public</option>
-            <option value="followers">Followers</option>
+            <option value="public">Everyone</option>
             <option value="private">Private</option>
           </select>
         </SettingLine>
@@ -67,38 +66,35 @@ export default function SettingsPrivacyPage() {
           </select>
         </SettingLine>
 
-        <SettingLine title="Lists visibility" description="Who can see your public lists and collection pages.">
+        <SettingLine title="Lists visibility" description="Choose whether your public lists and collection pages are visible to everyone or private.">
           <select
             className={selectClass}
             value={settings.privacy.listVisibility}
             onChange={(event) => void updateSection("privacy", { listVisibility: event.target.value as any })}
           >
-            <option value="public">Public</option>
-            <option value="followers">Followers</option>
+            <option value="public">Everyone</option>
             <option value="private">Private</option>
           </select>
         </SettingLine>
 
-        <SettingLine title="Logs visibility" description="Who can see your watched logs and activity.">
+        <SettingLine title="Logs visibility" description="Choose whether anyone can see your watched history or it stays private.">
           <select
             className={selectClass}
             value={settings.privacy.logVisibility}
             onChange={(event) => void updateSection("privacy", { logVisibility: event.target.value as any })}
           >
-            <option value="public">Public</option>
-            <option value="followers">Followers</option>
+            <option value="public">Everyone</option>
             <option value="private">Private</option>
           </select>
         </SettingLine>
 
-        <SettingLine title="Activity visibility" description="Who can see your activity and individual logs. Summary profile stats remain visible to people who can view your profile.">
+        <SettingLine title="Activity visibility" description="Choose whether anyone can see your activity and individual logs or keep them private.">
           <select
             className={selectClass}
             value={settings.privacy.activityVisibility}
             onChange={(event) => void updateSection("privacy", { activityVisibility: event.target.value as any })}
           >
-            <option value="public">Public</option>
-            <option value="followers">Followers</option>
+            <option value="public">Everyone</option>
             <option value="private">Private</option>
           </select>
         </SettingLine>

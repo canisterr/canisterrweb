@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getFirebaseAdminDatabase } from "@/lib/firebase-admin";
+import { getSupabaseGameDatabase } from "@/lib/games/supabase-db";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { getAdminIdentity } from "@/lib/admin-auth";
 import { fetchTmdb } from "@/lib/tmdb-transport";
 import { buildRevealClues, classifyGameTitle, GAME_CATEGORIES, hasDocumentaryGenre, isDocumentaryGameTitle, normalizeGameAnswer, utcGameDate, type GameCategoryId, type GameTitle } from "@/lib/games/types";
@@ -30,6 +31,9 @@ function validDate(value: string): boolean {
 
 function asText(value: unknown): string { return typeof value === "string" ? value : ""; }
 function asNumber(value: unknown): number { return typeof value === "number" && Number.isFinite(value) ? value : 0; }
+function isMissingRpc(error: unknown): boolean {
+  return Boolean(error && typeof error === "object" && "code" in error && ["PGRST202", "42883"].includes(String((error as { code?: unknown }).code)));
+}
 
 async function getMovie(id: number): Promise<GameTitle> {
   const response = await fetchTmdb(`movie/${id}`, { append_to_response: "credits,alternative_titles" });
@@ -64,7 +68,7 @@ async function getMovie(id: number): Promise<GameTitle> {
 }
 
 async function resolveMovie(id: number): Promise<GameTitle> {
-  const db = getFirebaseAdminDatabase();
+  const db = getSupabaseGameDatabase();
   const snapshot = await db.ref(`games/catalogue/movie_${id}`).get();
   const saved = snapshot.val() as GameTitle | null;
   if (saved?.title && saved.cast?.length && saved.genres?.length && !isDocumentaryGameTitle(saved)) return saved;
@@ -105,34 +109,13 @@ function makePuzzle(date: string, category: GameCategoryId, kind: "reveal" | "co
   };
 }
 
-function occupiedMovieIds(daily: Record<string, unknown>, exceptCategory: string, exceptKind: string): Set<number> {
-  const ids = new Set<number>();
-  for (const [category, rawRow] of Object.entries(daily)) {
-    if (!rawRow || typeof rawRow !== "object") continue;
-    const row = rawRow as Record<string, unknown>;
-    for (const [kind, rawPuzzle] of Object.entries(row)) {
-      if (category === exceptCategory && kind === exceptKind) continue;
-      if (!rawPuzzle || typeof rawPuzzle !== "object") continue;
-      const puzzle = rawPuzzle as Record<string, unknown>;
-      if (puzzle.answerMediaType === "movie" && Number.isSafeInteger(puzzle.answerTmdbId)) ids.add(Number(puzzle.answerTmdbId));
-      if (Array.isArray(puzzle.pair)) for (const rawMovie of puzzle.pair) {
-        if (rawMovie && typeof rawMovie === "object") {
-          const movie = rawMovie as Record<string, unknown>;
-          if (movie.mediaType === "movie" && Number.isSafeInteger(movie.tmdbId)) ids.add(Number(movie.tmdbId));
-        }
-      }
-    }
-  }
-  return ids;
-}
-
 export async function GET(request: NextRequest) {
   if (!await getAdminIdentity(request)) return NextResponse.json({ error: "Admin access required." }, { status: 403 });
   const date = request.nextUrl.searchParams.get("date") || utcGameDate();
   const category = request.nextUrl.searchParams.get("category") || "english";
   if (!validDate(date) || !GAME_CATEGORIES.some((item) => item.id === category)) return NextResponse.json({ error: "Choose a valid date and cinema." }, { status: 400 });
   try {
-    const db = getFirebaseAdminDatabase();
+    const db = getSupabaseGameDatabase();
     const [rowSnapshot, catalogueSnapshot] = await Promise.all([
       db.ref(`games/daily/${date}/${category}`).get(),
       db.ref("games/catalogue").get(),
@@ -177,22 +160,50 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ movies: movies.map((movie) => ({ id: movie.tmdbId, title: movie.title, posterPath: movie.posterPath, year: movie.releaseDate.slice(0, 4) })), actors, clues: puzzle.clues }, { headers: { "Cache-Control": "private, no-store" } });
     }
     if (body.action !== "schedule") return NextResponse.json({ error: "Choose preview or schedule." }, { status: 400 });
-    const db = getFirebaseAdminDatabase();
+    const db = getSupabaseGameDatabase();
     const cooldownSnapshot = await db.ref("games/movieCooldown").get();
     const recentlyUsedIds = activeGameMovieIds(cooldownSnapshot.val());
     if (movies.some((movie) => recentlyUsedIds.has(movie.tmdbId))) {
       return NextResponse.json({ error: "One or more selected movies were used in a game within the last three months." }, { status: 409 });
     }
-    const dailyRef = db.ref(`games/daily/${date}`);
-    const result = await dailyRef.transaction((current: Record<string, unknown> | null) => {
-      const daily = current || {};
-      const used = occupiedMovieIds(daily, categoryId, kind);
-      if (movies.some((movie) => used.has(movie.tmdbId))) return;
-      const row = daily[categoryId] && typeof daily[categoryId] === "object" ? daily[categoryId] as Record<string, unknown> : {};
-      return { ...daily, [categoryId]: { ...row, [kind]: puzzle } };
+    const { data: scheduled, error: scheduleError } = await createAdminClient().rpc("schedule_game_puzzle", {
+      p_game_date: date,
+      p_category: categoryId,
+      p_kind: kind,
+      p_data: puzzle,
+      p_movie_ids: movies.map((movie) => movie.tmdbId),
     });
-    if (!result.committed) return NextResponse.json({ error: "A selected movie is already used by another game on this date. Pick another movie." }, { status: 409 });
-    await db.ref("games/movieCooldown").transaction((current: Record<string, number> | null) => recordGameMovieUse(current, movies.map((movie) => movie.tmdbId)));
+    if (scheduleError && !isMissingRpc(scheduleError)) throw scheduleError;
+    if (scheduleError) {
+      // Keep the current Supabase schema usable until migration 202611300010 is applied.
+      const dailyRef = db.ref(`games/daily/${date}`);
+      const result = await dailyRef.transaction((current: Record<string, unknown> | null) => {
+        const daily = current || {};
+        const used = new Set<number>();
+        for (const [existingCategory, rawRow] of Object.entries(daily)) {
+          if (!rawRow || typeof rawRow !== "object") continue;
+          for (const [existingKind, rawPuzzle] of Object.entries(rawRow as Record<string, unknown>)) {
+            if (existingCategory === categoryId && existingKind === kind) continue;
+            if (!rawPuzzle || typeof rawPuzzle !== "object") continue;
+            const stored = rawPuzzle as Record<string, unknown>;
+            if (stored.answerMediaType === "movie" && Number.isSafeInteger(stored.answerTmdbId)) used.add(Number(stored.answerTmdbId));
+            if (Array.isArray(stored.pair)) for (const item of stored.pair) {
+              if (item && typeof item === "object") {
+                const movie = item as Record<string, unknown>;
+                if (movie.mediaType === "movie" && Number.isSafeInteger(movie.tmdbId)) used.add(Number(movie.tmdbId));
+              }
+            }
+          }
+        }
+        if (movies.some((movie) => used.has(movie.tmdbId))) return;
+        const row = daily[categoryId] && typeof daily[categoryId] === "object" ? daily[categoryId] as Record<string, unknown> : {};
+        return { ...daily, [categoryId]: { ...row, [kind]: puzzle } };
+      });
+      if (!result.committed) return NextResponse.json({ error: "A selected movie is already used by another game on this date. Pick another movie." }, { status: 409 });
+      await db.ref("games/movieCooldown").transaction((current: Record<string, number> | null) => recordGameMovieUse(current, movies.map((movie) => movie.tmdbId)));
+    } else if (!scheduled) {
+      return NextResponse.json({ error: "A selected movie is already used by another game on this date. Pick another movie." }, { status: 409 });
+    }
     return NextResponse.json({ ok: true, date, category, kind, movies: movies.map((movie) => movie.title) }, { headers: { "Cache-Control": "private, no-store" } });
   } catch (error) {
     console.error("Admin daily game schedule failed:", error);

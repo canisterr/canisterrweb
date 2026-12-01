@@ -92,10 +92,6 @@ function hasPrefixMatch(key: string, prefixes: string[]): boolean {
   return prefixes.some((prefix) => key.startsWith(prefix));
 }
 
-function isDiscardableQuotaWrite(key: string): boolean {
-  return key.startsWith("firebase:");
-}
-
 function readExpiresAt(raw: string | null): number | null {
   if (!raw) {
     return null;
@@ -168,7 +164,7 @@ function tryStorageProbe(): boolean {
 
 function clearLargestEntries(preserveKeys: Set<string>): boolean {
   const candidates = getStorageKeys()
-    .filter((key) => !preserveKeys.has(key) && !key.startsWith("firebase:"))
+    .filter((key) => !preserveKeys.has(key))
     .map((key) => ({
       key,
       size: (readLocalStorageRaw(key) || "").length,
@@ -246,10 +242,6 @@ export function installLocalStorageQuotaGuard(): void {
         try {
           nativeStorageSetItem!.call(this, key, value);
         } catch (retryError) {
-          if (isDiscardableQuotaWrite(key) && isStorageQuotaExceeded(retryError)) {
-            return;
-          }
-
           throw retryError;
         }
       } finally {

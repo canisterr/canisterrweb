@@ -1,5 +1,4 @@
-import { get, push, ref, remove, set, update } from "firebase/database";
-import { db } from "@/lib/firebase";
+import { createClient } from "@/lib/supabase/client";
 import { scheduleAcceptedFollowHonoursRecalculation, scheduleHonoursRecalculation } from "@/lib/honours-client";
 import type { MovieLog, User } from "@/types";
 import { shouldDeliverNotificationToUser } from "./settings";
@@ -20,7 +19,8 @@ export type NotificationType =
   | "log_comment_like"
   | "matcher_update"
   | "release_reminder"
-  | "honour_unlocked";
+  | "honour_unlocked"
+  | "moderation_warning";
 
 export type NotificationItem = {
   id: string;
@@ -89,33 +89,31 @@ function sanitizeNotificationKeyPart(value: string): string {
 }
 
 export function parseNotificationItems(raw: unknown): NotificationItem[] {
-  if (!raw || typeof raw !== "object") return [];
-
-  return Object.entries(raw as Record<string, Record<string, unknown>>)
-    .filter(([, entry]) => entry.type !== "matcher_update")
-    .map(([id, entry]) => ({
-    id,
-    type: entry.type as NotificationType,
-    fromUser: entry.fromUser as NotificationItem["fromUser"],
-    createdAt: (entry.createdAt as string | undefined) || (entry.created_at as string | undefined) || new Date().toISOString(),
-    seen: entry.seen as boolean | undefined,
-    followRequestState: entry.followRequestState as FollowRequestState | undefined,
-    ref_id: entry.ref_id as string | undefined,
-    listId: entry.listId as string | undefined,
-    listName: entry.listName as string | undefined,
-    logId: entry.logId as string | undefined,
-    commentId: entry.commentId as string | undefined,
-    shareId: entry.shareId as string | undefined,
-    shareTitle: entry.shareTitle as string | undefined,
-    subjectUsername: entry.subjectUsername as string | undefined,
-    subjectName: entry.subjectName as string | undefined,
-    content: entry.content as string | undefined,
-    contentId: entry.contentId as string | number | undefined,
-    contentType: entry.contentType as string | undefined,
-    title: entry.title as string | undefined,
-    url: entry.url as string | undefined,
-  })) as NotificationItem[];
+  const entries = Array.isArray(raw) ? raw.map((entry: any) => [entry.id, entry]) : raw && typeof raw === "object" ? Object.entries(raw as Record<string, any>) : [];
+  return entries.map(([id, value]: any) => {
+    const entry = value.data && typeof value.data === "object" ? value.data : value;
+    return {
+      ...entry,
+      id: String(id),
+      type: value.type as NotificationType,
+      fromUser: entry.fromUser as NotificationItem["fromUser"],
+      createdAt: value.created_at || entry.createdAt || entry.created_at || new Date().toISOString(),
+      seen: value.read === undefined ? Boolean(entry.seen) : Boolean(value.read),
+    } as NotificationItem;
+  }).filter((entry) => entry.type !== "matcher_update");
 }
+
+export async function createNotificationForUser(userId: string, type: NotificationType, fields: Record<string, unknown>, _fromUser?: NotificationActor, id?: string) {
+  const { error } = await createClient().rpc("create_notification", {
+    p_user_id: userId,
+    p_type: type,
+    p_data: stripUndefinedFields(fields),
+    p_id: id || null,
+  });
+  if (error) throw error;
+}
+
+const insertNotification = createNotificationForUser;
 
 export function sortNotificationItems(items: NotificationItem[]): NotificationItem[] {
   return [...items].sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
@@ -162,6 +160,8 @@ export function notificationText(note: NotificationItem): string {
       return note.title?.replace(/^Honour unlocked:\s*/i, "")
         ? `unlocked ${note.title.replace(/^Honour unlocked:\s*/i, "")}.`
         : "unlocked a Canisterr Honour.";
+    case "moderation_warning":
+      return note.content || "A moderator issued an account warning. Please review Canisterr’s community guidelines.";
     case "log_comment":
       return "commented on your log.";
     case "log_comment_reply":
@@ -189,11 +189,13 @@ export function formatNotificationDate(dateString: string, includeTime = false):
 }
 
 export async function removeNotification(userId: string, notificationId: string): Promise<void> {
-  await remove(ref(db, `notifications/${userId}/${notificationId}`));
+  const { error } = await createClient().from("notifications").delete().eq("user_id", userId).eq("id", notificationId);
+  if (error) throw error;
 }
 
 export async function clearAllNotifications(userId: string): Promise<void> {
-  await remove(ref(db, `notifications/${userId}`));
+  const { error } = await createClient().from("notifications").delete().eq("user_id", userId);
+  if (error) throw error;
 }
 
 export async function clearSelectedNotifications(userId: string, notificationIds: string[]): Promise<void> {
@@ -205,28 +207,20 @@ export async function acceptFollowRequest(
   note: NotificationItem,
   options?: { keepNotification?: boolean; actorUser?: NotificationActor }
 ): Promise<void> {
-  const followRef = ref(db, `follows/${note.id}`);
-  const followSnapshot = await get(followRef);
-  if (followSnapshot.exists()) {
-    await set(followRef, {
-      ...followSnapshot.val(),
-      status: "accepted",
-    });
-    scheduleAcceptedFollowHonoursRecalculation(note.id);
+  const supabase = createClient();
+  if (note.fromUser?.id) {
+    const { data: follow, error } = await supabase.from("follows").select("id").eq("follower_id", note.fromUser.id).eq("following_id", userId).maybeSingle();
+    if (error) throw error;
+    if (follow) {
+      const { error: acceptError } = await supabase.from("follows").update({ status: "accepted" }).eq("id", follow.id);
+      if (acceptError) throw acceptError;
+      scheduleAcceptedFollowHonoursRecalculation(note.fromUser.id);
+    }
   }
 
   if (options?.keepNotification) {
-    const notificationRef = ref(db, `notifications/${userId}/${note.id}`);
-    const notificationSnapshot = await get(notificationRef);
-    await set(
-      notificationRef,
-      stripUndefinedFields({
-        ...(notificationSnapshot.exists() ? notificationSnapshot.val() : {}),
-        ...note,
-        followRequestState: "accepted",
-        seen: true,
-      })
-    );
+    const { error } = await supabase.from("notifications").update({ read: true, data: { ...note, followRequestState: "accepted", seen: true } }).eq("user_id", userId).eq("id", note.id);
+    if (error) throw error;
   } else {
     await removeNotification(userId, note.id);
   }
@@ -240,30 +234,16 @@ export async function acceptFollowRequest(
   }
 
   const acceptedAt = new Date().toISOString();
-  await set(
-    ref(db, `notifications/${note.fromUser.id}/${note.id}`),
-    stripUndefinedFields({
-      type: "follow_request",
-      seen: false,
-      followRequestState: "accepted",
-      followedBack: true,
-      fromUser: {
-        id: options.actorUser.id,
-        username: options.actorUser.username,
-        name: options.actorUser.name,
-        avatar_url: options.actorUser.avatar_url || null,
-      },
-      created_at: acceptedAt,
-      createdAt: acceptedAt,
-    })
-  );
+  await insertNotification(note.fromUser.id, "follow_request", { followRequestState: "accepted", followedBack: true }, options.actorUser, note.id);
 }
 
 export async function declineFollowRequest(userId: string, note: NotificationItem): Promise<void> {
-  await Promise.all([
-    remove(ref(db, `follows/${note.id}`)),
-    removeNotification(userId, note.id),
-  ]);
+  const supabase = createClient();
+  if (note.fromUser?.id) {
+    const { error } = await supabase.from("follows").delete().eq("follower_id", note.fromUser.id).eq("following_id", userId);
+    if (error) throw error;
+  }
+  await removeNotification(userId, note.id);
 }
 
 export async function sendFollowRequest(
@@ -282,24 +262,13 @@ export async function sendFollowRequest(
 ): Promise<void> {
   if (!fromUser || !targetUser || fromUser.id === targetUser.id) return;
 
-  const followsRef = ref(db, "follows");
-  const snapshot = await get(followsRef);
-
-  if (snapshot.exists()) {
-    const existingFollow = Object.values(snapshot.val() as Record<string, any>).find(
-      (follow: any) =>
-        follow?.follower_id === fromUser.id && follow?.following_id === targetUser.id
-    );
-
-    if (existingFollow) {
-      return;
-    }
-  }
-
-  const followId = `${fromUser.id}-${targetUser.id}-${Date.now()}`;
+  const supabase = createClient();
+  const { data: existing, error: lookupError } = await supabase.from("follows").select("id").eq("follower_id", fromUser.id).eq("following_id", targetUser.id).maybeSingle();
+  if (lookupError) throw lookupError;
+  if (existing) return;
+  const followId = crypto.randomUUID();
   const createdAt = new Date().toISOString();
   const newFollow = {
-    id: followId,
     follower_id: fromUser.id,
     following_id: targetUser.id,
     status: "accepted" as const,
@@ -307,26 +276,12 @@ export async function sendFollowRequest(
     createdAt,
   };
 
-  await set(ref(db, `follows/${followId}`), newFollow);
+  const { error: insertError } = await supabase.from("follows").insert(newFollow);
+  if (insertError) throw insertError;
   scheduleHonoursRecalculation(fromUser.id);
 
   if (await shouldDeliverNotificationToUser(targetUser.id, "follow_request")) {
-    await set(
-      ref(db, `notifications/${targetUser.id}/${followId}`),
-      stripUndefinedFields({
-        type: "follow_request",
-        seen: false,
-        followRequestState: "accepted",
-        fromUser: {
-          id: fromUser.id,
-          username: fromUser.username,
-          name: fromUser.name,
-          avatar_url: fromUser.avatar_url || null,
-        },
-        created_at: createdAt,
-        createdAt,
-      })
-    );
+    await insertNotification(targetUser.id, "follow_request", { followRequestState: "accepted" }, fromUser, followId);
 
     await sendPushNotification({
       userId: targetUser.id,
@@ -355,44 +310,26 @@ export async function followBackUser(
 ): Promise<void> {
   if (!fromUser || !targetUser || fromUser.id === targetUser.id) return;
 
-  const followsRef = ref(db, "follows");
-  const snapshot = await get(followsRef);
-
-  let existingFollow: { id: string; createdAt?: string; created_at?: string } | null = null;
-  let targetAlreadyFollowsActor = false;
-  let targetFollowId: string | null = null;
-  if (snapshot.exists()) {
-    const allFollows = Object.entries(snapshot.val() as Record<string, any>);
-    const ownRelation = allFollows.find(([, follow]) =>
-      follow?.follower_id === fromUser.id && follow?.following_id === targetUser.id
-    );
-    if (ownRelation) existingFollow = { id: ownRelation[0], ...ownRelation[1] };
-    const reciprocalRelation = allFollows.find(([, follow]) =>
-      follow?.follower_id === targetUser.id && follow?.following_id === fromUser.id && follow?.status === "accepted"
-    );
-    targetFollowId = reciprocalRelation?.[0] || null;
-    targetAlreadyFollowsActor = Boolean(targetFollowId);
-  }
-
-  const followId = existingFollow?.id || `${fromUser.id}-${targetUser.id}-${Date.now()}`;
-  const createdAt = existingFollow?.createdAt || existingFollow?.created_at || new Date().toISOString();
+  const supabase = createClient();
+  const [{ data: existing, error: ownError }, { data: reciprocal, error: reciprocalError }] = await Promise.all([
+    supabase.from("follows").select("id,created_at").eq("follower_id", fromUser.id).eq("following_id", targetUser.id).maybeSingle(),
+    supabase.from("follows").select("id").eq("follower_id", targetUser.id).eq("following_id", fromUser.id).eq("status", "accepted").maybeSingle(),
+  ]);
+  if (ownError) throw ownError;
+  if (reciprocalError) throw reciprocalError;
+  const targetAlreadyFollowsActor = Boolean(reciprocal);
+  const followId = existing?.id || crypto.randomUUID();
+  const createdAt = existing?.created_at || new Date().toISOString();
   const acceptedFollow = {
-    id: followId,
     follower_id: fromUser.id,
     following_id: targetUser.id,
     status: "accepted" as const,
     created_at: createdAt,
-    createdAt,
   };
 
-  await set(ref(db, `follows/${followId}`), acceptedFollow);
-  if (targetFollowId) {
-    const reciprocalNotificationRef = ref(db, `notifications/${targetUser.id}/${targetFollowId}`);
-    const reciprocalNotification = await get(reciprocalNotificationRef);
-    if (reciprocalNotification.exists()) {
-      await update(reciprocalNotificationRef, { followedBack: true });
-    }
-  }
+  const { error: followError } = await supabase.from("follows").upsert(acceptedFollow, { onConflict: "follower_id,following_id" });
+  if (followError) throw followError;
+  if (reciprocal) await supabase.from("notifications").update({ data: { followedBack: true } }).eq("id", reciprocal.id).eq("user_id", targetUser.id);
   await createFollowAcceptedNotification(targetUser.id, followId, fromUser, createdAt, targetAlreadyFollowsActor);
 }
 
@@ -410,22 +347,7 @@ export async function createFollowRequestNotification(
   scheduleHonoursRecalculation(fromUser.id);
   if (!(await shouldDeliverNotificationToUser(userId, "follow_request"))) return;
 
-  await set(
-    ref(db, `notifications/${userId}/${followId}`),
-    stripUndefinedFields({
-      type: "follow_request",
-      seen: false,
-      followRequestState: "accepted",
-      fromUser: {
-        id: fromUser.id,
-        username: fromUser.username,
-        name: fromUser.name,
-        avatar_url: fromUser.avatar_url || null,
-      },
-      created_at: createdAt,
-      createdAt,
-    })
-  );
+  await insertNotification(userId, "follow_request", { followRequestState: "accepted" }, fromUser, followId);
 
   await sendPushNotification({
     userId,
@@ -452,23 +374,7 @@ export async function createFollowAcceptedNotification(
   scheduleHonoursRecalculation(fromUser.id);
   if (!(await shouldDeliverNotificationToUser(userId, "follow_request"))) return;
 
-  await set(
-    ref(db, `notifications/${userId}/${followId}`),
-    stripUndefinedFields({
-      type: "follow_request",
-      seen: false,
-      followRequestState: "accepted",
-      followedBack,
-      fromUser: {
-        id: fromUser.id,
-        username: fromUser.username,
-        name: fromUser.name,
-        avatar_url: fromUser.avatar_url || null,
-      },
-      created_at: createdAt,
-      createdAt,
-    })
-  );
+  await insertNotification(userId, "follow_request", { followRequestState: "accepted", followedBack }, fromUser, followId);
 
   await sendPushNotification({
     userId,
@@ -484,18 +390,9 @@ export async function createLogCreatedNotifications(log: MovieLog): Promise<void
   try {
     if (!log.id || !log.user_id || log.watch_later || !log.watched_date) return;
 
-    const followsRef = ref(db, "follows");
-    const snapshot = await get(followsRef);
-    if (!snapshot.exists()) return;
-
-    const followerIds = Array.from(
-      new Set(
-        Object.values(snapshot.val() as Record<string, any>)
-          .filter((follow: any) => follow?.following_id === log.user_id && follow?.status === "accepted")
-          .map((follow: any) => follow?.follower_id)
-          .filter((followerId): followerId is string => Boolean(followerId) && followerId !== log.user_id)
-      )
-    );
+    const { data: follows, error } = await createClient().from("follows").select("follower_id").eq("following_id", log.user_id).eq("status", "accepted");
+    if (error) throw error;
+    const followerIds = Array.from(new Set((follows || []).map((follow) => follow.follower_id).filter((id) => id !== log.user_id)));
 
     if (followerIds.length === 0) return;
 
@@ -508,25 +405,7 @@ export async function createLogCreatedNotifications(log: MovieLog): Promise<void
         try {
           if (!(await shouldDeliverNotificationToUser(recipientId, "log_created", log.user_id))) return;
 
-          const notificationRef = push(ref(db, `notifications/${recipientId}`));
-          await set(
-            notificationRef,
-            stripUndefinedFields({
-              type: "log_created",
-              seen: false,
-              logId: log.id,
-              contentId: log.content_id,
-              contentType: log.content_type,
-              fromUser: {
-                id: fromUser.id,
-                username: fromUser.username,
-                name: fromUser.name,
-                avatar_url: fromUser.avatar_url || null,
-              },
-              created_at: createdAt,
-              createdAt,
-            })
-          );
+          await insertNotification(recipientId, "log_created", { logId: log.id, contentId: log.content_id, contentType: log.content_type }, fromUser);
 
           await sendPushNotification({
             userId: recipientId,
@@ -562,23 +441,7 @@ export async function createCollaborationRequestNotification(
 
   const notificationId = sanitizeNotificationKeyPart(`${listId}-${fromUser.id}-${createdAt}`);
 
-  await set(
-    ref(db, `notifications/${userId}/${notificationId}`),
-    stripUndefinedFields({
-      type: "collaboration_request",
-      seen: false,
-      listId,
-      listName,
-      fromUser: {
-        id: fromUser.id,
-        username: fromUser.username,
-        name: fromUser.name,
-        avatar_url: fromUser.avatar_url || null,
-      },
-      created_at: createdAt,
-      createdAt,
-    })
-  );
+  await insertNotification(userId, "collaboration_request", { listId, listName }, fromUser, notificationId);
 
   await sendPushNotification({
     userId,
@@ -606,27 +469,7 @@ export async function createShareReceivedNotification(
 ): Promise<void> {
   if (!(await shouldDeliverNotificationToUser(userId, "share_received", fromUser.id))) return;
 
-  const notificationRef = push(ref(db, `notifications/${userId}`));
-
-  await set(
-    notificationRef,
-    stripUndefinedFields({
-      type: "share_received",
-      seen: false,
-      shareId,
-      shareTitle,
-      contentType: shareType,
-      content: note || undefined,
-      fromUser: {
-        id: fromUser.id,
-        username: fromUser.username,
-        name: fromUser.name,
-        avatar_url: fromUser.avatar_url || null,
-      },
-      created_at: createdAt,
-      createdAt,
-    })
-  );
+  await insertNotification(userId, "share_received", { shareId, shareTitle, contentType: shareType, content: note || undefined }, fromUser);
 
   await sendPushNotification({
     userId,
@@ -653,23 +496,7 @@ export async function createMatcherUpdateNotification(
   if (!(await shouldDeliverNotificationToUser(userId, "matcher_update"))) return;
 
   const notificationId = sanitizeNotificationKeyPart(`${fromUser.id}-${subjectUsername}-${createdAt}`);
-  await set(
-    ref(db, `notifications/${userId}/${notificationId}`),
-    stripUndefinedFields({
-      type: "matcher_update",
-      seen: false,
-      subjectUsername,
-      subjectName,
-      fromUser: {
-        id: fromUser.id,
-        username: fromUser.username,
-        name: fromUser.name,
-        avatar_url: fromUser.avatar_url || null,
-      },
-      created_at: createdAt,
-      createdAt,
-    })
-  );
+  await insertNotification(userId, "matcher_update", { subjectUsername, subjectName }, fromUser, notificationId);
 
   await sendPushNotification({
     userId,

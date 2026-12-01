@@ -46,7 +46,7 @@ export default function LandingExperience() {
       <header className="canisterr-site-header">
         <Link href="/" className="canisterr-wordmark" aria-label="Canisterr home">
           <Image src="/logo-ui.webp" alt="" width={38} height={38} loading="eager" />
-          <span>canisterr<span className="wordmark-period">.</span></span>
+          <span>canisterr</span>
         </Link>
         <nav className="canisterr-main-nav" aria-label="Main navigation">
           <a href="#films">Films</a>
@@ -57,6 +57,7 @@ export default function LandingExperience() {
         </nav>
         <div className="canisterr-mobile-actions">
           <Link href="/auth/login" className="canisterr-mobile-signin">Sign in</Link>
+          <Link href="/about" className="canisterr-mobile-about">About</Link>
           <Link href="/auth/signup" className="canisterr-mobile-join">Join</Link>
         </div>
       </header>
@@ -119,14 +120,20 @@ export default function LandingExperience() {
         </section>
 
         <section className="canisterr-details-strip" aria-label="Canisterr features">
-          <div><h3>Keep a diary</h3><p>Remember what you watched and what you thought.</p></div>
+          <div><h3>Calendar-style logs</h3><p>Log movies and shows by date, then revisit your watch history month by month.</p></div>
+          <div><h3>Be a fan, not a critic</h3><p>Rate how much you enjoyed a title, from Bad through Average and Good to Masterpiece.</p></div>
           <div><h3>Make lists</h3><p>Collect films and series around your interests.</p></div>
           <div><h3>Follow friends</h3><p>See what people you follow are watching.</p></div>
+          <div className="canisterr-feature-game"><h3>Play movie games</h3><p>Take on daily cinema challenges and test how well you know movies.</p><Link href="/games">Explore games →</Link></div>
+          <div><h3>Stats &amp; Cine Passport</h3><p>Explore your genres, creators, viewing patterns, and the countries behind the movies and shows you watch.</p></div>
         </section>
       </main>
 
       <footer className="canisterr-site-footer">
-        <Link href="/" className="canisterr-footer-mark">canisterr<span>.</span></Link>
+        <Link href="/" className="canisterr-footer-mark" aria-label="Canisterr home">
+          <Image src="/logo-ui.webp" alt="" width={32} height={32} loading="eager" />
+          <span>canisterr</span>
+        </Link>
         <p>This product uses the TMDB API but is not endorsed or certified by TMDB.</p>
         <nav aria-label="Footer links"><Link href="/about">About</Link><Link href="/privacy">Privacy</Link><Link href="/terms">Terms</Link><Link href="/credits">Credits</Link><a href="mailto:support@canisterr.com">Contact</a></nav>
       </footer>

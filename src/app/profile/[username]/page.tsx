@@ -1,4 +1,4 @@
-// IMPORTANT: Enforce all permission checks and data validation in your backend (Firebase/Supabase rules) to prevent privilege escalation or data leaks.
+// IMPORTANT: Enforce all permission checks and data validation in Supabase RLS or trusted server code.
 // Never trust client-side checks alone for security.
 // Sanitize and validate all user input server-side as well.
 // Consider rate limiting and monitoring for abuse.
@@ -12,29 +12,26 @@ import { AnimatedBackground } from "@/components/core/animated-background";
 import DOMPurify from 'dompurify';
 import Link from "next/link";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
-import { get, ref, set } from "firebase/database";
 import { ArrowLeft, Ban, Bell, Filter, Loader2, MoreVertical, Plus, Search, Share2, Upload, X } from "lucide-react";
 import PageLayout from "@/components/PageLayout";
 import { useCurrentUser } from "@/components/CurrentUserProvider";
 import StatsInsights from "@/components/StatsInsights";
 import HonoursPanel from "@/components/profile/HonoursPanel";
 import { readBrowserCache, writeBrowserCache } from "@/lib/browser-cache";
-import { db } from "@/lib/firebase";
+import { createClient } from "@/lib/supabase/client";
 import { scheduleHonoursRecalculation } from "@/lib/honours-client";
 import { createMovieLog, getUserMovieLogs, getVisibleLogNotes } from "@/lib/logs";
-import { getListWithDetails, getUserLists } from "@/lib/lists";
+import { getUserLists } from "@/lib/lists";
 import { getAuthorizedListData, type AuthorizedListData } from "@/lib/authorized-list-data";
 import { getMovieCardSummary, searchMovies } from "@/lib/tmdb";
 import { getShowCardSummary } from "@/lib/tvmaze";
 import { getDisplayUserHandle } from "@/lib/users";
 import { getEmptyLogEngagement, getLogEngagementBatch, type LogEngagementSnapshot } from "@/lib/log-engagement";
 import LogFeedCard from "@/components/LogFeedCard";
+import ReportMenu from "@/components/ReportMenu";
 import {
   DEFAULT_SETTINGS,
   canShowSharedMovies,
-  canViewActivitySurface,
-  canViewListSurface,
-  canViewProfileSurface,
   isUsernameBlocked,
   normalizeUsername,
   mergeSettings,
@@ -64,6 +61,32 @@ function localDateKey(date: Date): string {
 }
 
 const listShelfColors = ["#f6a43a", "#47a9ff", "#64d2a3", "#ff7f6e", "#a88bff"];
+const featuredListRequests = new Map<string, Promise<ListWithItems | null>>();
+
+async function fetchFeaturedList(listId: string): Promise<ListWithItems | null> {
+  const session = (await createClient().auth.getSession()).data.session;
+  const token = session?.access_token;
+  if (!token) return null;
+  const requestKey = `${listId}:${token}`;
+  const existingRequest = featuredListRequests.get(requestKey);
+  if (existingRequest) return existingRequest;
+
+  const request = (async () => {
+    const response = await fetch(`/api/lists/${encodeURIComponent(listId)}`, {
+      cache: "no-store",
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    if (!response.ok) return null;
+    const payload = await response.json();
+    return payload.list as ListWithItems | null;
+  })();
+  featuredListRequests.set(requestKey, request);
+  try {
+    return await request;
+  } finally {
+    if (featuredListRequests.get(requestKey) === request) featuredListRequests.delete(requestKey);
+  }
+}
 
 function ProfileListShelfCard({ list, owner, covers, itemCount }: { list: List; owner: User; covers: string[]; itemCount: number }) {
   const accentIndex = Array.from(list.id).reduce((sum, character) => sum + character.charCodeAt(0), 0) % listShelfColors.length;
@@ -246,6 +269,7 @@ function ProfilePageInner() {
   const [followUsersLoading, setFollowUsersLoading] = useState(false);
   const [followUsersLoaded, setFollowUsersLoaded] = useState(false);
   const [displayList, setDisplayList] = useState<ListWithItems | null>(null);
+  const [displayListLoading, setDisplayListLoading] = useState(false);
   const [ownerPublicLists, setOwnerPublicLists] = useState<any[]>([]);
   const [ownerPublicListsLoading, setOwnerPublicListsLoading] = useState(false);
   const [profileLists, setProfileLists] = useState<List[]>([]);
@@ -353,7 +377,8 @@ function ProfilePageInner() {
     setCurrentUserSettings(nextSettings);
 
     try {
-      await set(ref(db, `users/${currentUser.id}/settings`), nextSettings);
+      const { error } = await createClient().from("users").update({ settings: nextSettings }).eq("id", currentUser.id);
+      if (error) throw error;
     } catch (error) {
       console.error("Error updating notification preference:", error);
       setCurrentUserSettings(sessionSettings);
@@ -440,7 +465,7 @@ function ProfilePageInner() {
   useEffect(() => {
     const ownsProfile = !!currentUser && !!profileUser && currentUser.id === profileUser.id;
 
-    if (!displayList && ownsProfile) {
+    if (!displayList && ownsProfile && !displayListLoading) {
       setDisplayListConnectOpen(true);
       return;
     }
@@ -448,7 +473,7 @@ function ProfilePageInner() {
     if (displayList) {
       setDisplayListConnectOpen(false);
     }
-  }, [currentUser?.id, displayList, profileUser?.id]);
+  }, [currentUser?.id, displayList, displayListLoading, profileUser?.id]);
 
   useEffect(() => {
     if (sessionLoading) return;
@@ -504,7 +529,13 @@ function ProfilePageInner() {
           setAllFollows(cachedProfile.allFollows || []);
           setFollowers([]);
           setFollowing([]);
-          setDisplayList(cachedProfile.displayList || null);
+          const cachedDisplayList = cachedProfile.displayList || null;
+          const viewerCanSeeCachedList = !cachedDisplayList || cachedDisplayList.privacy === "public" ||
+            cachedDisplayList.owner_id === currentUserObj.id ||
+            cachedDisplayList.collaborators?.some((collaborator) =>
+              collaborator.user_id === currentUserObj.id && collaborator.status === "accepted"
+            );
+          setDisplayList(viewerCanSeeCachedList ? cachedDisplayList : null);
           setSelectedDisplayListId(
             cachedProfile.selectedDisplayListId || cachedProfile.profileUser.display_list_id || ""
           );
@@ -518,9 +549,10 @@ function ProfilePageInner() {
 
         console.log('[PROFILE] Profile user set:', profileUserObj);
 
-        const profileSettingsPromise = get(ref(db, `users/${profileUserObj.id}/settings`));
+        const profileSettingsPromise = createClient().from("user_profile_settings").select("settings").eq("id", profileUserObj.id).maybeSingle();
+        setDisplayListLoading(Boolean(profileUserObj.display_list_id));
         const connectedDisplayListPromise = profileUserObj.display_list_id
-          ? getListWithDetails(profileUserObj.display_list_id).catch(() => null)
+          ? fetchFeaturedList(profileUserObj.display_list_id).catch(() => null)
           : Promise.resolve(null);
         const profileFollowRecordsPromise = getUserFollowRecords(profileUserObj.id);
         const currentUserFollowRecordsPromise =
@@ -534,6 +566,7 @@ function ProfilePageInner() {
           profileFollowRecordsPromise,
           currentUserFollowRecordsPromise,
         ]);
+        if (cancelled) return;
 
         const followerUserIds = profileFollowRecords
           .filter((f) => f.following_id === profileUserObj.id && f.status === 'accepted')
@@ -546,7 +579,7 @@ function ProfilePageInner() {
         setFollowingCount(followingUserIds.length);
         console.log('[PROFILE] Follower count:', followerUserIds.length, 'Following count:', followingUserIds.length);
 
-        const profileRawSettings = profileSettingsSnapshot.exists() ? profileSettingsSnapshot.val() : null;
+        const profileRawSettings = profileSettingsSnapshot.data?.settings ?? null;
         const nextProfileUserSettings = mergeSettings(profileRawSettings);
         setProfileUserSettings(nextProfileUserSettings);
         setFollowers([]);
@@ -559,8 +592,7 @@ function ProfilePageInner() {
         if (profileUserObj.display_list_id) {
           setDisplayList(
             connectedDisplayList &&
-              connectedDisplayList.privacy === "public" &&
-              (isOwnProfile || nextProfileUserSettings.social.shareListsPublicly)
+              (connectedDisplayList.privacy === "private" || isOwnProfile || nextProfileUserSettings.social.shareListsPublicly)
               ? connectedDisplayList
               : null
           );
@@ -569,9 +601,11 @@ function ProfilePageInner() {
           setDisplayList(null);
           setSelectedDisplayListId("");
         }
+        setDisplayListLoading(false);
 
         setLoading(false);
       } catch (error) {
+        setDisplayListLoading(false);
         console.error('[PROFILE] Error in profile loading:', error);
         setProfilePageError("Failed to load profile. Please try again later.");
         setLoading(false);
@@ -675,13 +709,11 @@ function ProfilePageInner() {
   const hasBlockRelationship = isBlockedByProfile || isBlockingProfile;
   const canAccessProfile =
     !!profileUser &&
-    (isOwnProfile ||
-      canViewProfileSurface(profileUserSettings, false, isFollowingProfile) ||
-      hasBlockRelationship);
+    (isOwnProfile || (!hasBlockRelationship && profileUserSettings.privacy.profileVisibility !== "private"));
   const canAccessLists =
-    !!profileUser && (isOwnProfile || canViewListSurface(profileUserSettings, false, isFollowingProfile));
+    !!profileUser && (isOwnProfile || (!hasBlockRelationship && profileUserSettings.privacy.listVisibility !== "private" && profileUserSettings.social.shareListsPublicly));
   const canAccessActivity =
-    !!profileUser && (isOwnProfile || canViewActivitySurface(profileUserSettings, false, isFollowingProfile));
+    !!profileUser && (isOwnProfile || (!hasBlockRelationship && profileUserSettings.privacy.activityVisibility !== "private"));
   // Aggregate profile stats are visible to people who can view the profile;
   // the activity privacy setting continues to control the individual log feed.
   const canAccessStats =
@@ -858,9 +890,24 @@ function ProfilePageInner() {
         const lists = await getUserLists(profileUser.id, listAccessData);
         if (cancelled) return;
 
+        const collaboratorRows = Object.values(listAccessData.collaborators)
+          .filter((collaborator) => collaborator.status === "accepted");
+        const profileCollaboratedLists = !isOwnProfile
+          ? collaboratorRows
+              .filter((collaborator) => collaborator.user_id === profileUser.id)
+              .map((collaborator) => listAccessData.lists[collaborator.list_id])
+              .filter((list): list is List => Boolean(list))
+          : [];
+        const viewerCollaboratedListIds = new Set(currentUser?.id
+          ? collaboratorRows.filter((collaborator) => collaborator.user_id === currentUser.id).map((collaborator) => collaborator.list_id)
+          : []);
+        const profileListsById = new Map([...lists, ...profileCollaboratedLists].map((list) => [list.id, list]));
         const visibleLists = isOwnProfile
-          ? lists
-          : lists.filter((list: List) => list.privacy === "public" && Boolean(profileUserSettings.social.shareListsPublicly));
+          ? Array.from(profileListsById.values())
+          : Array.from(profileListsById.values()).filter((list: List) =>
+              (list.privacy === "public" && Boolean(profileUserSettings.social.shareListsPublicly)) ||
+              (list.privacy === "private" && viewerCollaboratedListIds.has(list.id))
+            );
         setProfileLists(visibleLists);
         setListsLoading(false);
         setProfileListCovers({});
@@ -911,7 +958,7 @@ function ProfilePageInner() {
     return () => {
       cancelled = true;
     };
-  }, [activeProfileTab, canAccessLists, isOwnProfile, profileUser, profileUserSettings.social.shareListsPublicly]);
+  }, [activeProfileTab, canAccessLists, currentUser?.id, isOwnProfile, profileUser, profileUserSettings.social.shareListsPublicly]);
 
   useEffect(() => {
     if (!profileUser || !isOwnProfile) return;
@@ -924,7 +971,7 @@ function ProfilePageInner() {
         const listAccessData = await getProfileListAccessData();
         const lists = await getUserLists(profileUser.id, listAccessData);
         if (cancelled) return;
-        setOwnerPublicLists(lists.filter((list: List) => list.privacy === "public"));
+        setOwnerPublicLists(lists.filter((list: List) => list.owner_id === profileUser.id || list.privacy === "public"));
       } catch (error) {
         console.error("[PROFILE] Error loading owner public lists:", error);
       } finally {
@@ -1018,7 +1065,8 @@ function ProfilePageInner() {
   };
 
   const removeFollowRecord = async (followId: string) => {
-    await set(ref(db, `follows/${followId}`), null);
+    const { error } = await createClient().from("follows").delete().eq("id", followId);
+    if (error) throw error;
     if (currentUser) scheduleHonoursRecalculation(currentUser.id);
     setAllFollows((prev) => prev.filter((follow) => follow.id !== followId));
   };
@@ -1030,18 +1078,16 @@ function ProfilePageInner() {
     );
     if (existingFollow) return;
 
-    const followId = `${currentUser.id}-${targetUser.id}-${Date.now()}`;
     const createdAt = new Date().toISOString();
-    const newFollow: FollowRecord = {
-      id: followId,
+    const { data, error } = await createClient().from("follows").upsert({
       follower_id: currentUser.id,
       following_id: targetUser.id,
       status: "accepted",
       created_at: createdAt,
-      createdAt,
-    };
-
-    await set(ref(db, `follows/${followId}`), newFollow);
+    }, { onConflict: "follower_id,following_id" }).select("id,created_at").single();
+    if (error) throw error;
+    const followId = data.id;
+    const newFollow: FollowRecord = { id: data.id, follower_id: currentUser.id, following_id: targetUser.id, status: "accepted", created_at: data.created_at, createdAt: data.created_at };
     const targetAlreadyFollowsCurrentUser = allFollows.some(
       (follow) => follow.follower_id === targetUser.id && follow.following_id === currentUser.id && follow.status === "accepted"
     );
@@ -1055,18 +1101,16 @@ function ProfilePageInner() {
     const existingFollow = allFollows.find(
       (follow) => follow.follower_id === currentUser.id && follow.following_id === targetUser.id
     );
-    const followId = existingFollow?.id || `${currentUser.id}-${targetUser.id}-${Date.now()}`;
     const createdAt = existingFollow?.createdAt || existingFollow?.created_at || new Date().toISOString();
-    const acceptedFollow: FollowRecord = {
-      id: followId,
+    const { data, error } = await createClient().from("follows").upsert({
       follower_id: currentUser.id,
       following_id: targetUser.id,
       status: "accepted",
       created_at: createdAt,
-      createdAt,
-    };
-
-    await set(ref(db, `follows/${followId}`), acceptedFollow);
+    }, { onConflict: "follower_id,following_id" }).select("id,created_at").single();
+    if (error) throw error;
+    const followId = data.id;
+    const acceptedFollow: FollowRecord = { id: data.id, follower_id: currentUser.id, following_id: targetUser.id, status: "accepted", created_at: data.created_at, createdAt: data.created_at };
     const targetAlreadyFollowsCurrentUser = allFollows.some(
       (follow) => follow.follower_id === targetUser.id && follow.following_id === currentUser.id && follow.status === "accepted"
     );
@@ -1292,7 +1336,8 @@ function ProfilePageInner() {
 
     try {
       setCurrentUserSettings(nextSettings);
-      await set(ref(db, `users/${currentUser.id}/settings`), nextSettings);
+      const { error } = await createClient().from("users").update({ settings: nextSettings }).eq("id", currentUser.id);
+      if (error) throw error;
       if (!isBlockingProfile) {
         await removeMutualFollowLinks(profileUser.id);
       }
@@ -1375,14 +1420,16 @@ function ProfilePageInner() {
     setDisplayListError(null);
     try {
       setUpdatingDisplayList(true);
+      setDisplayListLoading(true);
       await updateUserProfile(profileUser.id, { display_list_id: selectedDisplayListId });
-      const connected = await getListWithDetails(selectedDisplayListId);
-      setDisplayList(connected && connected.privacy === "public" ? connected : null);
+      const connected = await fetchFeaturedList(selectedDisplayListId);
+      setDisplayList(connected);
       setProfileUser((prev) => (prev ? { ...prev, display_list_id: selectedDisplayListId } : prev));
     } catch (error) {
       setDisplayListError("Failed to connect display list. Please try again.");
     } finally {
       setUpdatingDisplayList(false);
+      setDisplayListLoading(false);
     }
   };
 
@@ -1595,7 +1642,6 @@ function ProfilePageInner() {
           "",
           undefined,
           undefined,
-          undefined,
           true
         );
 
@@ -1655,7 +1701,7 @@ function ProfilePageInner() {
           {displayListError}
         </div>
       )}
-      <div className="relative z-10 mx-auto w-full max-w-[1600px] px-0 py-6 pb-[calc(8rem+env(safe-area-inset-bottom))] sm:pb-12">
+      <div className="relative z-10 mx-auto w-full max-w-7xl px-4 py-6 pb-[calc(8rem+env(safe-area-inset-bottom))] sm:px-6 sm:pb-12 lg:px-8">
         <div className="mb-5 flex items-center justify-between gap-3">
           <button
             onClick={() => router.push("/dashboard")}
@@ -1763,6 +1809,7 @@ function ProfilePageInner() {
                     <Share2 className="h-4 w-4" />
                     Share profile
                   </button>
+                  {!isOwnProfile && currentUser && <ReportMenu targetType="profile" targetId={profileUser.username} targetLabel={`@${profileUser.username} profile`} inlineAction onChooseReport={() => setShowProfileActionsMenu(false)} />}
                   {!isOwnProfile && currentUser && (
                     <button
                       type="button"
@@ -1945,20 +1992,25 @@ function ProfilePageInner() {
               <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0 flex-1">
                   {displayList && (
-                    <Link
-                      href={`/lists/${displayList.id}`}
-                      className={`${displayListTitleClass} block max-w-full whitespace-nowrap leading-tight text-[#f5f0de] transition hover:text-[#ffb36b]`}
-                      style={{ ...displayListTitleStyle, fontFamily: '"Bodoni Moda", "Playfair Display", "Times New Roman", serif' }}
-                    >
-                      {displayList.name}
-                    </Link>
+                    <>
+                      <Link
+                        href={`/lists/${displayList.id}`}
+                        className={`${displayListTitleClass} block max-w-full whitespace-nowrap leading-tight text-[#f5f0de] transition hover:text-[#ffb36b]`}
+                        style={{ ...displayListTitleStyle, fontFamily: '"Bodoni Moda", "Playfair Display", "Times New Roman", serif' }}
+                      >
+                        {displayList.name}
+                      </Link>
+                    </>
                   )}
-                  {!displayList && isOwnProfile && (
+                  {!displayList && isOwnProfile && displayListLoading && (
+                    <p className="text-sm font-semibold text-white/50">Loading featured list…</p>
+                  )}
+                  {!displayList && isOwnProfile && !displayListLoading && (
                     <h2 className="text-2xl font-black text-[#f5f0de] sm:text-3xl">Featured list</h2>
                   )}
                 </div>
                 <div className="flex items-center gap-2">
-                  {isOwnProfile && (
+                  {isOwnProfile && !displayListLoading && (
                     <div ref={displayListMenuRef} className="relative">
                       <button
                         type="button"
@@ -1989,7 +2041,7 @@ function ProfilePageInner() {
                             }}
                             className="w-full rounded-xl px-3 py-2 text-left text-sm font-semibold text-[#ffb36b] transition hover:bg-white/5"
                           >
-                            Connect other list
+                            {displayList ? "Connect other list" : "Connect list"}
                           </button>
                         </div>
                       )}
@@ -1998,12 +2050,12 @@ function ProfilePageInner() {
                 </div>
               </div>
 
-              {isOwnProfile && displayListConnectOpen && (
+              {isOwnProfile && !displayListLoading && displayListConnectOpen && (
                 <div className="space-y-3">
                   <p className="text-sm text-white/60">
                     {displayList
-                      ? "Switch this featured slot to another public list."
-                      : "Connect one of your public lists to feature it on your profile."}
+                      ? "Choose a list to feature on your profile."
+                      : "Choose a list to feature on your profile."}
                   </p>
 
                   {ownerPublicListsLoading ? (
@@ -2016,7 +2068,7 @@ function ProfilePageInner() {
                         onChange={(e) => setSelectedDisplayListId(e.target.value)}
                         className="w-full rounded-full border border-white/10 bg-white/5 px-3 py-2 text-sm text-[#f5f0de] outline-none focus:ring-2 focus:ring-[#ff7a1a] sm:max-w-sm"
                       >
-                        <option value="">Select a public list</option>
+                        <option value="">Select a list</option>
                         {ownerPublicLists.map((list: any) => (
                           <option key={list.id} value={list.id}>
                             {list.name}
@@ -2034,7 +2086,7 @@ function ProfilePageInner() {
                     </div>
                   ) : (
                     <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-                      <p className="text-sm text-white/55">You have no public lists to connect.</p>
+                      <p className="text-sm text-white/55">You have no lists available to feature.</p>
                       <Link
                         href="/lists"
                         className="text-sm font-semibold text-[#ffb36b] hover:text-[#ff7a1a]"
@@ -2046,7 +2098,7 @@ function ProfilePageInner() {
                 </div>
               )}
 
-              {displayList ? (
+        {displayList ? (
                 displayList.items.length > 0 ? (
                   <div className="-mx-1 overflow-x-auto px-1 pb-2">
                     <div className="flex gap-3 sm:gap-4">
@@ -2548,33 +2600,39 @@ function ProfilePageInner() {
       )}
 
       {followRemovalPrompt && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-[2px]">
           <button
             type="button"
             className="absolute inset-0 cursor-default"
             aria-label="Close follow removal prompt"
             onClick={() => setFollowRemovalPrompt(null)}
           />
-          <div className="relative w-full max-w-md rounded-[1.5rem] border border-white/10 bg-[#111111] p-5 shadow-2xl sm:p-6">
-            <div className="mb-4">
-              <p className="text-xs font-black uppercase tracking-[0.2em] text-[#ffb36b]">Warning</p>
-              <h3 className="mt-2 text-xl font-black text-[#f5f0de]">
-                {followRemovalPrompt.kind === "following"
-                  ? `Remove ${followRemovalPrompt.user.name} from following?`
-                  : `Remove ${followRemovalPrompt.user.name} as a follower?`}
-              </h3>
-              <p className="mt-2 text-sm leading-6 text-white/55">
-                {followRemovalPrompt.kind === "following"
-                  ? `This will stop you from following @${followRemovalPrompt.user.username}.`
-                  : `This will remove @${followRemovalPrompt.user.username} from your followers list.`}
-              </p>
+          <div role="dialog" aria-modal="true" aria-labelledby="follow-removal-title" className="relative w-full max-w-[400px] rounded-2xl border border-[#2f3336] bg-black p-5 text-white shadow-[0_16px_48px_rgba(0,0,0,0.55)] sm:p-6">
+            <div className="mb-5 flex items-center gap-3">
+              <span className="flex size-11 shrink-0 items-center justify-center overflow-hidden rounded-full bg-[#1d1f23] text-sm font-bold text-white/70">
+                {followRemovalPrompt.user.avatar_url ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img src={followRemovalPrompt.user.avatar_url} alt="" className="h-full w-full object-cover" />
+                ) : followRemovalPrompt.user.name.charAt(0).toUpperCase()}
+              </span>
+              <div className="min-w-0">
+                <h3 id="follow-removal-title" className="truncate text-base font-bold sm:text-lg">
+                  {followRemovalPrompt.kind === "following" ? "Unfollow this account?" : "Remove this follower?"}
+                </h3>
+                <p className="truncate text-sm text-white/55">{followRemovalPrompt.user.name} · @{followRemovalPrompt.user.username}</p>
+              </div>
             </div>
+            <p className="mb-5 text-sm leading-5 text-white/65">
+              {followRemovalPrompt.kind === "following"
+                ? "Their posts will no longer appear in your following feed. They won’t be notified."
+                : "They will no longer see your posts in their following feed. They won’t be notified."}
+            </p>
 
-            <div className="flex flex-wrap gap-2">
+            <div className="grid grid-cols-2 gap-2">
               <button
                 type="button"
                 onClick={() => setFollowRemovalPrompt(null)}
-                className="rounded-full border border-white/10 bg-white/5 px-4 py-2 text-sm font-semibold text-[#f5f0de] transition hover:bg-white/10"
+                className="min-h-10 rounded-full border border-[#2f3336] bg-transparent px-4 text-sm font-bold text-white transition hover:bg-white/[0.06]"
               >
                 Cancel
               </button>
@@ -2585,7 +2643,7 @@ function ProfilePageInner() {
                   followActionLoading === followRemovalPrompt.user.id ||
                   profileFollowActionLoading
                 }
-                className="rounded-full bg-[#ff7a1a] px-4 py-2 text-sm font-black text-black transition hover:bg-[#ff8d33] disabled:cursor-not-allowed disabled:opacity-60"
+                className="min-h-10 rounded-full bg-[#f5f0de] px-4 text-sm font-black text-black transition hover:bg-white disabled:cursor-not-allowed disabled:opacity-60"
               >
                 {followActionLoading === followRemovalPrompt.user.id || profileFollowActionLoading
                   ? "Removing..."

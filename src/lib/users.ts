@@ -1,7 +1,6 @@
-import { get, limitToFirst, orderByChild, query, ref, startAt, endAt } from "firebase/database";
-import { db } from "@/lib/firebase";
 import type { User } from "@/types";
 import { createTimedCache } from "@/lib/cache";
+import { createClient } from "@/lib/supabase/client";
 
 type UserRecord = Record<string, unknown> & {
   id?: string;
@@ -122,7 +121,7 @@ export function normalizeUserRecord(id: string, raw: NormalizableUserRecord): Us
     formatFallbackUserName(id);
 
   return {
-    // The RTDB key is the canonical user id; never trust a stored `raw.id` to override it.
+    // The database id is canonical; never trust a stored `raw.id` to override it.
     id,
     username: username || id,
     name: displayName,
@@ -141,59 +140,15 @@ export function createFallbackUser(userId: string): User {
   };
 }
 
-const cachedGetUsernameClaims = createTimedCache<[], Record<string, string>>({
-  ttlMs: ALL_USERS_TTL_MS,
-  key: () => "username-claims",
-  loader: async () => {
-    try {
-      const snapshot = await get(ref(db, "usernames"));
-      if (!snapshot.exists()) return {};
-
-      const claims = snapshot.val() as Record<string, string | null>;
-      const byUserId: Record<string, string> = {};
-
-      Object.entries(claims).forEach(([username, userId]) => {
-        if (
-          typeof userId === "string" &&
-          userId.trim() &&
-          isPublicIdentityLabel(username, userId)
-        ) {
-          byUserId[userId] = username;
-        }
-      });
-
-      return byUserId;
-    } catch (error) {
-      console.warn("Username claims lookup failed:", error);
-      return {};
-    }
-  },
-});
-
 const cachedGetUserProfile = createTimedCache<[string], User | null>({
   ttlMs: PROFILE_TTL_MS,
   key: (userId) => userId,
   cacheNullish: false,
   loader: async (userId) => {
-    const snapshot = await get(ref(db, `users/${userId}`));
-    const raw = snapshot.exists() ? (snapshot.val() as UserRecord) : null;
-
-    if (raw && hasPublicIdentity(raw, userId)) {
-      return normalizeUserRecord(userId, raw);
-    }
-
-    const usernameClaims = await cachedGetUsernameClaims();
-    const recoveredUsername = usernameClaims[userId];
-
-    if (!recoveredUsername) {
-      return null;
-    }
-
-    return normalizeUserRecord(userId, {
-      ...(raw || {}),
-      username: raw?.username || recoveredUsername,
-      name: raw?.name || recoveredUsername,
-    });
+    const { data, error } = await createClient().from("user_profiles").select("id,username,name,avatar_url,created_at")
+      .eq("id", userId).maybeSingle();
+    if (error) throw error;
+    return data && hasPublicIdentity(data as UserRecord, userId) ? normalizeUserRecord(userId, data as UserRecord) : null;
   },
 });
 
@@ -202,11 +157,9 @@ const cachedGetAllUsers = createTimedCache<[], Record<string, User>>({
   key: () => "all-users",
   loader: async () => {
     try {
-      const snapshot = await get(ref(db, "users"));
-      if (!snapshot.exists()) return {};
-
-      const raw = snapshot.val() as Record<string, UserRecord>;
-      return Object.fromEntries(Object.entries(raw).map(([id, user]) => [id, normalizeUserRecord(id, user)]));
+      const { data, error } = await createClient().from("user_profiles").select("id,username,name,avatar_url,created_at").limit(1000);
+      if (error) throw error;
+      return Object.fromEntries((data || []).map((user) => [user.id, normalizeUserRecord(user.id, user as UserRecord)]));
     } catch (error) {
       console.warn("All-users cache failed, returning an empty set:", error);
       return {};
@@ -224,19 +177,15 @@ const cachedSearchUsers = createTimedCache<[string], Record<string, User>>({
     const matches = new Map<string, User>();
 
     try {
-      const searchBounds = `${normalized}\uf8ff`;
-      const [usernameSnapshot, nameSnapshot] = await Promise.all([
-        get(query(ref(db, "users"), orderByChild("username_lower"), startAt(normalized), endAt(searchBounds), limitToFirst(20))),
-        get(query(ref(db, "users"), orderByChild("name_lower"), startAt(normalized), endAt(searchBounds), limitToFirst(20))),
+      const supabase = createClient();
+      const [usernameResult, nameResult] = await Promise.all([
+        supabase.from("user_profiles").select("id,username,name,avatar_url,created_at").ilike("username", `${normalized}%`).limit(20),
+        supabase.from("user_profiles").select("id,username,name,avatar_url,created_at").ilike("name", `${normalized}%`).limit(20),
       ]);
-
-      for (const snapshot of [usernameSnapshot, nameSnapshot]) {
-        if (!snapshot.exists()) continue;
-
-        const value = snapshot.val() as Record<string, UserRecord>;
-        for (const [id, user] of Object.entries(value)) {
-          matches.set(id, normalizeUserRecord(id, user));
-        }
+      if (usernameResult.error) throw usernameResult.error;
+      if (nameResult.error) throw nameResult.error;
+      for (const user of [...(usernameResult.data || []), ...(nameResult.data || [])]) {
+        matches.set(user.id, normalizeUserRecord(user.id, user as UserRecord));
       }
     } catch (error) {
       console.warn("Indexed user search unavailable, falling back to cached user scan:", error);

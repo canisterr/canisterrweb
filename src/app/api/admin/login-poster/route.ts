@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { getAdminIdentity } from "@/lib/admin-auth";
-import { getFirebaseAdminDatabase } from "@/lib/firebase-admin";
+import { createAdminClient } from "@/lib/supabase/admin";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -17,7 +17,9 @@ function isTmdbPosterUrl(value: string): boolean {
 export async function GET(request: Request) {
   if (!await getAdminIdentity(request)) return NextResponse.json({ error: "Admin access required." }, { status: 403 });
   try {
-    const poster = (await getFirebaseAdminDatabase().ref("site_settings/login_page_poster").get()).val() || null;
+    const { data, error } = await createAdminClient().from("site_settings").select("value").eq("key", "login_page_poster").maybeSingle();
+    if (error) throw error;
+    const poster = data?.value || null;
     return NextResponse.json({ poster }, { headers: { "Cache-Control": "private, no-store" } });
   } catch {
     return NextResponse.json({ error: "Could not load the login poster." }, { status: 503 });
@@ -35,7 +37,8 @@ export async function PUT(request: Request) {
   }
   try {
     const poster = { title, poster_url, updated_at: new Date().toISOString() };
-    await getFirebaseAdminDatabase().ref("site_settings/login_page_poster").set(poster);
+    const { error } = await createAdminClient().from("site_settings").upsert({ key: "login_page_poster", value: poster, updated_at: poster.updated_at }, { onConflict: "key" });
+    if (error) throw error;
     return NextResponse.json({ poster }, { headers: { "Cache-Control": "private, no-store" } });
   } catch {
     return NextResponse.json({ error: "Could not save the login poster." }, { status: 503 });

@@ -1,6 +1,6 @@
 "use client";
 
-import { auth } from "@/lib/firebase";
+import { createClient } from "@/lib/supabase/client";
 import type { MovieLog, User } from "@/types";
 
 export type ContentActivityLog = MovieLog & {
@@ -24,7 +24,8 @@ export async function fetchContentActivity(
   contentId: number,
   contentType: "movie" | "tv"
 ): Promise<ContentActivityPayload> {
-  const token = await auth.currentUser?.getIdToken().catch(() => undefined);
+  const { data: { session } } = await createClient().auth.getSession();
+  const token = session?.access_token;
   const response = await fetch(`/api/content-activity?contentId=${contentId}&contentType=${contentType}`, {
     cache: "no-store",
     headers: token ? { Authorization: `Bearer ${token}` } : undefined,

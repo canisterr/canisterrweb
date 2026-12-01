@@ -1,7 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getAuth } from "firebase-admin/auth";
-import { getFirebaseAdminApp, getFirebaseAdminDatabase } from "@/lib/firebase-admin";
-import { GAME_CATEGORIES, matchesGameAnswer, utcGameDate } from "@/lib/games/types";
+import { getSupabaseGameDatabase, getSupabaseGameUserId, submitSupabaseGameGuess } from "@/lib/games/supabase-db";
+import { GAME_CATEGORIES, utcGameDate } from "@/lib/games/types";
 import { recordGameStreak } from "@/lib/games/streak";
 
 export const dynamic = "force-dynamic";
@@ -19,20 +18,13 @@ type Puzzle = {
   attemptsAllowed?: number;
   pointsPerSolve?: number;
 };
-type Session = { attempts?: number; complete?: boolean; won?: boolean; score?: number; answers?: string[]; completedAt?: number | null };
-
 function safeKey(value: unknown): value is string {
   return typeof value === "string" && /^[a-zA-Z0-9_-]{12,64}$/.test(value);
 }
 
 async function getViewerId(request: NextRequest): Promise<string | null> {
   const token = request.headers.get("authorization")?.match(/^Bearer\s+(.+)$/i)?.[1];
-  if (!token) return null;
-  try {
-    return (await getAuth(getFirebaseAdminApp()).verifyIdToken(token)).uid;
-  } catch {
-    return null;
-  }
+  return getSupabaseGameUserId(token || null);
 }
 
 export async function POST(request: NextRequest) {
@@ -44,7 +36,7 @@ export async function POST(request: NextRequest) {
   }
 
   const date = utcGameDate();
-  const db = getFirebaseAdminDatabase();
+  const db = getSupabaseGameDatabase();
   const puzzleRef = db.ref(`games/daily/${date}/${category}/${kind}`);
   try {
     const puzzleSnapshot = await puzzleRef.get();
@@ -55,35 +47,31 @@ export async function POST(request: NextRequest) {
 
     const viewerId = await getViewerId(request);
     const ownerKey = viewerId ? `users/${viewerId}` : `guests/${body.sessionId}`;
-    const sessionRef = db.ref(`games/sessions/${ownerKey}/${date}/${category}/${kind}`);
     const guess = body.guess.trim();
     if (!guess) return NextResponse.json({ error: "Enter a guess." }, { status: 400 });
-    const result = await sessionRef.transaction((current: Session | null) => {
-      const session = current || { attempts: 0, complete: false, won: false, score: 0, answers: [] };
-      const maxAttempts = kind === "reveal" ? 6 : 3;
-      if (session.complete || (session.attempts || 0) >= maxAttempts) return;
-      const answers = Array.isArray(session.answers) ? session.answers : [];
-      if (guess !== "__skip__" && answers.some((entry) => matchesGameAnswer(entry, [guess]))) return;
-      const attempts = (session.attempts || 0) + 1;
-      const won = matchesGameAnswer(guess, accepted);
-      const complete = won || attempts >= maxAttempts;
-      const score = won ? Math.max(100, (maxAttempts - attempts + 1) * (puzzle.pointsPerSolve || 100)) : 0;
-      return { attempts, complete, won, score, answers: guess === "__skip__" ? answers : [...answers, guess], completedAt: complete ? Date.now() : null };
-    });
+    const result = await submitSupabaseGameGuess(
+      viewerId ? { userId: viewerId, guestId: null } : { userId: null, guestId: body.sessionId },
+      date,
+      category,
+      kind,
+      guess,
+      accepted,
+      puzzle.pointsPerSolve || 100,
+    );
 
-    if (!result.committed) {
-      const previous = result.snapshot.val() as Session | null;
+    if (result.conflict) {
+      const previous = result.session;
       return NextResponse.json({
-        error: previous?.complete ? "You already finished this challenge." : "You already tried that guess.",
-        attempts: previous?.attempts || 0,
-        complete: Boolean(previous?.complete),
+        error: result.conflict === "complete" ? "You already finished this challenge." : "You already tried that guess.",
+        attempts: previous.attempts || 0,
+        complete: Boolean(previous.complete),
       }, { status: 409 });
     }
 
-    const session = result.snapshot.val() as Session;
+    const session = result.session;
     let streak: number | undefined;
     if (session.complete) {
-      streak = await recordGameStreak(db, ownerKey, kind as "reveal" | "connection", date).catch((error) => {
+      streak = await recordGameStreak(ownerKey, kind as "reveal" | "connection", date).catch((error) => {
         console.error("Could not update game streak:", error);
         return undefined;
       });

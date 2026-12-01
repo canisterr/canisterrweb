@@ -1,11 +1,9 @@
-import { db } from "@/lib/firebase";
 import {
   getUsernameValidationError,
   isUsernameAvailable,
   normalizeUsernameKey,
   syncUsernameIndex,
 } from "@/lib/username-index";
-import { equalTo, get, limitToFirst, orderByChild, query, ref, set } from "firebase/database";
 import { User, MovieLog, Content, Follow } from "@/types";
 import { getMovieDetails } from "./tmdb";
 import { getShowDetails } from "./tvmaze";
@@ -13,6 +11,7 @@ import { getLogsForUser } from "./logs";
 import { readBrowserCacheEntry } from "./browser-cache";
 import { getAuthorizedListData } from "./authorized-list-data";
 import { scheduleHonoursRecalculation } from "@/lib/honours-client";
+import { createClient } from "@/lib/supabase/client";
 
 export interface StatDistributionItem {
   label: string;
@@ -31,6 +30,7 @@ export interface StatHighlightItem {
 export interface DetailedUserStats {
   totalLogged: number;
   watchedCount: number;
+  monthlyAverage: string;
   movieCount: number;
   tvCount: number;
   moviesWatchedThisMonth: number;
@@ -54,6 +54,8 @@ export interface DetailedUserStats {
   genreDistribution: StatDistributionItem[];
   topActors: StatDistributionItem[];
   topDirectors: StatDistributionItem[];
+  topTvDirectors: StatDistributionItem[];
+  topTvCreators: StatDistributionItem[];
   languageDistribution: StatDistributionItem[];
   passportCountryDistribution: StatDistributionItem[];
   passportLanguageDistribution: StatDistributionItem[];
@@ -68,6 +70,8 @@ export interface DetailedUserStats {
   oldestMovieWatched: StatHighlightItem | null;
   recentlyWatched: (StatHighlightItem & { reaction: MovieLog["reaction"] }) | null;
   mostWatchedFilm: (StatHighlightItem & { watchCount: number }) | null;
+  mostWatchedTvShow: (StatHighlightItem & { watchCount: number; director: string | null; directorLabel: string }) | null;
+  mostWatchedTitle: (StatHighlightItem & { watchCount: number; contentType: "movie" | "tv"; contentId: number }) | null;
   newestReleaseWatched: StatHighlightItem | null;
   mostPopularMovieWatched: StatHighlightItem | null;
   leastPopularMovieWatched: StatHighlightItem | null;
@@ -96,22 +100,12 @@ async function getFollowRecordsByRelation(
   userId: string
 ): Promise<FollowRecord[]> {
   try {
-    const followsQuery = query(ref(db, "follows"), orderByChild(relationKey), equalTo(userId));
-    const snapshot = await get(followsQuery);
-
-    if (!snapshot.exists()) return [];
-
-    const rawFollows = snapshot.val() as Record<string, Record<string, any>>;
-    return Object.entries(rawFollows).map(([id, follow]) => normalizeFollowRecord(id, follow));
+    const { data, error } = await createClient().from("follows").select("*").eq(relationKey, userId);
+    if (error) throw error;
+    return (data || []).map((follow) => normalizeFollowRecord(follow.id, follow));
   } catch (error) {
-    console.warn("Indexed follows query failed, falling back to a full scan:", error);
-    const snapshot = await get(ref(db, "follows"));
-    if (!snapshot.exists()) return [];
-
-    const rawFollows = snapshot.val() as Record<string, Record<string, any>>;
-    return Object.entries(rawFollows)
-      .map(([id, follow]) => normalizeFollowRecord(id, follow))
-      .filter((follow) => follow[relationKey] === userId);
+    console.warn("Could not load follow records:", error);
+    return [];
   }
 }
 
@@ -274,11 +268,9 @@ export function getReactionAverageLabel({
 }
 
 async function getMovieLogsForUser(userId: string): Promise<MovieLog[]> {
-  const snapshot = await get(ref(db, "movie_logs"));
-
-  if (!snapshot.exists()) return [];
-
-  return (Object.values(snapshot.val()) as MovieLog[]).filter((log) => log.user_id === userId);
+  const { data, error } = await createClient().from("movie_logs").select("*").eq("user_id", userId);
+  if (error) throw error;
+  return (data || []) as MovieLog[];
 }
 
 /**
@@ -286,20 +278,16 @@ async function getMovieLogsForUser(userId: string): Promise<MovieLog[]> {
  */
 export async function getUserProfile(userId: string): Promise<User | null> {
   try {
-    const userRef = ref(db, `users/${userId}`);
-    const snapshot = await get(userRef);
-
-    if (!snapshot.exists()) return null;
-
-    const userData = snapshot.val();
+    const { data: userData, error } = await createClient().from("user_profiles").select("*").eq("id", userId).maybeSingle();
+    if (error) throw error;
+    if (!userData) return null;
     return {
-      id: userData.id || userId,
+      id: userData.id,
       username: userData.username || "",
       name: userData.name || "",
-      email: userData.email || undefined,
       avatar_url: userData.avatar_url || null,
       avatar_scale: typeof userData.avatar_scale === "number" ? userData.avatar_scale : 1,
-      created_at: userData.createdAt || new Date().toISOString(),
+      created_at: userData.created_at || new Date().toISOString(),
       bio: userData.bio || "",
       display_list_id: userData.display_list_id || undefined,
     };
@@ -317,40 +305,24 @@ export async function getUserByUsername(username: string): Promise<User | null> 
     const normalizedUsername = username.trim().replace(/^@/, "").toLowerCase();
     if (!normalizedUsername) return null;
 
-    const usersQuery = query(
-      ref(db, "users"),
-      orderByChild("username"),
-      equalTo(normalizedUsername),
-      limitToFirst(1)
-    );
-    const snapshot = await get(usersQuery);
-
-    let userKey: string;
-    let userData: any;
-
-    if (snapshot.exists()) {
-      const users = snapshot.val() as Record<string, any>;
-      const entry = Object.entries(users)[0];
-      if (!entry) return null;
-      [userKey, userData] = entry;
-    } else {
-      // Try direct UID lookup — handles the case where the link uses a raw Firebase UID
-      const uidSnapshot = await get(ref(db, `users/${normalizedUsername}`));
-      if (!uidSnapshot.exists()) return null;
-      userKey = normalizedUsername;
-      userData = uidSnapshot.val();
+    const supabase = createClient();
+    const { data: byName, error: nameError } = await supabase.from("user_profiles").select("*").ilike("username", normalizedUsername).maybeSingle();
+    if (nameError) throw nameError;
+    let userData = byName;
+    if (!userData && /^[0-9a-f-]{36}$/i.test(normalizedUsername)) {
+      const { data: byId, error: idError } = await supabase.from("user_profiles").select("*").eq("id", normalizedUsername).maybeSingle();
+      if (idError) throw idError;
+      userData = byId;
     }
-
-    if (!userKey || !userData) return null;
+    if (!userData) return null;
 
     return {
-      id: userData.id || userData.user_id || userKey,
+      id: userData.id,
       username: userData.username,
       name: userData.name,
-      email: userData.email || undefined,
       avatar_url: userData.avatar_url || null,
       avatar_scale: typeof userData.avatar_scale === "number" ? userData.avatar_scale : 1,
-      created_at: userData.created_at || userData.createdAt || new Date().toISOString(),
+      created_at: userData.created_at || new Date().toISOString(),
       bio: userData.bio || "",
       display_list_id: userData.display_list_id || undefined,
       mood_tags: userData.mood_tags || [],
@@ -456,9 +428,8 @@ function getDetailedStatsSource(userId: string, fresh = false): Promise<Detailed
 
   const promise = Promise.all([
     getLogsForUser(userId),
-    get(ref(db, `watched_movies_meta/${userId}/story_details`))
-      .then((snapshot) => (snapshot.val() || {}) as Record<string, Content>)
-      .catch(() => null),
+    createClient().from("watched_movies_meta").select("story_details").eq("user_id", userId).maybeSingle()
+      .then(({ data, error }) => error ? null : (data?.story_details || {}) as Record<string, Content>),
   ]).then(([logs, sharedDetails]) => ({ logs, sharedDetails }));
   detailedStatsSourceCache.set(userId, { expiresAt: Date.now() + 5 * 60 * 1000, promise });
   promise.catch(() => detailedStatsSourceCache.delete(userId));
@@ -517,6 +488,10 @@ export async function getDetailedUserStats(
     const actorImageUrls: Record<string, string | null> = {};
     const directorCounts: Record<string, number> = {};
     const directorImageUrls: Record<string, string | null> = {};
+    const tvDirectorCounts: Record<string, number> = {};
+    const tvDirectorImageUrls: Record<string, string | null> = {};
+    const tvCreatorCounts: Record<string, number> = {};
+    const tvCreatorImageUrls: Record<string, string | null> = {};
     const languageCounts: Record<string, number> = {};
     const countryCounts: Record<string, number> = {};
     const movieLanguageCounts: Record<string, number> = {};
@@ -533,11 +508,28 @@ export async function getDetailedUserStats(
     const uniqueMovieIds = new Set<number>();
     const uniqueShowIds = new Set<number>();
 
+    const titlesByMonth = new Map<string, Set<string>>();
+    let firstWatchedMonth: Date | null = null;
+    for (const log of watchedLogs) {
+      const monthKey = log.watched_date.slice(0, 7);
+      if (!/^\d{4}-\d{2}$/.test(monthKey)) continue;
+      const titles = titlesByMonth.get(monthKey) || new Set<string>();
+      titles.add(`${log.content_type}-${log.content_id}`);
+      titlesByMonth.set(monthKey, titles);
+      const watchedDate = new Date(`${log.watched_date}T00:00:00`);
+      if (Number.isFinite(watchedDate.getTime()) && watchedDate.getTime() <= Date.now() && (!firstWatchedMonth || watchedDate < firstWatchedMonth)) firstWatchedMonth = watchedDate;
+    }
     const now = new Date();
+    const trackingMonths = firstWatchedMonth
+      ? Math.max(1, (now.getFullYear() - firstWatchedMonth.getFullYear()) * 12 + now.getMonth() - firstWatchedMonth.getMonth() + 1)
+      : 0;
+    const monthlyTitleTotal = [...titlesByMonth.values()].reduce((total, titles) => total + titles.size, 0);
+    const monthlyAverage = trackingMonths > 0 ? (monthlyTitleTotal / trackingMonths).toFixed(1) : "0.0";
+
     const currentMonthKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
 
     const duplicateCounts = new Map<string, number>();
-    const countryCountedMovieIds = new Set<number>();
+    const countryCountedTitleIds = new Set<string>();
     const hiddenGemMovieIds = new Set<number>();
     let oldestMovieWatched: StatHighlightItem | null = null;
     let newestReleaseWatched: StatHighlightItem | null = null;
@@ -617,9 +609,65 @@ export async function getDetailedUserStats(
       watchCount: filmWatchCounts.get(mostWatchedFilmEntry.log.content_id) || 0,
     } : null;
 
+    const tvWatchCounts = new Map<number, number>();
+    watchedLogs.forEach((log) => {
+      if (log.content_type === "tv") tvWatchCounts.set(log.content_id, (tvWatchCounts.get(log.content_id) || 0) + 1);
+    });
+    const mostWatchedTvEntry = contentEntries
+      .filter(({ log }) => log.content_type === "tv")
+      .sort((a, b) => (tvWatchCounts.get(b.log.content_id) || 0) - (tvWatchCounts.get(a.log.content_id) || 0) || b.log.watched_date.localeCompare(a.log.watched_date))[0];
+    const mostWatchedTvShow = mostWatchedTvEntry ? (() => {
+      const crew = ((mostWatchedTvEntry.content as any)?.crew_details || []) as Array<{ name?: string; job?: string }>;
+      const director = crew.find((person) => person.job?.toLowerCase() === "director")?.name || mostWatchedTvEntry.content?.director || null;
+      const creator = crew.find((person) => person.job?.toLowerCase() === "creator")?.name || null;
+      return {
+      title: mostWatchedTvEntry.log.content_summary?.title || mostWatchedTvEntry.log.title_snapshot || mostWatchedTvEntry.content?.title || (mostWatchedTvEntry.content as any)?.name || "Most watched TV show",
+      subtitle: "Most watched TV show",
+      value: `${tvWatchCounts.get(mostWatchedTvEntry.log.content_id)} ${tvWatchCounts.get(mostWatchedTvEntry.log.content_id) === 1 ? "watch" : "watches"}`,
+      posterUrl: mostWatchedTvEntry.log.content_summary?.poster_url || mostWatchedTvEntry.log.poster_url_snapshot || mostWatchedTvEntry.content?.poster_url || null,
+      watchCount: tvWatchCounts.get(mostWatchedTvEntry.log.content_id) || 0,
+      director: director || creator,
+      directorLabel: director ? "Director" : "Creator",
+      };
+    })() : null;
+
+    const titleWatchCounts = new Map<string, number>();
+    watchedLogs.forEach((log) => {
+      const key = `${log.content_type}-${log.content_id}`;
+      titleWatchCounts.set(key, (titleWatchCounts.get(key) || 0) + 1);
+    });
+    const mostWatchedTitleEntry = contentEntries.slice().sort((a, b) => {
+      const aKey = `${a.log.content_type}-${a.log.content_id}`;
+      const bKey = `${b.log.content_type}-${b.log.content_id}`;
+      return (titleWatchCounts.get(bKey) || 0) - (titleWatchCounts.get(aKey) || 0) || b.log.watched_date.localeCompare(a.log.watched_date);
+    })[0];
+    const mostWatchedTitle = mostWatchedTitleEntry ? {
+      title: mostWatchedTitleEntry.log.content_summary?.title || mostWatchedTitleEntry.log.title_snapshot || mostWatchedTitleEntry.content?.title || (mostWatchedTitleEntry.content as any)?.name || "Most watched title",
+      subtitle: mostWatchedTitleEntry.log.content_type === "tv" ? "TV" : "Movie",
+      value: "",
+      posterUrl: mostWatchedTitleEntry.log.content_summary?.poster_url || mostWatchedTitleEntry.log.poster_url_snapshot || mostWatchedTitleEntry.content?.poster_url || null,
+      watchCount: titleWatchCounts.get(`${mostWatchedTitleEntry.log.content_type}-${mostWatchedTitleEntry.log.content_id}`) || 0,
+      contentType: mostWatchedTitleEntry.log.content_type,
+      contentId: mostWatchedTitleEntry.log.content_id,
+    } as const : null;
+
     for (const { log, content } of contentEntries) {
       const key = `${log.content_type}-${log.content_id}`;
       duplicateCounts.set(key, (duplicateCounts.get(key) || 0) + 1);
+
+      const countriesContent = content as Content & {
+        country?: string | null;
+        countries?: Array<string | { name?: string | null }> | null;
+        production_countries?: Array<string | { name?: string | null }> | null;
+        origin_countries?: string[] | null;
+      };
+      const rawCountry = content ? countriesContent.country || countriesContent.countries?.[0] || countriesContent.production_countries?.[0] || countriesContent.origin_countries?.[0] || null : null;
+      const countryLabel = formatCountryName(typeof rawCountry === "string" ? rawCountry : rawCountry?.name || null);
+      const titleKey = `${log.content_type}-${log.content_id}`;
+      if (countryLabel !== "Unknown" && !countryCountedTitleIds.has(titleKey)) {
+        countryCounts[countryLabel] = (countryCounts[countryLabel] || 0) + 1;
+        countryCountedTitleIds.add(titleKey);
+      }
 
       if (log.content_type === "movie") {
         movieWatchCount += 1;
@@ -667,11 +715,14 @@ export async function getDetailedUserStats(
           genreCounts[genre] = (genreCounts[genre] || 0) + 1;
         });
 
-        (content.actors || []).forEach((actor) => {
+        const castDetails = ((content as any).cast_details || []) as Array<{ name?: string | null; profile_url?: string | null }>;
+        const actorsForTitle = new Set([
+          ...(content.actors || []).map((actor) => actor.trim()).filter(Boolean),
+          ...castDetails.map((person) => person.name?.trim()).filter((name): name is string => Boolean(name)),
+        ]);
+        actorsForTitle.forEach((actor) => {
           actorCounts[actor] = (actorCounts[actor] || 0) + 1;
         });
-
-        const castDetails = ((content as any).cast_details || []) as Array<{ name?: string | null; profile_url?: string | null }>;
         castDetails.forEach((person) => {
           const actorName = person.name?.trim();
           if (!actorName || actorImageUrls[actorName]) return;
@@ -701,6 +752,24 @@ export async function getDetailedUserStats(
           directorCounts[director] = (directorCounts[director] || 0) + 1;
         });
 
+        if (log.content_type === "tv") {
+          const tvDirectors = new Set(crewDetails.filter((person) => person.job?.toLowerCase() === "director").map((person) => person.name?.trim()).filter((name): name is string => Boolean(name)));
+          tvDirectors.forEach((name) => {
+            tvDirectorCounts[name] = (tvDirectorCounts[name] || 0) + 1;
+            const imageUrl = crewDetails.find((person) => person.name?.trim() === name && person.job?.toLowerCase() === "director")?.profile_url;
+            if (imageUrl) tvDirectorImageUrls[name] = imageUrl;
+          });
+          const creators = new Set([
+            ...(((content as any).created_by || []) as Array<{ name?: string }>).map((person) => person.name?.trim()),
+            ...crewDetails.filter((person) => /creator|executive producer/i.test(person.job || "")).map((person) => person.name?.trim()),
+          ].filter((name): name is string => Boolean(name)));
+          creators.forEach((name) => {
+            tvCreatorCounts[name] = (tvCreatorCounts[name] || 0) + 1;
+            const imageUrl = crewDetails.find((person) => person.name?.trim() === name)?.profile_url;
+            if (imageUrl) tvCreatorImageUrls[name] = imageUrl;
+          });
+        }
+
         const languageLabel = formatLanguageName(content.language || null);
         if (languageLabel !== "Unknown") {
           languageCounts[languageLabel] = (languageCounts[languageLabel] || 0) + 1;
@@ -709,18 +778,8 @@ export async function getDetailedUserStats(
         if (log.content_type === "movie") {
           const releaseYear = getReleaseYear(content.release_date);
           const decadeLabel = getDecadeLabel(releaseYear);
-          const countryLabel = formatCountryName(
-            (content as Content & { country?: string | null; countries?: string[] | null }).country ||
-              (content as Content & { countries?: string[] | null }).countries?.[0] ||
-              null
-          );
           const movieLanguageLabel = formatLanguageName(content.language || null);
           const popularityValue = Number((content as Content & { popularity?: number | null }).popularity);
-
-          if (countryLabel !== "Unknown" && !countryCountedMovieIds.has(log.content_id)) {
-            countryCounts[countryLabel] = (countryCounts[countryLabel] || 0) + 1;
-            countryCountedMovieIds.add(log.content_id);
-          }
 
           if (movieLanguageLabel !== "Unknown") {
             movieLanguageCounts[movieLanguageLabel] = (movieLanguageCounts[movieLanguageLabel] || 0) + 1;
@@ -793,6 +852,7 @@ export async function getDetailedUserStats(
     return {
       totalLogged,
       watchedCount,
+      monthlyAverage,
       movieCount,
       tvCount,
       moviesWatchedThisMonth,
@@ -816,6 +876,8 @@ export async function getDetailedUserStats(
       genreDistribution: createDistribution(genreCounts),
       topActors: createDistribution(actorCounts, Number.MAX_SAFE_INTEGER, actorImageUrls),
       topDirectors: createDistribution(directorCounts, Number.MAX_SAFE_INTEGER, directorImageUrls),
+      topTvDirectors: createDistribution(tvDirectorCounts, Number.MAX_SAFE_INTEGER, tvDirectorImageUrls),
+      topTvCreators: createDistribution(tvCreatorCounts, Number.MAX_SAFE_INTEGER, tvCreatorImageUrls),
       languageDistribution: createDistribution(languageCounts),
       passportCountryDistribution: createDistribution(countryCounts, 999),
       passportLanguageDistribution: createDistribution(movieLanguageCounts, 999),
@@ -830,6 +892,8 @@ export async function getDetailedUserStats(
       oldestMovieWatched,
       recentlyWatched,
       mostWatchedFilm,
+      mostWatchedTvShow,
+      mostWatchedTitle,
       newestReleaseWatched,
       mostPopularMovieWatched,
       leastPopularMovieWatched,
@@ -842,6 +906,7 @@ export async function getDetailedUserStats(
     return {
       totalLogged: 0,
       watchedCount: 0,
+      monthlyAverage: "0.0",
       movieCount: 0,
       tvCount: 0,
       moviesWatchedThisMonth: 0,
@@ -864,6 +929,8 @@ export async function getDetailedUserStats(
       genreDistribution: [],
       topActors: [],
       topDirectors: [],
+      topTvDirectors: [],
+      topTvCreators: [],
       languageDistribution: [],
       passportCountryDistribution: [],
       passportLanguageDistribution: [],
@@ -878,6 +945,8 @@ export async function getDetailedUserStats(
       oldestMovieWatched: null,
       recentlyWatched: null,
       mostWatchedFilm: null,
+      mostWatchedTvShow: null,
+      mostWatchedTitle: null,
       newestReleaseWatched: null,
       mostPopularMovieWatched: null,
       leastPopularMovieWatched: null,
@@ -941,37 +1010,24 @@ export async function updateUserProfile(
       }
 
       updates.username = requestedUsername;
-      (updates as any).username_lower = requestedUsername;
     }
 
-    if (typeof updates.name === "string") {
-      (updates as any).name_lower = updates.name.trim().toLowerCase();
-    }
-
-    const userRef = ref(db, `users/${userId}`);
-    const snapshot = await get(userRef);
-
-    if (!snapshot.exists()) {
-      throw new Error("User not found");
-    }
-
-    const currentUser = snapshot.val();
-    const updateObj: any = {
-      ...currentUser,
-      ...updates,
-    };
-
-    // If mood_tags are being updated, also set the timestamp
-    if (updates.mood_tags) {
-      updateObj.mood_tags_updated_at = new Date().toISOString();
-    }
-
-    await set(userRef, updateObj);
+    const updateObj: Record<string, unknown> = { ...updates };
+    delete updateObj.email;
+    if (updates.mood_tags) updateObj.mood_tags_updated_at = new Date().toISOString();
+    updateObj.updated_at = new Date().toISOString();
+    const { data: updated, error } = await createClient()
+      .from("users")
+      .update(updateObj)
+      .eq("id", userId)
+      .select("id")
+      .maybeSingle();
+    if (error) throw error;
+    if (!updated) throw new Error("User not found or you do not have permission to update this profile.");
     scheduleHonoursRecalculation(userId);
 
     if (typeof updates.username === "string" && updates.username.trim()) {
-      const previousUsername = normalizeUsernameKey(currentUser.username || "");
-      await syncUsernameIndex(userId, updateObj.username, previousUsername);
+      await syncUsernameIndex(userId, updates.username);
     }
   } catch (error) {
     console.error("Error updating profile:", error);
@@ -984,15 +1040,9 @@ export async function updateUserProfile(
  */
 export async function getRecentlyWatchedMovies(userId: string, limit: number = 5): Promise<any[]> {
   try {
-    const logsRef = ref(db, "movie_logs");
-    const logsSnapshot = await get(logsRef);
-
-    if (!logsSnapshot.exists()) return [];
-
-    const allLogs = logsSnapshot.val();
-    const userLogs = Object.values(allLogs)
-      .filter((log: any) => log.user_id === userId)
-      .sort((a: any, b: any) => new Date(b.watched_at).getTime() - new Date(a.watched_at).getTime())
+    const userLogs = (await getLogsForUser(userId))
+      .filter((log) => !log.watch_later && Boolean(log.watched_date))
+      .sort((a, b) => new Date(b.watched_date).getTime() - new Date(a.watched_date).getTime())
       .slice(0, limit);
 
     // Fetch content details
@@ -1030,13 +1080,7 @@ export async function getMostWatchedGenres(
   limit: number = 5
 ): Promise<Array<{ genre: string; count: number; percentage: number }>> {
   try {
-    const logsRef = ref(db, "movie_logs");
-    const logsSnapshot = await get(logsRef);
-
-    if (!logsSnapshot.exists()) return [];
-
-    const allLogs = logsSnapshot.val();
-    const userLogs = Object.values(allLogs).filter((log: any) => log.user_id === userId);
+    const userLogs = (await getLogsForUser(userId)).filter((log) => !log.watch_later && Boolean(log.watched_date));
 
     const genreCounts: Record<string, number> = {};
     const genreWeights: Record<string, number> = {};
@@ -1146,17 +1190,10 @@ export async function getPersonalityCard(userId: string): Promise<{
 }> {
   try {
     // Get recently watched movies
-    const logsRef = ref(db, "movie_logs");
-    const logsSnapshot = await get(logsRef);
-
-    if (!logsSnapshot.exists()) {
+    const userLogs = (await getLogsForUser(userId)).filter((log) => !log.watch_later && Boolean(log.watched_date)).slice(0, 30);
+    if (!userLogs.length) {
       return { title: "Movie Explorer", loves: [], avoids: [], vibeHollywood: 50, vibeBollywood: 50 };
     }
-
-    const allLogs = logsSnapshot.val();
-    const userLogs = Object.values(allLogs)
-      .filter((log: any) => log.user_id === userId)
-      .slice(0, 30);
 
     const genreWeights: Record<string, number> = {};
     const languages: Record<string, number> = {};
@@ -1248,14 +1285,8 @@ export async function getPersonalityCard(userId: string): Promise<{
  */
 export async function calculateAchievements(userId: string): Promise<string[]> {
   try {
-    const logsRef = ref(db, "movie_logs");
-    const logsSnapshot = await get(logsRef);
     const achievements: string[] = [];
-
-    if (!logsSnapshot.exists()) return achievements;
-
-    const allLogs = logsSnapshot.val();
-    const userLogs = Object.values(allLogs).filter((log: any) => log.user_id === userId);
+    const userLogs = (await getLogsForUser(userId)).filter((log) => !log.watch_later && Boolean(log.watched_date));
     const totalWatched = userLogs.length;
 
     // Badge 1: 100 Movies Club

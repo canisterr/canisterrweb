@@ -1,5 +1,4 @@
-import { get, ref } from "firebase/database";
-import { db } from "@/lib/firebase";
+import { createClient } from "@/lib/supabase/client";
 
 export type ThemePreference = "system" | "light" | "dark";
 export type TextSizePreference = "compact" | "comfortable" | "large";
@@ -88,14 +87,15 @@ export function mergeSettings(raw: any): SettingsData {
   const logNotificationUserIds = Array.isArray(raw?.notifications?.logNotificationUserIds)
     ? raw.notifications.logNotificationUserIds.filter((value: unknown) => typeof value === "string")
     : DEFAULT_SETTINGS.notifications.logNotificationUserIds;
+  const publicUnlessPrivate = (value: unknown): VisibilityPreference => value === "private" ? "private" : "public";
 
   return {
     privacy: {
-      profileVisibility: raw?.privacy?.profileVisibility || DEFAULT_SETTINGS.privacy.profileVisibility,
+      profileVisibility: publicUnlessPrivate(raw?.privacy?.profileVisibility),
       followRequests: raw?.privacy?.followRequests || DEFAULT_SETTINGS.privacy.followRequests,
-      listVisibility: raw?.privacy?.listVisibility || DEFAULT_SETTINGS.privacy.listVisibility,
-      logVisibility: raw?.privacy?.logVisibility || DEFAULT_SETTINGS.privacy.logVisibility,
-      activityVisibility: raw?.privacy?.activityVisibility || DEFAULT_SETTINGS.privacy.activityVisibility,
+      listVisibility: publicUnlessPrivate(raw?.privacy?.listVisibility),
+      logVisibility: publicUnlessPrivate(raw?.privacy?.logVisibility),
+      activityVisibility: publicUnlessPrivate(raw?.privacy?.activityVisibility),
     },
     notifications: {
       followRequests: raw?.notifications?.followRequests ?? DEFAULT_SETTINGS.notifications.followRequests,
@@ -130,6 +130,34 @@ export function mergeSettings(raw: any): SettingsData {
 
 export function getSettingsFromUserRecord(rawUser: any): SettingsData {
   return mergeSettings(rawUser?.settings);
+}
+
+export async function getUserSettings(userId: string): Promise<SettingsData> {
+  if (!userId) return DEFAULT_SETTINGS;
+  try {
+    const supabase = createClient();
+    const { data: { session } } = await supabase.auth.getSession();
+    const table = session?.user.id === userId ? "users" : "user_profile_settings";
+    const { data, error } = await supabase.from(table).select("settings").eq("id", userId).maybeSingle();
+    if (error) throw error;
+    return getSettingsFromUserRecord(data);
+  } catch (error) {
+    console.warn("User settings lookup failed; using defaults:", error);
+    return DEFAULT_SETTINGS;
+  }
+}
+
+export async function getUserSettingsByIds(userIds: string[]): Promise<Record<string, SettingsData>> {
+  const ids = [...new Set(userIds.filter(Boolean))];
+  if (!ids.length) return {};
+  try {
+    const { data, error } = await createClient().from("user_profile_settings").select("id,settings").in("id", ids);
+    if (error) throw error;
+    return Object.fromEntries((data || []).map((row) => [row.id, getSettingsFromUserRecord(row)]));
+  } catch (error) {
+    console.warn("Could not load user settings:", error);
+    return {};
+  }
 }
 
 export function normalizeUsername(value: string | null | undefined) {
@@ -261,7 +289,8 @@ export type NotificationType =
   | "log_comment_like"
   | "matcher_update"
   | "release_reminder"
-  | "honour_unlocked";
+  | "honour_unlocked"
+  | "moderation_warning";
 
 export function notificationPreferenceForType(type: NotificationType): NotificationPreferenceKey {
   if (type === "honour_unlocked") return "logNotifications";
@@ -282,6 +311,7 @@ export function shouldShowNotificationForSettings(
   settings: SettingsData | null | undefined,
   type: NotificationType
 ): boolean {
+  if (type === "moderation_warning") return true;
   const key = notificationPreferenceForType(type);
   return Boolean(settings?.notifications[key] ?? DEFAULT_SETTINGS.notifications[key]);
 }
@@ -292,24 +322,13 @@ export async function shouldDeliverNotificationToUser(
   sourceUserId?: string | null
 ): Promise<boolean> {
   try {
-    const snapshot = await get(ref(db, `users/${userId}`));
-    const settings = getSettingsFromUserRecord(snapshot.exists() ? snapshot.val() : null);
-    const preferenceKey = notificationPreferenceForType(type);
-    if (settings.notifications[preferenceKey]) return true;
-
-    if (sourceUserId && type === "share_received") {
-      return settings.notifications.shareNotificationUserIds.includes(sourceUserId);
-    }
-
-    if (sourceUserId && type === "share_reply") {
-      return settings.notifications.shareNotificationUserIds.includes(sourceUserId);
-    }
-
-    if (sourceUserId && type === "log_created") {
-      return settings.notifications.logNotificationUserIds.includes(sourceUserId);
-    }
-
-    return false;
+    const { data, error } = await createClient().rpc("should_deliver_notification", {
+      p_user_id: userId,
+      p_type: type,
+      p_source_user_id: sourceUserId || null,
+    });
+    if (error) throw error;
+    return data === true;
   } catch (error) {
     console.warn("Notification settings lookup failed, allowing delivery by default:", error);
     return true;
@@ -317,7 +336,11 @@ export async function shouldDeliverNotificationToUser(
 }
 
 export async function shouldEnablePushNotificationsForUser(userId: string): Promise<boolean> {
-  const snapshot = await get(ref(db, `users/${userId}`));
-  const settings = getSettingsFromUserRecord(snapshot.exists() ? snapshot.val() : null);
-  return Boolean(settings.notifications.pushNotifications);
+  const { data, error } = await createClient().rpc("should_deliver_notification", {
+    p_user_id: userId,
+    p_type: "push_subscription",
+    p_source_user_id: null,
+  });
+  if (error) throw error;
+  return data === true;
 }

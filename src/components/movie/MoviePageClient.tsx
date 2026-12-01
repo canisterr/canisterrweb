@@ -9,9 +9,8 @@ import TopActionBanner from "@/components/TopActionBanner";
 import AddToListModal from "@/components/AddToListModal";
 import LogMovieModal from "@/components/LogMovieModal";
 import { User, Movie, Content, MovieLogWithContent } from "@/types";
-import { auth, db } from "@/lib/firebase";
-import { onAuthStateChanged } from "firebase/auth";
-import { get, ref } from "firebase/database";
+import { getUserProfile } from "@/lib/users";
+import { subscribeToSupabaseAuthChanges } from "@/lib/supabase/auth-listener";
 import { signOut as authSignOut } from "@/lib/auth";
 import { addToWatchlist, getLogsForUser, getVisibleLogNotes, setWatchlistCountdown } from "@/lib/logs";
 import { buildLogUrl } from "@/lib/log-url";
@@ -270,24 +269,22 @@ export default function MoviePage({ initialResolved }: {
   }, [bannerMessage]);
 
   useEffect(() => {
-    const unsubscribe = onAuthStateChanged(auth, async (firebaseUser) => {
-      if (!firebaseUser) {
+    const unsubscribe = subscribeToSupabaseAuthChanges(async (authUser) => {
+      if (!authUser) {
         setUser(null);
         return;
       }
 
       try {
         // Fetch current user
-        const userRef = ref(db, `users/${firebaseUser.uid}`);
-        const userSnapshot = await get(userRef);
-        const userData = userSnapshot.val();
+        const userData = await getUserProfile(authUser.id);
 
         const currentUser: User = {
-          id: userData?.id || firebaseUser.uid,
+          id: userData?.id || authUser.id,
           username: userData?.username || "user",
-          name: userData?.name || firebaseUser.displayName || "User",
+          name: userData?.name || authUser.user_metadata?.name || "User",
           avatar_url: userData?.avatar_url || null,
-          created_at: userData?.createdAt || new Date().toISOString(),
+          created_at: userData?.created_at || new Date().toISOString(),
         };
 
         setUser(currentUser);

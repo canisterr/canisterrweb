@@ -4,15 +4,14 @@ import { useState, useEffect } from "react";
 import { useRouter, useParams } from "next/navigation";
 import PageLayout from "@/components/PageLayout";
 import { User, List, Content } from "@/types";
-import { auth, db } from "@/lib/firebase";
-import { onAuthStateChanged } from "firebase/auth";
-import { ref, get } from "firebase/database";
+import { subscribeToSupabaseAuthChanges } from "@/lib/supabase/auth-listener";
 import { signOut as authSignOut } from "@/lib/auth";
 import { searchMovies } from "@/lib/tmdb";
 import { searchShows } from "@/lib/tvmaze";
 import { addItemToList, getListWithDetails, syncListCollaboratorIds } from "@/lib/lists";
 import { ArrowLeft, Search, Plus, Loader2, CheckCircle2 } from "lucide-react";
 import Link from "next/link";
+import { getUserProfile } from "@/lib/users";
 
 export default function AddItemsToListPage() {
   const router = useRouter();
@@ -29,24 +28,22 @@ export default function AddItemsToListPage() {
   const [addedItems, setAddedItems] = useState<Set<string>>(new Set());
 
   useEffect(() => {
-    const unsubscribe = onAuthStateChanged(auth, async (firebaseUser) => {
-      if (!firebaseUser) {
+    const unsubscribe = subscribeToSupabaseAuthChanges(async (authUser) => {
+      if (!authUser) {
         router.push("/auth/login");
         return;
       }
 
       try {
         // Fetch user
-        const userRef = ref(db, `users/${firebaseUser.uid}`);
-        const userSnapshot = await get(userRef);
-        const userData = userSnapshot.val();
+        const userData = await getUserProfile(authUser.id);
 
         const currentUser: User = {
-          id: userData?.id || firebaseUser.uid,
+          id: userData?.id || authUser.id,
           username: userData?.username || "user",
-          name: userData?.name || firebaseUser.displayName || "User",
+          name: userData?.name || authUser.user_metadata?.name || authUser.user_metadata?.full_name || "User",
           avatar_url: userData?.avatar_url || null,
-          created_at: userData?.createdAt || new Date().toISOString(),
+          created_at: userData.created_at || new Date().toISOString(),
         };
 
         setUser(currentUser);

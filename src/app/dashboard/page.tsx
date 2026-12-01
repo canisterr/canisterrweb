@@ -13,15 +13,12 @@ import HomeGamesStrip from "@/components/home/HomeGamesStrip";
 import HomeStatsBento from "@/components/home/HomeStatsBento";
 import CountdownBar from "@/components/home/CountdownBar";
 import NewUserGuide from "@/components/home/NewUserGuide";
-import ExploreLists from "@/components/home/ExploreLists";
 import { User, Content, MovieLog, MovieLogWithContent, TMDBPersonSearchResult } from "@/types";
 import { signOut as authSignOut } from "@/lib/auth";
 import { searchMulti } from "@/lib/search-multi";
 import { buildLogUrl } from "@/lib/log-url";
 import { setPendingLoadingTitle } from "@/lib/loading-title";
 import { getFriendLogs } from "@/lib/friend-logs";
-import { auth } from "@/lib/firebase";
-import { isPermissionDeniedError } from "@/lib/firebase-errors";
 import { getLogsForUser } from "@/lib/logs";
 import { reportAppError } from "@/lib/report-error";
 import { getDisplayUserName, searchUsersCached } from "@/lib/users";
@@ -219,15 +216,7 @@ export default function DashboardPage() {
 
     void (async () => {
       try {
-        let logs;
-        try {
-          logs = await getFriendLogs(userId, { ...options, onFollowingCount: setFollowingCount });
-        } catch (error) {
-          if (!isPermissionDeniedError(error) || auth.currentUser?.uid !== userId) throw error;
-          await auth.currentUser.getIdToken(true);
-          if (cancelled) return;
-          logs = await getFriendLogs(userId, { ...options, onFollowingCount: setFollowingCount });
-        }
+        const logs = await getFriendLogs(userId, { ...options, onFollowingCount: setFollowingCount });
         if (cancelled) return;
         setFriendLogs(logs);
         setFriendActivityStatus("ready");
@@ -864,8 +853,6 @@ export default function DashboardPage() {
         {ownLogs && <CountdownBar logs={ownLogs} />}
         {/* Recently Watched Section (Current User) removed as requested */}
 
-        {!user || (ownLogs !== null && !ownLogs.some((log) => !log.watch_later && Boolean(log.watched_date)) && friendActivityStatus === "ready" && (!hasFriendActivity || showNewUserPreview)) ? <NewUserGuide /> : null}
-
         {/* Friends Activity / Get Started Section */}
         <div className="mb-6">
           {user ? (
@@ -972,9 +959,9 @@ export default function DashboardPage() {
 
         <AdminFeaturedLists />
         <HomeGamesStrip />
+        {!user || showNewUserPreview || (ownLogs !== null && !ownLogs.some((log) => !log.watch_later && Boolean(log.watched_date))) ? <NewUserGuide /> : null}
         {user && ownLogs?.some((log) => !log.watch_later && Boolean(log.watched_date)) ? <HomeStatsBento user={user} logs={ownLogs} /> : null}
 
-        {user && friendActivityStatus === "ready" && followingCount === 0 ? <ExploreLists userId={user.id} /> : null}
         {user && ownLogs !== null ? <OnThisDay user={user} logs={ownLogs} /> : null}
         {ownLogs !== null ? <ReleaseDay logs={ownLogs} /> : null}
 

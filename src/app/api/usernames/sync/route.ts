@@ -1,67 +1,29 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getAuth } from "firebase-admin/auth";
-import { getFirebaseAdminApp, getFirebaseAdminDatabase } from "@/lib/firebase-admin";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { getUsernameValidationError, normalizeUsernameKey } from "@/lib/username-utils";
 
-type SyncUsernameBody = {
-  idToken?: string;
-  username?: string;
-  previousUsername?: string | null;
-};
-
+type Body = { idToken?: string; username?: string };
 export const dynamic = "force-dynamic";
 
 export async function POST(request: NextRequest) {
-  let body: SyncUsernameBody;
-
+  let body: Body;
+  try { body = await request.json(); } catch { return NextResponse.json({ error: "Invalid request body." }, { status: 400 }); }
+  const token = body.idToken?.trim() || request.headers.get("authorization")?.match(/^Bearer\s+(.+)$/i)?.[1];
+  if (!token) return NextResponse.json({ error: "Missing Supabase access token." }, { status: 400 });
+  const raw = body.username || "";
+  const username = normalizeUsernameKey(raw);
+  const validationError = getUsernameValidationError(raw);
+  if (validationError) return NextResponse.json({ error: validationError }, { status: 400 });
   try {
-    body = (await request.json()) as SyncUsernameBody;
-  } catch {
-    return NextResponse.json({ error: "Invalid request body." }, { status: 400 });
-  }
-
-  const idToken = body.idToken?.trim();
-  const rawUsername = body.username || "";
-  const username = normalizeUsernameKey(rawUsername);
-  const previousUsername = body.previousUsername
-    ? normalizeUsernameKey(body.previousUsername)
-    : "";
-
-  if (!idToken) {
-    return NextResponse.json({ error: "Missing Firebase ID token." }, { status: 400 });
-  }
-
-  const usernameError = getUsernameValidationError(rawUsername);
-  if (usernameError) {
-    return NextResponse.json({ error: usernameError }, { status: 400 });
-  }
-
-  try {
-    const auth = getAuth(getFirebaseAdminApp());
-    const decodedToken = await auth.verifyIdToken(idToken);
-    const uid = decodedToken.uid;
-    const adminDb = getFirebaseAdminDatabase();
-    const usernameRef = adminDb.ref(`usernames/${username}`);
-
-    const usernameClaim = await usernameRef.transaction((current) => {
-      if (current === null || current === uid) {
-        return uid;
-      }
-      return;
-    });
-
-    if (!usernameClaim.committed || usernameClaim.snapshot.val() !== uid) {
-      return NextResponse.json({ error: "Username already taken." }, { status: 409 });
-    }
-
-    if (previousUsername && previousUsername !== username) {
-      const previousRef = adminDb.ref(`usernames/${previousUsername}`);
-      await previousRef.transaction((current) => (current === uid ? null : current));
-    }
-
+    const db = createAdminClient();
+    const { data: authData, error: authError } = await db.auth.getUser(token);
+    if (authError || !authData.user) return NextResponse.json({ error: "Invalid or expired access token." }, { status: 401 });
+    const { error } = await db.from("users").update({ username }).eq("id", authData.user.id);
+    if (error?.code === "23505") return NextResponse.json({ error: "Username already taken." }, { status: 409 });
+    if (error) throw error;
     return NextResponse.json({ ok: true });
   } catch (error) {
-    const message = error instanceof Error ? error.message : "Username sync failed.";
+    const message = error instanceof Error ? error.message : "Username update failed.";
     return NextResponse.json({ error: message }, { status: 500 });
   }
 }

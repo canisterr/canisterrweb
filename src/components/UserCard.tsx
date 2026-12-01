@@ -19,39 +19,40 @@ export default function UserCard({
   showSubtitle = false,
 }: UserCardProps) {
   const badges = {
-    following: { bg: "bg-blue-100", text: "text-[#f5f0de]", label: "Following" },
-    pending: { bg: "bg-yellow-100", text: "text-yellow-700", label: "Pending" },
-    friend: { bg: "bg-green-100", text: "text-green-700", label: "Friends" },
+    following: { bg: "bg-white/[0.06]", text: "text-[#f5f0de]/65", label: "Following" },
+    pending: { bg: "bg-[#ff7a1a]/10", text: "text-[#ffb36b]", label: "Pending" },
+    friend: { bg: "bg-white/[0.06]", text: "text-[#f5f0de]/65", label: "Follower" },
   };
 
   const badgeStyle = badge ? badges[badge] : null;
 
   return (
-    <div className="flex items-center justify-between p-4 border border-gray-200 rounded-lg hover:bg-gray-50 transition-colors">
-      <div className="flex items-center gap-3 flex-1">
+    <div className="flex min-w-0 items-center justify-between gap-3 rounded-xl border border-white/10 bg-white/[0.025] p-3 transition-colors hover:bg-white/[0.05] sm:p-4">
+      <div className="flex min-w-0 flex-1 items-center gap-3">
         {user.avatar_url ? (
           <Image
             src={user.avatar_url}
             alt={user.username}
             width={40}
             height={40}
-            className="w-10 h-10 rounded-full object-cover"
+            className="h-11 w-11 shrink-0 rounded-full object-cover ring-1 ring-white/10"
           />
         ) : (
-          <div className="w-10 h-10 rounded-full bg-gradient-to-br from-blue-500 to-purple-500 flex items-center justify-center text-white font-semibold text-sm">
+          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-[#ff7a1a]/25 bg-[#ff7a1a]/10 text-sm font-bold text-[#ff9b52]">
             {user.username[0].toUpperCase()}
           </div>
         )}
 
-        <div>
-          <p className="text-base font-bold font-playfair text-gray-900">{user.name}</p>
+        <div className="min-w-0">
+          <p className="truncate text-sm font-bold text-[#f5f0de]">{user.name}</p>
+          <p className="truncate text-xs text-[#f5f0de]/45">@{user.username}</p>
         </div>
       </div>
 
-      <div className="flex items-center gap-2">
+      <div className="flex shrink-0 items-center gap-2">
         {badgeStyle && (
           <span
-            className={`px-2 py-1 text-xs font-medium rounded ${badgeStyle.bg} ${badgeStyle.text}`}
+            className={`rounded-full px-3 py-1.5 text-[11px] font-semibold ${badgeStyle.bg} ${badgeStyle.text}`}
           >
             {badgeStyle.label}
           </span>
@@ -59,8 +60,8 @@ export default function UserCard({
 
         {onAction && !badge && (
           <button
-            onClick={onAction}
-            className="px-3 py-1 text-xs font-medium bg-blue-600 text-white rounded hover:bg-blue-700 transition-colors"
+            onClick={(event) => { event.stopPropagation(); onAction(); }}
+            className="rounded-full border border-white/15 px-3 py-1.5 text-xs font-semibold text-[#f5f0de]/75 transition hover:bg-white/[0.06] hover:text-[#f5f0de]"
           >
             {actionLabel}
           </button>
@@ -68,8 +69,8 @@ export default function UserCard({
 
         {onAction && badge === "pending" && (
           <button
-            onClick={onAction}
-            className="px-3 py-1 text-xs font-medium bg-green-600 text-white rounded hover:bg-green-700 transition-colors"
+            onClick={(event) => { event.stopPropagation(); onAction(); }}
+            className="rounded-full bg-[#ff7a1a] px-3 py-1.5 text-xs font-bold text-black transition hover:bg-[#ff8d3b]"
           >
             Accept
           </button>

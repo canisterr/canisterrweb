@@ -4,9 +4,8 @@ import { useState, useEffect } from "react";
 import { useRouter, useParams } from "next/navigation";
 import PageLayout from "@/components/PageLayout";
 import { User, MovieLogWithContent } from "@/types";
-import { auth, db } from "@/lib/firebase";
-import { onAuthStateChanged } from "firebase/auth";
-import { ref, get } from "firebase/database";
+import { subscribeToSupabaseAuthChanges } from "@/lib/supabase/auth-listener";
+import { getUserProfile } from "@/lib/users";
 import { signOut as authSignOut } from "@/lib/auth";
 import { getUserByUsername, getUserStats, getFollowerCount, getFollowingCount } from "@/lib/profile";
 import { getUserMovieLogs } from "@/lib/logs";
@@ -31,24 +30,22 @@ export default function UserProfilePage() {
   const [activeTab, setActiveTab] = useState<"overview" | "logs" | "stats">("overview");
 
   useEffect(() => {
-    const unsubscribe = onAuthStateChanged(auth, async (firebaseUser) => {
-      if (!firebaseUser) {
+    const unsubscribe = subscribeToSupabaseAuthChanges(async (signedInUser) => {
+      if (!signedInUser) {
         router.push("/auth/login");
         return;
       }
 
       try {
         // Get current user
-        const userRef = ref(db, `users/${firebaseUser.uid}`);
-        const userSnapshot = await get(userRef);
-        const userData = userSnapshot.val();
+        const userData = await getUserProfile(signedInUser.id);
 
         const current: User = {
-          id: userData?.id || firebaseUser.uid,
+          id: userData?.id || signedInUser.id,
           username: userData?.username || "user",
-          name: userData?.name || firebaseUser.displayName || "User",
+          name: userData?.name || signedInUser.user_metadata?.name || "User",
           avatar_url: userData?.avatar_url || null,
-          created_at: userData?.createdAt || new Date().toISOString(),
+          created_at: userData?.created_at || new Date().toISOString(),
           bio: userData?.bio || "",
         };
 

@@ -1,11 +1,10 @@
-import { auth, db } from "@/lib/firebase";
-import { ref, set, get, push, remove, update } from "firebase/database";
+import { createClient } from "@/lib/supabase/client";
 import { List, ListItem, ListCollaborator, ListWithItems, ListItemWithContent, ListCollaboratorWithUser, User, Content } from "@/types";
 import { getMovieDetails } from "./tmdb";
 import { getShowDetails } from "./tvmaze";
 import { normalizeListIdParam } from "./list-ids";
 import { createFallbackUser, getUsersByIds } from "./users";
-import { getAuthorizedListData, type AuthorizedListData } from "./authorized-list-data";
+export type AuthorizedListData = { lists: Record<string, List>; items: Record<string, ListItem>; collaborators: Record<string, ListCollaborator> };
 
 /**
  * Create a new list
@@ -17,18 +16,15 @@ export async function createList(
   privacy: "private" | "public" = "private",
   isRanked: boolean = false
 ): Promise<List> {
-  const currentUserId = auth.currentUser?.uid || ownerId;
-  const listRef = push(ref(db, "lists"));
-  const listId = listRef.key;
-
-  if (!listId) throw new Error("Failed to generate list ID");
+  const currentUserId = ownerId;
+  const listId = crypto.randomUUID();
+  const supabase = createClient();
 
   const newList: List = {
     id: listId,
     name,
     description,
     owner_id: currentUserId,
-    collaborator_ids: { [currentUserId]: true },
     privacy,
     is_ranked: isRanked,
     view_type: "grid",
@@ -39,26 +35,35 @@ export async function createList(
     updated_at: new Date().toISOString(),
   };
 
-  await set(listRef, newList);
-
-  // Add owner as collaborator
-  const collaboratorRef = push(ref(db, "list_collaborators"));
-  await set(collaboratorRef, {
+  const { error: listError } = await supabase.from("lists").insert(newList);
+  if (listError) throw listError;
+  const { error: collaboratorError } = await supabase.from("list_collaborators").upsert({
     list_id: listId,
     user_id: currentUserId,
     role: "owner",
     joined_at: new Date().toISOString(),
-  });
+  }, { onConflict: "list_id,user_id" });
+  if (collaboratorError) throw collaboratorError;
 
   return newList;
 }
 
 export async function syncListCollaboratorIds(listId: string, collaboratorIds: string[]): Promise<void> {
-  const collaboratorMap = Object.fromEntries(
-    Array.from(new Set(collaboratorIds.filter((id) => Boolean(id)))).map((id) => [id, true])
-  ) as Record<string, boolean>;
-
-  await set(ref(db, `lists/${listId}/collaborator_ids`), collaboratorMap);
+  const supabase = createClient();
+  const { data: existing, error: readError } = await supabase.from("list_collaborators").select("user_id").eq("list_id", listId);
+  if (readError) throw readError;
+  const wanted = new Set(collaboratorIds.filter(Boolean));
+  const current = new Set((existing || []).map((row) => row.user_id));
+  const toAdd = [...wanted].filter((id) => !current.has(id));
+  const toRemove = [...current].filter((id) => !wanted.has(id));
+  if (toAdd.length) {
+    const { error } = await supabase.from("list_collaborators").upsert(toAdd.map((user_id) => ({ list_id: listId, user_id, role: "collaborator" })), { onConflict: "list_id,user_id" });
+    if (error) throw error;
+  }
+  if (toRemove.length) {
+    const { error } = await supabase.from("list_collaborators").delete().eq("list_id", listId).in("user_id", toRemove);
+    if (error) throw error;
+  }
 }
 
 /**
@@ -66,33 +71,46 @@ export async function syncListCollaboratorIds(listId: string, collaboratorIds: s
  */
 export async function getUserLists(userId: string, suppliedData?: AuthorizedListData): Promise<List[]> {
   try {
-    const viewerId = auth.currentUser?.uid;
+    const supabase = createClient();
+    const viewerId = (await supabase.auth.getUser()).data.user?.id;
     if (!viewerId) return [];
-
-    const { lists: allLists, collaborators: allCollaborators } = suppliedData || await getAuthorizedListData();
-
-    // Get lists where user is owner
-    const ownedLists = Object.values(allLists).filter(
-      (list: any) => list.owner_id === userId && (viewerId === userId || list.privacy === "public")
-    ) as List[];
+    let ownedLists: List[];
+    if (suppliedData) {
+      ownedLists = Object.values(suppliedData.lists).filter((list) => list.owner_id === userId);
+    } else {
+      const { data, error } = await supabase.from("lists").select("*").eq("owner_id", userId).order("updated_at", { ascending: false });
+      if (error) throw error;
+      ownedLists = (data || []) as unknown as List[];
+    }
 
     // Another person's profile can show their public lists, not their private collaborations.
     if (viewerId !== userId) {
-      return ownedLists.sort((a, b) => new Date(b.updated_at).getTime() - new Date(a.updated_at).getTime());
+      return ownedLists
+        .filter((list) => list.privacy === "public")
+        .sort((a, b) => new Date(b.updated_at).getTime() - new Date(a.updated_at).getTime());
     }
 
     // Get lists where user is a collaborator
-    const collaborativeLists: List[] = [];
-    if (Object.keys(allCollaborators).length > 0) {
-      Object.values(allCollaborators).forEach((collab: any) => {
-        if (collab.user_id === userId && allLists[collab.list_id]) {
-          const list = allLists[collab.list_id] as List;
-          // Only add if not already in ownedLists
-          if (!ownedLists.find(l => l.id === list.id)) {
-            collaborativeLists.push(list);
-          }
-        }
-      });
+    let collaboratorListIds: string[];
+    if (suppliedData) {
+      collaboratorListIds = Object.values(suppliedData.collaborators)
+        .filter((collaborator) => collaborator.user_id === userId && collaborator.status !== "pending")
+        .map((collaborator) => collaborator.list_id);
+    } else {
+      const { data, error } = await supabase.from("list_collaborators").select("list_id").eq("user_id", userId).eq("status", "accepted");
+      if (error) throw error;
+      collaboratorListIds = (data || []).map((row) => row.list_id);
+    }
+    const listIds = collaboratorListIds.filter((id) => !ownedLists.some((list) => list.id === id));
+    let collaborativeLists: List[] = [];
+    if (listIds.length) {
+      if (suppliedData) {
+        collaborativeLists = listIds.flatMap((id) => suppliedData.lists[id] ? [suppliedData.lists[id]] : []);
+      } else {
+        const { data, error } = await supabase.from("lists").select("*").in("id", listIds);
+        if (error) throw error;
+        collaborativeLists = (data || []) as unknown as List[];
+      }
     }
 
     // Combine and sort
@@ -109,15 +127,9 @@ export async function getUserLists(userId: string, suppliedData?: AuthorizedList
  */
 export async function getPublicLists(limit: number = 20): Promise<List[]> {
   try {
-    if (!auth.currentUser) return [];
-
-    const { lists: allLists } = await getAuthorizedListData();
-    const publicLists = Object.values(allLists)
-      .filter((list: any) => list.privacy === "public")
-      .sort((a: any, b: any) => new Date(b.updated_at).getTime() - new Date(a.updated_at).getTime())
-      .slice(0, limit) as List[];
-
-    return publicLists;
+    const { data, error } = await createClient().from("lists").select("*").eq("privacy", "public").order("updated_at", { ascending: false }).limit(limit);
+    if (error) throw error;
+    return (data || []) as unknown as List[];
   } catch (error) {
     console.error("Error fetching public lists:", error);
     return [];
@@ -129,29 +141,35 @@ export async function getPublicLists(limit: number = 20): Promise<List[]> {
  */
 export async function getListWithDetails(listId: string, allUsers?: Record<string, User>): Promise<ListWithItems | null> {
   try {
-    if (!auth.currentUser) return null;
-
     const safeListId = normalizeListIdParam(listId);
     if (!safeListId) return null;
-
-    const { lists, items, collaborators } = await getAuthorizedListData();
-    const list = lists[safeListId];
+    const supabase = createClient();
+    const [listResult, itemsResult, collaboratorsResult, authResult] = await Promise.all([
+      supabase.from("lists").select("*").eq("id", safeListId).maybeSingle(),
+      supabase.from("list_items").select("*").eq("list_id", safeListId).order("position"),
+      supabase.from("list_collaborators").select("*").eq("list_id", safeListId),
+      supabase.auth.getUser(),
+    ]);
+    if (listResult.error) throw listResult.error;
+    if (itemsResult.error) throw itemsResult.error;
+    if (collaboratorsResult.error) throw collaboratorsResult.error;
+    const list = listResult.data as unknown as List | null;
     if (!list) return null;
 
     // A private link is only usable by the owner or someone on the collaborator list.
-    const listCollaborators = Object.values(collaborators).filter(
-      (collab) => collab.list_id === safeListId
+    const allCollaborators = (collaboratorsResult.data || []) as unknown as ListCollaborator[];
+    const viewerId = authResult.data.user?.id;
+    if (!viewerId) return null;
+    const listCollaborators = allCollaborators.filter((collaborator) =>
+      collaborator.status !== "pending" || list.owner_id === viewerId
     );
-    const viewerId = auth.currentUser.uid;
     if (list.privacy !== "public" && list.owner_id !== viewerId &&
-        !list.collaborator_ids?.[viewerId] &&
         !listCollaborators.some((collab) => collab.user_id === viewerId)) {
       return null;
     }
 
     // Fetch items
-    const listItems = Object.values(items)
-      .filter((item) => item.list_id === safeListId)
+    const listItems = ((itemsResult.data || []) as unknown as ListItem[])
       .sort((a, b) => (a.position || 0) - (b.position || 0));
 
     const requiredUserIds = Array.from(
@@ -231,16 +249,17 @@ export async function addItemToList(
   contentType: "movie" | "tv",
   userId: string
 ): Promise<ListItem> {
-  const currentUserId = auth.currentUser?.uid || userId;
-  const itemRef = push(ref(db, "list_items"));
-  const itemId = itemRef.key;
-
-  if (!itemId) throw new Error("Failed to generate item ID");
-
-  // Get the count of existing items to set position
-  const { items } = await getAuthorizedListData();
-  const listItems = Object.values(items).filter((item) => item.list_id === listId);
-  const position = listItems.length;
+  const currentUserId = userId;
+  const supabase = createClient();
+  const [{ count, error: countError }, { data: listRow, error: listError }] = await Promise.all([
+    supabase.from("list_items").select("id", { count: "exact", head: true }).eq("list_id", listId),
+    supabase.from("lists").select("cover_type").eq("id", listId).maybeSingle(),
+  ]);
+  if (countError) throw countError;
+  if (listError) throw listError;
+  if (!listRow) throw new Error("List not found");
+  const itemId = crypto.randomUUID();
+  const position = count || 0;
 
   const newItem: ListItem = {
     id: itemId,
@@ -253,10 +272,10 @@ export async function addItemToList(
     watched_by: [],
   };
 
-  await set(itemRef, newItem);
-
-  // Update list updated_at
-  await set(ref(db, `lists/${listId}/updated_at`), new Date().toISOString());
+  const { error } = await supabase.from("list_items").insert(newItem);
+  if (error) throw error;
+  const { error: updateError } = await supabase.from("lists").update({ updated_at: new Date().toISOString() }).eq("id", listId);
+  if (updateError) throw updateError;
 
   return newItem;
 }
@@ -265,10 +284,11 @@ export async function addItemToList(
  * Remove item from list
  */
 export async function removeItemFromList(listId: string, itemId: string): Promise<void> {
-  await remove(ref(db, `list_items/${itemId}`));
-
-  // Update list updated_at
-  await set(ref(db, `lists/${listId}/updated_at`), new Date().toISOString());
+  const supabase = createClient();
+  const { error } = await supabase.from("list_items").delete().eq("id", itemId).eq("list_id", listId);
+  if (error) throw error;
+  const { error: updateError } = await supabase.from("lists").update({ updated_at: new Date().toISOString() }).eq("id", listId);
+  if (updateError) throw updateError;
 }
 
 /**
@@ -279,36 +299,23 @@ export async function addCollaborator(
   userId: string,
   role: "owner" | "collaborator" = "collaborator"
 ): Promise<ListCollaborator> {
-  // Check if already a collaborator
-  const collaboratorsRef = ref(db, "list_collaborators");
-  const { collaborators: allCollaborators } = await getAuthorizedListData();
-
-  const existing = Object.entries(allCollaborators).find(
-    ([_, collab]: any) => collab.list_id === listId && collab.user_id === userId
-  );
-
-  if (existing) {
-    throw new Error("User is already a collaborator on this list");
-  }
-
-  const collabRef = push(collaboratorsRef);
-  const collabId = collabRef.key;
-
-  if (!collabId) throw new Error("Failed to generate collaborator ID");
+  const supabase = createClient();
+  const { data: existing, error: readError } = await supabase.from("list_collaborators").select("id").eq("list_id", listId).eq("user_id", userId).maybeSingle();
+  if (readError) throw readError;
+  if (existing) throw new Error("User is already a collaborator on this list");
+  const collabId = crypto.randomUUID();
 
   const newCollaborator: ListCollaborator = {
     id: collabId,
     list_id: listId,
     user_id: userId,
     role,
+    status: role === "owner" ? "accepted" : "pending",
     joined_at: new Date().toISOString(),
   };
 
-  await update(ref(db), {
-    [`list_collaborators/${collabId}`]: newCollaborator,
-    [`lists/${listId}/collaborator_ids/${userId}`]: true,
-    [`lists/${listId}/updated_at`]: new Date().toISOString(),
-  });
+  const { error } = await supabase.from("list_collaborators").insert(newCollaborator);
+  if (error) throw error;
 
   return newCollaborator;
 }
@@ -317,15 +324,24 @@ export async function addCollaborator(
  * Remove collaborator from list
  */
 export async function removeCollaborator(collaboratorId: string, listId: string): Promise<void> {
-  const collaboratorSnapshot = await get(ref(db, `list_collaborators/${collaboratorId}`));
-  const collaboratorUserId = collaboratorSnapshot.exists() ? collaboratorSnapshot.val()?.user_id : null;
-
-  if (!collaboratorUserId) return;
-  await update(ref(db), {
-    [`list_collaborators/${collaboratorId}`]: null,
-    [`lists/${listId}/collaborator_ids/${collaboratorUserId}`]: null,
-    [`lists/${listId}/updated_at`]: new Date().toISOString(),
+  const { error } = await createClient().rpc("remove_list_collaborator", {
+    p_list_id: listId,
+    p_collaborator_id: collaboratorId,
   });
+  if (error) throw error;
+}
+
+export async function respondToListInvitation(listId: string, accept: boolean): Promise<void> {
+  const { error } = await createClient().rpc("respond_to_list_invitation", {
+    p_list_id: listId,
+    p_accept: accept,
+  });
+  if (error) throw error;
+}
+
+export async function leaveSharedList(listId: string): Promise<void> {
+  const { error } = await createClient().rpc("leave_shared_list", { p_list_id: listId });
+  if (error) throw error;
 }
 
 /**
@@ -335,42 +351,28 @@ export async function updateList(
   listId: string,
   updates: Partial<List>
 ): Promise<void> {
-  const current = (await get(ref(db, `lists/${listId}`))).val() as List | null;
+  const supabase = createClient();
+  const { data: current, error: readError } = await supabase.from("lists").select("*").eq("id", listId).maybeSingle();
+  if (readError) throw readError;
   if (!current) throw new Error("List not found");
-  if (current.owner_id !== auth.currentUser?.uid) throw new Error("Only the list owner can edit list details");
-  await set(ref(db, `lists/${listId}`), {
-    ...current,
-    ...updates,
-    updated_at: new Date().toISOString(),
-  });
+  const { data: authData } = await supabase.auth.getUser();
+  if (current.owner_id !== authData.user?.id) throw new Error("Only the list owner can edit list details");
+  const { error } = await supabase.from("lists").update({ ...updates, updated_at: new Date().toISOString() }).eq("id", listId);
+  if (error) throw error;
 }
 
 /**
  * Delete list (soft delete by checking ownership)
  */
 export async function deleteList(listId: string, userId: string): Promise<void> {
-  const currentUserId = auth.currentUser?.uid || userId;
-  const listRef = ref(db, `lists/${listId}`);
-  const listSnapshot = await get(listRef);
-
-  if (!listSnapshot.exists()) throw new Error("List not found");
-
-  const list = listSnapshot.val() as List;
+  const currentUserId = userId;
+  const supabase = createClient();
+  const { data: list, error: readError } = await supabase.from("lists").select("owner_id").eq("id", listId).maybeSingle();
+  if (readError) throw readError;
+  if (!list) throw new Error("List not found");
   if (list.owner_id !== currentUserId) throw new Error("Only list owner can delete the list");
-
-  // Delete all items in list
-  const { items: allItems, collaborators: allCollaborators } = await getAuthorizedListData();
-  await Promise.all(Object.entries(allItems)
-    .filter(([, item]) => item.list_id === listId)
-    .map(([itemId]) => remove(ref(db, `list_items/${itemId}`))));
-
-  // Delete all collaborators
-  await Promise.all(Object.entries(allCollaborators)
-    .filter(([, collaborator]) => collaborator.list_id === listId)
-    .map(([collabId]) => remove(ref(db, `list_collaborators/${collabId}`))));
-
-  // Delete list
-  await remove(listRef);
+  const { error } = await supabase.from("lists").delete().eq("id", listId);
+  if (error) throw error;
 }
 
 /**
@@ -378,12 +380,9 @@ export async function deleteList(listId: string, userId: string): Promise<void> 
  */
 export async function getListCoverImages(listId: string): Promise<string[]> {
   try {
-    if (!auth.currentUser) return [];
-
-    const { items: allItems } = await getAuthorizedListData();
-    const listItems = Object.values(allItems)
-      .filter((item: any) => item.list_id === listId)
-      .sort((a: any, b: any) => (a.position || 0) - (b.position || 0))
+    const { data, error } = await createClient().from("list_items").select("*").eq("list_id", listId).order("position").limit(4);
+    if (error) throw error;
+    const listItems = ((data || []) as unknown as ListItem[])
       .slice(0, 4) as ListItem[];
 
     const images = await Promise.all(
@@ -414,12 +413,9 @@ export async function getListCoverImages(listId: string): Promise<string[]> {
  */
 export async function isUserCollaborator(listId: string, userId: string): Promise<boolean> {
   try {
-    if (!auth.currentUser) return false;
-
-    const { collaborators: allCollaborators } = await getAuthorizedListData();
-    return Object.values(allCollaborators).some(
-      (collab: any) => collab.list_id === listId && collab.user_id === userId
-    );
+    const { data, error } = await createClient().from("list_collaborators").select("id").eq("list_id", listId).eq("user_id", userId).maybeSingle();
+    if (error) throw error;
+    return Boolean(data);
   } catch (error) {
     console.error("Error checking collaborator status:", error);
     return false;
@@ -431,12 +427,9 @@ export async function isUserCollaborator(listId: string, userId: string): Promis
  */
 export async function isItemInList(listId: string, contentId: number, contentType: "movie" | "tv"): Promise<boolean> {
   try {
-    if (!auth.currentUser) return false;
-
-    const { items: allItems } = await getAuthorizedListData();
-    return Object.values(allItems).some(
-      (item: any) => item.list_id === listId && item.content_id === contentId && item.content_type === contentType
-    );
+    const { data, error } = await createClient().from("list_items").select("id").eq("list_id", listId).eq("content_id", contentId).eq("content_type", contentType).maybeSingle();
+    if (error) throw error;
+    return Boolean(data);
   } catch (error) {
     console.error("Error checking if item in list:", error);
     return false;
@@ -448,24 +441,12 @@ export async function isItemInList(listId: string, contentId: number, contentTyp
  */
 export async function markItemAsWatched(itemId: string, userId: string): Promise<void> {
   try {
-    const itemRef = ref(db, `list_items/${itemId}`);
-    const itemSnapshot = await get(itemRef);
-
-    if (!itemSnapshot.exists()) {
-      throw new Error("Item not found");
-    }
-
-    const item = itemSnapshot.val();
-    const watchedBy = item.watched_by || [];
-
-    // Add user to watched_by if not already there
-    if (!watchedBy.includes(userId)) {
-      watchedBy.push(userId);
-      await set(itemRef, {
-        ...item,
-        watched_by: watchedBy,
-      });
-    }
+    const supabase = createClient();
+    const { data: item, error: readError } = await supabase.from("list_items").select("watched_by").eq("id", itemId).single();
+    if (readError) throw readError;
+    const watchedBy = Array.from(new Set([...(item.watched_by || []), userId]));
+    const { error } = await supabase.from("list_items").update({ watched_by: watchedBy }).eq("id", itemId);
+    if (error) throw error;
   } catch (error) {
     console.error("Error marking item as watched:", error);
     throw error;
@@ -477,22 +458,12 @@ export async function markItemAsWatched(itemId: string, userId: string): Promise
  */
 export async function unmarkItemAsWatched(itemId: string, userId: string): Promise<void> {
   try {
-    const itemRef = ref(db, `list_items/${itemId}`);
-    const itemSnapshot = await get(itemRef);
-
-    if (!itemSnapshot.exists()) {
-      throw new Error("Item not found");
-    }
-
-    const item = itemSnapshot.val();
-    const watchedBy = item.watched_by || [];
-
-    // Remove user from watched_by
-    const filteredWatched = watchedBy.filter((id: string) => id !== userId);
-    await set(itemRef, {
-      ...item,
-      watched_by: filteredWatched,
-    });
+    const supabase = createClient();
+    const { data: item, error: readError } = await supabase.from("list_items").select("watched_by").eq("id", itemId).single();
+    if (readError) throw readError;
+    const filteredWatched = (item.watched_by || []).filter((id: string) => id !== userId);
+    const { error } = await supabase.from("list_items").update({ watched_by: filteredWatched }).eq("id", itemId);
+    if (error) throw error;
   } catch (error) {
     console.error("Error unmarking item as watched:", error);
     throw error;
@@ -504,21 +475,11 @@ export async function unmarkItemAsWatched(itemId: string, userId: string): Promi
  */
 export async function updateItemPosition(itemId: string, newPosition: number, listId: string): Promise<void> {
   try {
-    const itemRef = ref(db, `list_items/${itemId}`);
-    const itemSnapshot = await get(itemRef);
-
-    if (!itemSnapshot.exists()) {
-      throw new Error("Item not found");
-    }
-
-    const item = itemSnapshot.val();
-    await set(itemRef, {
-      ...item,
-      position: newPosition,
-    });
-
-    // Update list updated_at
-    await set(ref(db, `lists/${listId}/updated_at`), new Date().toISOString());
+    const supabase = createClient();
+    const { error } = await supabase.from("list_items").update({ position: newPosition }).eq("id", itemId).eq("list_id", listId);
+    if (error) throw error;
+    const { error: touchError } = await supabase.from("lists").update({ updated_at: new Date().toISOString() }).eq("id", listId);
+    if (touchError) throw touchError;
   } catch (error) {
     console.error("Error updating item position:", error);
     throw error;
@@ -530,17 +491,13 @@ export async function updateItemPosition(itemId: string, newPosition: number, li
  */
 export async function reorderListItems(listId: string, itemPositions: Array<{ id: string; position: number }>): Promise<void> {
   try {
+    const supabase = createClient();
     for (const { id, position } of itemPositions) {
-      const itemRef = ref(db, `list_items/${id}`);
-      const itemSnapshot = await get(itemRef);
-      if (itemSnapshot.exists()) {
-        const item = itemSnapshot.val();
-        await set(itemRef, { ...item, position });
-      }
+      const { error } = await supabase.from("list_items").update({ position }).eq("id", id).eq("list_id", listId);
+      if (error) throw error;
     }
-
-    // Update list updated_at
-    await set(ref(db, `lists/${listId}/updated_at`), new Date().toISOString());
+    const { error } = await supabase.from("lists").update({ updated_at: new Date().toISOString() }).eq("id", listId);
+    if (error) throw error;
   } catch (error) {
     console.error("Error reordering items:", error);
     throw error;
@@ -556,12 +513,12 @@ export async function updateListViewPreferences(
   showUnwatchedFirst: boolean
 ): Promise<void> {
   try {
-    await set(ref(db, `lists/${listId}`), {
-      ...(await get(ref(db, `lists/${listId}`)).then((snap) => snap.val())),
+    const { error } = await createClient().from("lists").update({
       view_type: viewType,
       show_unwatched_first: showUnwatchedFirst,
       updated_at: new Date().toISOString(),
-    });
+    }).eq("id", listId);
+    if (error) throw error;
   } catch (error) {
     console.error("Error updating list view preferences:", error);
     throw error;

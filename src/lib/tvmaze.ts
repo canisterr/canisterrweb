@@ -24,6 +24,7 @@ export interface TVMazeShow {
   summary?: string;
   premiered?: string;
   runtime?: number;
+  averageRuntime?: number | null;
   rating?: {
     average?: number;
   };
@@ -125,6 +126,11 @@ interface TMDBTVDetails extends TmdbWatchProviderAppend {
   networks?: Array<{ name?: string }>;
   origin_country?: string[];
   original_language?: string;
+  created_by?: Array<{ id: number; name: string; profile_path?: string | null }>;
+  credits?: {
+    cast?: Array<{ id: number; name: string; profile_path?: string | null; character?: string }>;
+    crew?: Array<{ id: number; name: string; profile_path?: string | null; job?: string; department?: string }>;
+  };
   number_of_seasons?: number;
   number_of_episodes?: number;
   images?: {
@@ -384,6 +390,27 @@ function mapTMDBShowDetails(show: TMDBTVDetails): ShowDetails {
     origin_countries: show.origin_country || [],
     season_count: show.number_of_seasons,
     episode_count: show.number_of_episodes,
+    crew_details: (show.created_by || []).map((creator) => ({
+      id: creator.id,
+      name: creator.name,
+      profile_url: creator.profile_path ? `https://image.tmdb.org/t/p/w185${creator.profile_path}` : null,
+      job: "Creator",
+      department: "Creator",
+    })).concat((show.credits?.crew || [])
+      .filter((person) => /^(director|creator)$/i.test(person.job || ""))
+      .map((person) => ({
+        id: person.id,
+        name: person.name,
+        profile_url: person.profile_path ? `https://image.tmdb.org/t/p/w185${person.profile_path}` : null,
+        job: person.job || "Director",
+        department: person.department || person.job || "Director",
+      }))),
+    cast_details: (show.credits?.cast || []).slice(0, 10).map((person) => ({
+      id: person.id,
+      name: person.name,
+      profile_url: person.profile_path ? `https://image.tmdb.org/t/p/w185${person.profile_path}` : null,
+      character: person.character,
+    })),
     watch_providers: show["watch/providers"]?.results || null,
     source: "tmdb",
     tmdb_id: show.id,
@@ -422,7 +449,7 @@ function mapBrowseShow(show: TVMazeShow): ShowDetails {
     image: show.image,
     summary: sanitizeShowSummary(show.summary),
     premiered: show.premiered,
-    runtime: show.runtime,
+    runtime: show.averageRuntime || show.runtime,
     rating: show.rating,
     genres: show.genres || [],
     status: show.status,
@@ -519,7 +546,7 @@ function mapTVMazeSearchShow(result: { show: TVMazeShow & { language?: string } 
     image: show.image,
     summary: sanitizeShowSummary(show.summary),
     premiered: show.premiered,
-    runtime: show.runtime,
+    runtime: show.averageRuntime || show.runtime,
     rating: show.rating,
     genres: show.genres || [],
     status: show.status,
@@ -635,7 +662,7 @@ async function fetchTVMazeShowDetailsById(showId: number): Promise<ShowDetails |
     image: show.image,
     summary: sanitizeShowSummary(show.summary),
     premiered: show.premiered,
-    runtime: show.runtime,
+    runtime: show.averageRuntime || show.runtime,
     rating: show.rating,
     genres: show.genres || [],
     status: show.status,
@@ -654,7 +681,7 @@ async function fetchTVMazeShowDetailsById(showId: number): Promise<ShowDetails |
 }
 
 async function fetchTMDBShowDetailsById(tmdbId: number): Promise<ShowDetails | null> {
-  const tmdbResponse = await fetchTmdb(`tv/${tmdbId}`, { append_to_response: "images,watch/providers" });
+  const tmdbResponse = await fetchTmdb(`tv/${tmdbId}`, { append_to_response: "images,watch/providers,credits" });
   if (!tmdbResponse.ok) return null;
 
   const tmdbData: TMDBTVDetails = await tmdbResponse.json();
@@ -807,7 +834,7 @@ async function resolveShowDetails(showId: number): Promise<ShowDetails | null> {
 }
 
 export async function getShowDetails(showId: number): Promise<ShowDetails | null> {
-  const cacheKey = `tv:show-details:v2:${showId}`;
+  const cacheKey = `tv:show-details:v4:${showId}`;
   const cached = readBrowserCacheEntry<ShowDetails>(cacheKey);
   if (cached?.value && !cached.isStale) return cached.value;
 

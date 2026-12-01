@@ -1,6 +1,6 @@
 Recover your email address
 
-A change was made to the email address on your Canisterr account. Use the secure Firebase recovery link below to restore your previous address.
+A change was made to the email address on your Canisterr account. Use the secure Supabase recovery link below to restore your previous address.
 
 Recover account: {{ACTION_URL}}
 

@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ArrowRight, Film } from "lucide-react";
-import { auth } from "@/lib/firebase";
+import { createClient } from "@/lib/supabase/client";
 import type { List, ListItem } from "@/types";
 import { getMovieCardSummary } from "@/lib/tmdb";
 import { getShowCardSummary } from "@/lib/tvmaze";
@@ -20,11 +20,10 @@ let cachedRequest: { userId: string; promise: Promise<ExploreList[]> } | null = 
 async function loadPublicLists(userId: string): Promise<ExploreList[]> {
   if (cachedRequest?.userId === userId) return cachedRequest.promise;
   const promise = (async () => {
-    const currentUser = auth.currentUser;
-    if (!currentUser || currentUser.uid !== userId) return [];
-    const token = await currentUser.getIdToken();
+    const { data: { session } } = await createClient().auth.getSession();
+    if (!session || session.user.id !== userId) return [];
     const response = await fetch("/api/lists/access", {
-      headers: { Authorization: `Bearer ${token}` },
+      headers: { Authorization: `Bearer ${session.access_token}` },
       cache: "no-store",
     });
     if (!response.ok) return [];

@@ -4,7 +4,7 @@ import { useState } from "react";
 import SettingsPageFrame from "@/components/SettingsPageFrame";
 import { useSettingsUser } from "../settings-shared";
 import { SettingLine, SettingsGroup, SettingsMessage } from "../settings-ui";
-import { auth } from "@/lib/firebase";
+import { createClient } from "@/lib/supabase/client";
 import { sendResetPasswordEmail, signOut as authSignOut } from "@/lib/auth";
 import { useRouter } from "next/navigation";
 
@@ -18,7 +18,7 @@ export default function SettingsAccountPage() {
   const [logConfirmation, setLogConfirmation] = useState("");
 
   const resetPassword = async () => {
-    if (!auth.currentUser?.email) {
+    if (!user?.email) {
       setError("No email address is attached to this account.");
       return;
     }
@@ -26,7 +26,7 @@ export default function SettingsAccountPage() {
     setError("");
     setMessage(null);
     try {
-      await sendResetPasswordEmail(auth.currentUser.email);
+      await sendResetPasswordEmail(user.email);
       setMessage("Password reset email sent.");
     } catch {
       setError("Could not send a password reset email.");
@@ -36,14 +36,13 @@ export default function SettingsAccountPage() {
   };
 
   const downloadData = async () => {
-    const firebaseUser = auth.currentUser;
-    if (!firebaseUser) return;
+    const { data: { session } } = await createClient().auth.getSession();
+    if (!session) return;
     setBusy(true);
     setError("");
     setMessage(null);
     try {
-      const token = await firebaseUser.getIdToken();
-      const response = await fetch("/api/account/data", { headers: { Authorization: `Bearer ${token}` }, cache: "no-store" });
+      const response = await fetch("/api/account/data", { headers: { Authorization: `Bearer ${session.access_token}` }, cache: "no-store" });
       if (!response.ok) {
         const payload = await response.json().catch(() => null) as { error?: string } | null;
         throw new Error(payload?.error || "Could not prepare your data export.");
@@ -82,7 +81,7 @@ export default function SettingsAccountPage() {
   };
 
   const deleteAccount = async () => {
-    if (!user || !auth.currentUser) return;
+    if (!user) return;
     const first = window.confirm("Delete your account and all related data?");
     if (!first) return;
     const second = window.confirm("This cannot be undone. Delete everything now?");
@@ -93,10 +92,11 @@ export default function SettingsAccountPage() {
     setMessage(null);
 
     try {
-      const token = await auth.currentUser.getIdToken();
+      const { data: { session } } = await createClient().auth.getSession();
+      if (!session) throw new Error("Sign in again and retry.");
       const response = await fetch("/api/account/delete", {
         method: "POST",
-        headers: { Authorization: `Bearer ${token}` },
+        headers: { Authorization: `Bearer ${session.access_token}` },
       });
       const payload = await response.json().catch(() => null) as { error?: string } | null;
       if (!response.ok) throw new Error(payload?.error || "Could not delete the account.");
@@ -110,15 +110,16 @@ export default function SettingsAccountPage() {
   };
 
   const deleteAllLogs = async () => {
-    if (logConfirmation !== "DELETE" || !auth.currentUser) return;
+      if (logConfirmation !== "DELETE") return;
     setBusy(true);
     setError("");
     setMessage(null);
     try {
-      const token = await auth.currentUser.getIdToken();
+      const { data: { session } } = await createClient().auth.getSession();
+      if (!session) throw new Error("Sign in again and retry.");
       const response = await fetch("/api/account/logs", {
         method: "DELETE",
-        headers: { Authorization: `Bearer ${token}` },
+        headers: { Authorization: `Bearer ${session.access_token}` },
         cache: "no-store",
       });
       const payload = await response.json().catch(() => null) as { error?: string; deletedCount?: number } | null;

@@ -2,10 +2,9 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { usePathname } from "next/navigation";
-import { onAuthStateChanged } from "firebase/auth";
-import { get, ref, update } from "firebase/database";
+import { subscribeToSupabaseAuthChanges } from "@/lib/supabase/auth-listener";
 import { Bell, Loader2, X } from "lucide-react";
-import { auth, db } from "@/lib/firebase";
+import { createClient } from "@/lib/supabase/client";
 import { mergeSettings } from "@/lib/settings";
 import {
   enablePushNotificationsForUser,
@@ -56,15 +55,15 @@ export default function AutoPushPrompt() {
   }, [pathname]);
 
   useEffect(() => {
-    const unsubscribe = onAuthStateChanged(auth, async (firebaseUser) => {
-      if (!firebaseUser) {
+    const unsubscribe = subscribeToSupabaseAuthChanges(async (user) => {
+      if (!user) {
         setUserId(null);
         setDismissed(true);
         return;
       }
 
-      setUserId(firebaseUser.uid);
-      setDismissed(readDismissed(firebaseUser.uid));
+      setUserId(user.id);
+      setDismissed(readDismissed(user.id));
       setPushState(await getPushEnrollmentState());
     });
 
@@ -95,18 +94,12 @@ export default function AutoPushPrompt() {
           return;
         }
 
-        const userSnapshot = await get(ref(db, `users/${userId}`));
-        const settings = mergeSettings(userSnapshot.exists() ? userSnapshot.val()?.settings : null);
-        await update(ref(db, `users/${userId}`), {
-          settings: {
-            ...settings,
-            notifications: {
-              ...settings.notifications,
-              pushNotifications: true,
-            },
-          },
-          settings_updated_at: new Date().toISOString(),
-        });
+        const supabase = createClient();
+        const { data, error } = await supabase.from("users").select("settings").eq("id", userId).maybeSingle();
+        if (error) throw error;
+        const settings = mergeSettings(data?.settings);
+        const { error: saveError } = await supabase.from("users").update({ settings: { ...settings, notifications: { ...settings.notifications, pushNotifications: true } } }).eq("id", userId);
+        if (saveError) throw saveError;
 
         if (!cancelled) {
           setPushState(await getPushEnrollmentState());
@@ -141,18 +134,12 @@ export default function AutoPushPrompt() {
         return;
       }
 
-      const userSnapshot = await get(ref(db, `users/${userId}`));
-      const settings = mergeSettings(userSnapshot.exists() ? userSnapshot.val()?.settings : null);
-      await update(ref(db, `users/${userId}`), {
-        settings: {
-          ...settings,
-          notifications: {
-            ...settings.notifications,
-            pushNotifications: true,
-          },
-        },
-        settings_updated_at: new Date().toISOString(),
-      });
+      const supabase = createClient();
+      const { data, error } = await supabase.from("users").select("settings").eq("id", userId).maybeSingle();
+      if (error) throw error;
+      const settings = mergeSettings(data?.settings);
+      const { error: saveError } = await supabase.from("users").update({ settings: { ...settings, notifications: { ...settings.notifications, pushNotifications: true } } }).eq("id", userId);
+      if (saveError) throw saveError;
 
       setPushState(await getPushEnrollmentState());
       setDismissed(true);

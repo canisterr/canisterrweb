@@ -3,7 +3,6 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { Bell, X } from "lucide-react";
-import { isPermissionDeniedError } from "@/lib/firebase-errors";
 import { subscribeToUserNotifications } from "@/lib/notification-subscription";
 import type { User } from "@/types";
 import { shouldShowNotificationForSettings } from "@/lib/settings";
@@ -19,6 +18,23 @@ import {
   sortNotificationItems,
   type NotificationItem,
 } from "@/lib/notifications";
+import { respondToListInvitation } from "@/lib/lists";
+
+function getSeenNotificationAt(userId: string): string {
+  try {
+    return window.localStorage.getItem(`notif_seen_${userId}`) || "";
+  } catch {
+    return "";
+  }
+}
+
+function setSeenNotificationAt(userId: string, createdAt: string) {
+  try {
+    window.localStorage.setItem(`notif_seen_${userId}`, createdAt);
+  } catch {
+    // Keep the current session usable when browser storage is full or blocked.
+  }
+}
 
 export default function NotificationBell({
   user,
@@ -31,6 +47,8 @@ export default function NotificationBell({
 }) {
   const [open, setOpen] = useState(false);
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
+  const [seenAt, setSeenAt] = useState<{ userId: string; createdAt: string } | null>(null);
+  const [busyNotificationId, setBusyNotificationId] = useState<string | null>(null);
   const { settings } = useCurrentUser();
   const wrapperRef = useRef<HTMLDivElement | null>(null);
   const isBrutalist = theme === "brutalist";
@@ -51,12 +69,6 @@ export default function NotificationBell({
         setNotifications(sortNotificationItems(parseNotificationItems(value)));
       },
       (error) => {
-        if (isPermissionDeniedError(error)) {
-          console.warn("Notifications are unavailable with the current Firebase permissions.");
-          setNotifications([]);
-          return;
-        }
-
         console.error("Notifications listener failed:", error);
         setNotifications([]);
       }
@@ -82,13 +94,14 @@ export default function NotificationBell({
     !!user &&
     !!latestCreatedAt &&
     typeof window !== "undefined" &&
-    localStorage.getItem(`notif_seen_${user.id}`) !== latestCreatedAt;
+    (seenAt?.userId === user.id ? seenAt.createdAt : getSeenNotificationAt(user.id)) !== latestCreatedAt;
 
   const openNotifications = () => {
     setOpen((current) => {
       const next = !current;
       if (next && user && latestCreatedAt && typeof window !== "undefined") {
-        localStorage.setItem(`notif_seen_${user.id}`, latestCreatedAt);
+        setSeenAt({ userId: user.id, createdAt: latestCreatedAt });
+        setSeenNotificationAt(user.id, latestCreatedAt);
       }
       return next;
     });
@@ -108,6 +121,20 @@ export default function NotificationBell({
         item.id === note.id ? { ...item, followedBack: true, followRequestState: "accepted" } : item
       )
     );
+  };
+
+  const respondToListInvite = async (note: NotificationItem, accept: boolean) => {
+    if (!user || !note.listId || busyNotificationId) return;
+    setBusyNotificationId(note.id);
+    try {
+      await respondToListInvitation(note.listId, accept);
+      setNotifications((current) => current.filter((item) => item.id !== note.id));
+      await removeNotification(user.id, note.id);
+    } catch (error) {
+      console.error("Could not respond to list invitation:", error);
+    } finally {
+      setBusyNotificationId(null);
+    }
   };
 
   if (!user) return null;
@@ -161,6 +188,8 @@ export default function NotificationBell({
                   const isHonourNotification = note.type === "honour_unlocked";
                   const senderName = isHonourNotification
                     ? "You"
+                    : note.type === "moderation_warning"
+                      ? "Account warning"
                     : note.fromUser?.name || note.fromUser?.username || "";
                   const avatarUrl = note.fromUser?.avatar_url || (isHonourNotification ? user.avatar_url : null);
                   const avatar = avatarUrl ? (
@@ -228,6 +257,38 @@ export default function NotificationBell({
                     );
                   }
 
+                  if (note.type === "collaboration_request" && note.listId) {
+                    return (
+                      <div key={note.id} className={`p-3 transition ${isBrutalist ? "hover:bg-white/5" : "rounded-2xl hover:bg-slate-50"}`}>
+                        <Link
+                          href={notificationHref(note)}
+                          onClick={() => setOpen(false)}
+                          className="flex gap-3"
+                        >
+                          {content}
+                        </Link>
+                        <div className="mt-3 grid grid-cols-2 gap-2 pl-[3.25rem]">
+                          <button
+                            type="button"
+                            onClick={() => void respondToListInvite(note, true)}
+                            disabled={busyNotificationId === note.id}
+                            className={`px-3 py-2 text-xs font-black transition disabled:opacity-50 ${isBrutalist ? "bg-[#ff7a1a] text-[#0a0a0a] hover:bg-[#ff8d3b]" : "rounded-full bg-slate-950 text-white hover:bg-slate-800"}`}
+                          >
+                            Accept list
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => void respondToListInvite(note, false)}
+                            disabled={busyNotificationId === note.id}
+                            className={`px-3 py-2 text-xs font-black transition disabled:opacity-50 ${isBrutalist ? "bg-white/5 text-[#f5f0de] hover:bg-white/10" : "rounded-full bg-slate-100 text-slate-700 hover:bg-slate-200"}`}
+                          >
+                            Decline
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  }
+
                   return (
                     <Link
                       key={note.id}
@@ -248,7 +309,7 @@ export default function NotificationBell({
                     isBrutalist ? "border border-white/10 bg-white/5 text-[#f5f0de] hover:bg-white/10" : "rounded-full border border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
                   }`}
                 >
-                  View all notifications
+                  View all notifications{visibleNotifications.length > 5 ? ` (+${visibleNotifications.length - 5})` : ""}
                 </Link>
                 <button
                   type="button"

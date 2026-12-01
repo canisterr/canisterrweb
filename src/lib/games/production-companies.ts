@@ -1,4 +1,4 @@
-import { getFirebaseAdminDatabase } from "@/lib/firebase-admin";
+import { getSupabaseGameDatabase } from "@/lib/games/supabase-db";
 import { fetchTmdb } from "@/lib/tmdb-transport";
 import type { GameTitle } from "./types";
 
@@ -12,7 +12,7 @@ export async function ensureProductionCompanies(title: GameTitle): Promise<GameT
       .map((company) => company.name?.trim() || "")
       .filter(Boolean))];
     const updated = { ...title, productionCompanies, updatedAt: Date.now() };
-    await getFirebaseAdminDatabase().ref(`games/catalogue/${title.key}`).update({ productionCompanies, updatedAt: updated.updatedAt });
+    await getSupabaseGameDatabase().ref(`games/catalogue/${title.key}`).update({ productionCompanies, updatedAt: updated.updatedAt });
     return updated;
   } catch {
     return { ...title, productionCompanies: [] };

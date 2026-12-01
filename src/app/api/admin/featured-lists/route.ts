@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { randomUUID } from "node:crypto";
-import { getFirebaseAdminDatabase } from "@/lib/firebase-admin";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { getAdminIdentity } from "@/lib/admin-auth";
 import type { FeaturedList, FeaturedTitle } from "@/lib/featured-lists";
 
@@ -31,8 +31,10 @@ function isIsoDate(value: string): boolean {
 }
 
 function fromSnapshot(value: unknown): FeaturedList[] {
-  if (!value || typeof value !== "object") return [];
-  return Object.entries(value as Record<string, Record<string, unknown>>).flatMap(([id, row]) => {
+  const entries: Array<[string, Record<string, unknown>]> = Array.isArray(value)
+    ? value.flatMap((item) => item && typeof item === "object" && typeof item.id === "string" && item.data && typeof item.data === "object" ? [[item.id, item.data as Record<string, unknown>]] : [])
+    : value && typeof value === "object" ? Object.entries(value as Record<string, Record<string, unknown>>) : [];
+  return entries.flatMap(([id, row]) => {
     if (!row || typeof row.title !== "string" || !Array.isArray(row.items)) return [];
     return [{ ...row, id, items: row.items.map(normalizeTitle).filter((item): item is FeaturedTitle => Boolean(item)) } as FeaturedList];
   }).sort((a, b) => b.updated_at.localeCompare(a.updated_at));
@@ -41,7 +43,9 @@ function fromSnapshot(value: unknown): FeaturedList[] {
 export async function GET(request: Request) {
   if (!await getAdminIdentity(request)) return NextResponse.json({ error: "Admin access required." }, { status: 403 });
   try {
-    const lists = fromSnapshot((await getFirebaseAdminDatabase().ref("home_featured_lists").get()).val());
+    const { data, error } = await createAdminClient().from("home_featured_lists").select("id,data");
+    if (error) throw error;
+    const lists = fromSnapshot(data);
     return NextResponse.json({ lists }, { headers: { "Cache-Control": "private, no-store" } });
   } catch {
     return NextResponse.json({ error: "Could not load featured lists from the database." }, { status: 503 });
@@ -62,13 +66,14 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Add a title, an optional valid expiry date, and between 1 and 50 movie or TV picks." }, { status: 400 });
   }
   try {
-    const db = getFirebaseAdminDatabase();
+    const db = createAdminClient();
     const id = typeof body.id === "string" && /^[A-Za-z0-9_-]{1,80}$/.test(body.id) ? body.id : randomUUID();
-    const ref = db.ref(`home_featured_lists/${id}`);
-    const existing = (await ref.get()).val() as Partial<FeaturedList> | null;
+    const { data: existingRow } = await db.from("home_featured_lists").select("data").eq("id", id).maybeSingle();
+    const existing = existingRow?.data as Partial<FeaturedList> | null;
     const now = new Date().toISOString();
     const list: FeaturedList = { id, title, description, active: body.active === true, ...(expiresAt ? { expires_at: expiresAt } : {}), items: items as FeaturedTitle[], created_at: existing?.created_at || now, updated_at: now };
-    await ref.set(list);
+    const { error } = await db.from("home_featured_lists").upsert({ id, data: list, updated_at: now });
+    if (error) throw error;
     return NextResponse.json({ list }, { headers: { "Cache-Control": "private, no-store" } });
   } catch (error) {
     console.error("Featured list save failed:", error);
@@ -83,7 +88,8 @@ export async function DELETE(request: Request) {
   try { body = await request.json(); } catch { return NextResponse.json({ error: "Invalid request body." }, { status: 400 }); }
   if (typeof body.id !== "string" || !/^[A-Za-z0-9_-]{1,80}$/.test(body.id)) return NextResponse.json({ error: "Invalid list ID." }, { status: 400 });
   try {
-    await getFirebaseAdminDatabase().ref(`home_featured_lists/${body.id}`).remove();
+    const { error } = await createAdminClient().from("home_featured_lists").delete().eq("id", body.id);
+    if (error) throw error;
     return NextResponse.json({ ok: true }, { headers: { "Cache-Control": "private, no-store" } });
   } catch {
     return NextResponse.json({ error: "Could not delete the featured list from the database." }, { status: 503 });

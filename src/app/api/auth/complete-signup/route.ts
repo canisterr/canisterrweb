@@ -1,6 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getAuth } from "firebase-admin/auth";
-import { getFirebaseAdminApp, getFirebaseAdminDatabase } from "@/lib/firebase-admin";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { ensureUserProfileRecord } from "@/lib/server-user-profile";
 import { PRIVACY_POLICY_VERSION, TERMS_VERSION } from "@/lib/legal-versions";
 import { getUsernameValidationError, normalizeUsernameKey } from "@/lib/username-utils";
@@ -24,13 +23,15 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "Invalid request body." }, { status: 400 });
   }
 
-  const idToken = body.idToken?.trim();
+  const authorization = request.headers.get("authorization") || "";
+  const bearerToken = authorization.match(/^Bearer\s+(.+)$/i)?.[1]?.trim();
+  const idToken = body.idToken?.trim() || bearerToken;
   const rawUsername = body.username || "";
   const username = normalizeUsernameKey(rawUsername);
   const name = body.name?.trim() || "";
 
   if (!idToken) {
-    return NextResponse.json({ error: "Missing Firebase ID token." }, { status: 400 });
+    return NextResponse.json({ error: "Missing Supabase access token." }, { status: 400 });
   }
 
   const usernameError = getUsernameValidationError(rawUsername);
@@ -46,22 +47,24 @@ export async function POST(request: NextRequest) {
   }
 
   try {
-    const auth = getAuth(getFirebaseAdminApp());
-    const decodedToken = await auth.verifyIdToken(idToken);
+    const admin = createAdminClient();
+    const { data, error } = await admin.auth.getUser(idToken);
+    if (error || !data.user) return NextResponse.json({ error: "Invalid or expired access token." }, { status: 401 });
     await ensureUserProfileRecord({
-      uid: decodedToken.uid,
+      uid: data.user.id,
       preferredUsername: username,
       preferredName: name,
       strictPreferredUsername: true,
     });
     const acceptedAt = new Date().toISOString();
-    await getFirebaseAdminDatabase().ref(`users/${decodedToken.uid}/legal_acceptance`).set({
+    const { error: legalError } = await admin.from("users").update({ legal_acceptance: {
       terms_version: TERMS_VERSION,
       privacy_policy_version: PRIVACY_POLICY_VERSION,
       terms_accepted_at: acceptedAt,
       privacy_accepted_at: acceptedAt,
       age_eligibility_clause_accepted_with_terms: true,
-    });
+    } }).eq("id", data.user.id);
+    if (legalError) throw legalError;
 
     return NextResponse.json({ ok: true });
   } catch (error) {

@@ -233,20 +233,6 @@ export default function PublicLogPage() {
           </div>
         )}
 
-        {/* Ticket / memory photo */}
-        {log.ticket_image_url && (
-          <div className="mt-5">
-            <p className="mb-2 text-xs font-semibold uppercase tracking-widest text-white/35">Memory</p>
-            <Image
-              src={log.ticket_image_url}
-              alt="Ticket or memory photo"
-              width={600}
-              height={400}
-              className="w-full rounded-2xl object-cover shadow-[0_8px_32px_rgba(0,0,0,0.5)]"
-            />
-          </div>
-        )}
-
         {/* Context (location / watched with / mood) */}
         {(log as any).context_log && (
           <div className="mt-5 flex flex-wrap gap-3">

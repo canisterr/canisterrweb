@@ -1,9 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { auth, db } from "@/lib/firebase";
-import { onAuthStateChanged } from "firebase/auth";
-import { ref, get } from "firebase/database";
+import { subscribeToSupabaseAuthChanges } from "@/lib/supabase/auth-listener";
+import { getUserProfile } from "@/lib/users";
 import RouteLoadingSkeleton from "@/components/RouteLoadingSkeleton";
 
 export default function ProfileRedirectPage() {
@@ -16,18 +15,15 @@ export default function ProfileRedirectPage() {
   };
 
   useEffect(() => {
-    const unsubscribe = onAuthStateChanged(auth, async (firebaseUser) => {
-      if (!firebaseUser) {
+    const unsubscribe = subscribeToSupabaseAuthChanges(async (user) => {
+      if (!user) {
         hardRedirect("/auth/login");
         return;
       }
 
       try {
-        const userRef = ref(db, `users/${firebaseUser.uid}`);
-        const userSnapshot = await get(userRef);
-        const userData = userSnapshot.val();
-
-        const username = userData?.username || firebaseUser.email?.split("@")[0] || firebaseUser.uid;
+        const userData = await getUserProfile(user.id);
+        const username = userData?.username || user.email?.split("@")[0] || user.id;
         hardRedirect(`/profile/${username}`);
       } catch (error) {
         console.error("Error redirecting to profile:", error);

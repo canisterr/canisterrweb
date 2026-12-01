@@ -2,8 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { onAuthStateChanged, sendEmailVerification } from "firebase/auth";
-import { auth } from "@/lib/firebase";
+import { createClient } from "@/lib/supabase/client";
 
 interface EmailVerificationBadgeProps {
   className?: string;
@@ -13,26 +12,35 @@ export default function EmailVerificationBadge({ className = "" }: EmailVerifica
   const [showBadge, setShowBadge] = useState(false);
   const [sending, setSending] = useState(false);
   const [status, setStatus] = useState("");
+  const [email, setEmail] = useState<string | null>(null);
 
   useEffect(() => {
-    const unsubscribe = onAuthStateChanged(auth, (firebaseUser) => {
-      const shouldShow = Boolean(firebaseUser && !firebaseUser.emailVerified);
+    const supabase = createClient();
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
+      const authUser = session?.user || null;
+      const shouldShow = Boolean(authUser && !authUser.email_confirmed_at);
+      setEmail(authUser?.email || null);
       setShowBadge(shouldShow);
       if (!shouldShow) {
         setStatus("");
       }
     });
 
-    return () => unsubscribe();
+    return () => subscription.unsubscribe();
   }, []);
 
   const handleResendVerification = async () => {
-    if (!auth.currentUser) return;
+    if (!email) return;
 
     try {
       setSending(true);
       setStatus("");
-      await sendEmailVerification(auth.currentUser);
+      const { error } = await createClient().auth.resend({
+        type: "signup",
+        email,
+        options: { emailRedirectTo: `${window.location.origin}/auth/callback?next=/dashboard` },
+      });
+      if (error) throw error;
       setStatus("Verification email sent. Please check inbox and spam.");
     } catch {
       setStatus("Could not send verification email. Please try again.");

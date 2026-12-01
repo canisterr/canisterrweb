@@ -1,7 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { randomUUID } from "node:crypto";
-import { getAuth } from "firebase-admin/auth";
-import { getFirebaseAdminApp, getFirebaseAdminDatabase } from "@/lib/firebase-admin";
+import { getSupabaseGameDatabase, getSupabaseGameUserId } from "@/lib/games/supabase-db";
 import { expandGameCategoryCatalogue } from "@/lib/games/category-catalogue";
 import { classifyGameTitle, GAME_CATEGORIES, hasDocumentaryGenre, isDocumentaryGameTitle, normalizeGameAnswer, utcGameDate, type GameCategoryId, type GameTitle } from "@/lib/games/types";
 import { recordGameStreak } from "@/lib/games/streak";
@@ -13,8 +12,7 @@ export const maxDuration = 60;
 
 async function getViewerId(request: NextRequest): Promise<string | null> {
   const token = request.headers.get("authorization")?.match(/^Bearer\s+(.+)$/i)?.[1];
-  if (!token) return null;
-  try { return (await getAuth(getFirebaseAdminApp()).verifyIdToken(token)).uid; } catch { return null; }
+  return getSupabaseGameUserId(token || null);
 }
 
 type CellAnswer = { key: string; title: string; aliases: string[]; posterPath: string | null; tmdbId: number; mediaType: "movie" | "tv"; genres?: string[] };
@@ -147,7 +145,7 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: "Invalid grid settings." }, { status: 400 });
   }
   try {
-    const db = getFirebaseAdminDatabase();
+    const db = getSupabaseGameDatabase();
     const [snapshot, dailySnapshot, cooldownSnapshot] = await Promise.all([
       db.ref("games/catalogue").get(),
       db.ref(`games/daily/${utcGameDate()}`).get(),
@@ -198,7 +196,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "Fill all nine squares before checking." }, { status: 400 });
   }
   try {
-    const db = getFirebaseAdminDatabase();
+    const db = getSupabaseGameDatabase();
     const viewerId = await getViewerId(request);
     const ownerKey = viewerId ? `users/${viewerId}` : `guests/${body.sessionId}`;
     const snapshot = await db.ref(`games/grids/${body.gridId}`).get();
@@ -229,7 +227,7 @@ export async function POST(request: NextRequest) {
       const answer = correct && movie ? movie : puzzle.cells[index][0];
       return { correct, answer: { title: answer.title, posterPath: answer.posterPath, tmdbId: answer.tmdbId, mediaType: answer.mediaType } };
     });
-    const streak = await recordGameStreak(db, ownerKey, "grid", utcGameDate()).catch((error) => {
+    const streak = await recordGameStreak(ownerKey, "grid", utcGameDate()).catch((error) => {
       console.error("Could not update game streak:", error);
       return undefined;
     });

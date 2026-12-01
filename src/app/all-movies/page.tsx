@@ -4,21 +4,20 @@ import { useEffect, useMemo, useState } from "react";
 import Image from "@/components/AppImage";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { onAuthStateChanged } from "firebase/auth";
-import { get, onValue, ref } from "firebase/database";
+import { subscribeToSupabaseAuthChanges } from "@/lib/supabase/auth-listener";
 import { ArrowLeft, Grid3x3, List, MoreVertical, Search } from "lucide-react";
 import PageLayout from "@/components/PageLayout";
 import RouteLoadingSkeleton from "@/components/RouteLoadingSkeleton";
 import ShareModal from "@/components/ShareModal";
 import { signOut as authSignOut } from "@/lib/auth";
-import { auth, db } from "@/lib/firebase";
-import { isPermissionDeniedError } from "@/lib/firebase-errors";
+import { createClient } from "@/lib/supabase/client";
 import { getFriendLogs } from "@/lib/friend-logs";
 import { buildLogUrl } from "@/lib/log-url";
 import { setPendingLoadingTitle } from "@/lib/loading-title";
 import { MovieLogWithContent, ShareWithDetails, User } from "@/types";
 import { getBlurDataUrl } from "@/lib/performance";
-import { getUsersByIds } from "@/lib/users";
+import { getUserProfile } from "@/lib/users";
+import { getShareActivity } from "@/lib/share-data";
 
 type ActivityFilter = "all" | "shared" | "logged";
 type ShareFilter = "recent" | "watched";
@@ -70,101 +69,35 @@ export default function AllMoviesPage() {
   const [showViewMenu, setShowViewMenu] = useState(false);
 
   useEffect(() => {
-    const unsubscribe = onAuthStateChanged(auth, async (firebaseUser) => {
-      if (!firebaseUser) {
-        router.push("/auth/login");
-        return;
-      }
-
+    let cancelled = false;
+    let stopRealtime = () => {};
+    const supabase = createClient();
+    const unsubscribe = subscribeToSupabaseAuthChanges(async (signedInUser) => {
+      if (!signedInUser) { router.push("/auth/login"); return; }
       try {
-        const userSnapshot = await get(ref(db, `users/${firebaseUser.uid}`));
-        const userData = userSnapshot.val();
-        const currentUser: User = userSnapshot.exists()
-          ? {
-              id: firebaseUser.uid,
-              username: userData.username,
-              name: userData.name,
-              avatar_url: userData.avatar_url || null,
-              created_at: userData.createdAt || userData.created_at || new Date().toISOString(),
-            }
-          : {
-              id: firebaseUser.uid,
-              username: firebaseUser.email?.split("@")[0] || "user",
-              name: firebaseUser.displayName || "User",
-              avatar_url: null,
-              created_at: new Date().toISOString(),
-            };
-
+        const currentUser = await getUserProfile(signedInUser.id);
+        if (cancelled) return;
         setUser(currentUser);
-
-        try {
-          const logs = await getFriendLogs(currentUser.id, {
-            daysBack: null,
-            limit: null,
-            dedupeByContent: false,
-          });
-          setFriendLogs(logs);
-        } catch (error) {
-          console.error("Error loading friend logs:", error);
-        }
-
-        const sharesRef = ref(db, "shares");
-        const unsubscribeShares = onValue(
-          sharesRef,
-          async (snapshot) => {
-            if (!snapshot.exists()) {
-              setShares([]);
-              setLoading(false);
-              return;
-            }
-
-            const sharesList = Object.entries(snapshot.val())
-              .map(([id, data]: any) => ({ id, ...data }))
-              .filter((share: any) => share.receiver_id === currentUser.id)
-              .sort(
-                (a: any, b: any) =>
-                  new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
-              );
-
-            try {
-              const usersData = await getUsersByIds(sharesList.map((share: any) => share.sender_id));
-              setShares(
-                sharesList.map((share: any) => ({
-                  ...share,
-                  movie: share.movie || null,
-                  content: share.content || share.movie || null,
-                  sender: usersData[share.sender_id],
-                }))
-              );
-            } catch (error) {
-              console.error("Error loading share senders:", error);
-              setShares(sharesList);
-            } finally {
-              setLoading(false);
-            }
-          },
-          (error) => {
-            if (isPermissionDeniedError(error)) {
-              console.warn("All-movies shares listener is unavailable with the current Firebase permissions.");
-              setShares([]);
-              setLoading(false);
-              return;
-            }
-
-            console.error("All-movies shares listener failed:", error);
-            setShares([]);
-            setLoading(false);
-          }
-        );
-
-        return () => unsubscribeShares();
+        const [logs, activity] = await Promise.all([
+          getFriendLogs(currentUser.id, { daysBack: null, limit: null, dedupeByContent: false }),
+          getShareActivity(currentUser.id),
+        ]);
+        if (cancelled) return;
+        setFriendLogs(logs);
+        setShares(activity.received);
+        setLoading(false);
+        const channel = supabase.channel("all-movies:" + currentUser.id)
+          .on("postgres_changes", { event: "*", schema: "public", table: "shares" }, async () => {
+            const next = await getShareActivity(currentUser.id);
+            if (!cancelled) setShares(next.received);
+          }).subscribe();
+        stopRealtime = () => { void supabase.removeChannel(channel); };
       } catch (error) {
         console.error("Error loading activity page:", error);
-        setLoading(false);
+        if (!cancelled) setLoading(false);
       }
     });
-
-    return () => unsubscribe();
+    return () => { cancelled = true; stopRealtime(); unsubscribe(); };
   }, [router]);
 
   const handleSignOut = async () => {

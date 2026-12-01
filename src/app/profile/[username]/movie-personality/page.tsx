@@ -3,12 +3,11 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
-import { onAuthStateChanged } from "firebase/auth";
-import { get, ref } from "firebase/database";
+import { subscribeToSupabaseAuthChanges } from "@/lib/supabase/auth-listener";
 import { ArrowLeft, Sparkles } from "lucide-react";
 import PersonalityCard from "@/components/PersonalityCard";
-import { auth, db } from "@/lib/firebase";
 import { getPersonalityCard, getUserByUsername } from "@/lib/profile";
+import { getUserProfile } from "@/lib/users";
 import type { User } from "@/types";
 
 export default function MoviePersonalityPage() {
@@ -27,19 +26,17 @@ export default function MoviePersonalityPage() {
   const [personalityCard, setPersonalityCard] = useState<any>(null);
 
   useEffect(() => {
-    const unsubscribe = onAuthStateChanged(auth, async (firebaseUser) => {
-      if (!firebaseUser) {
+    const unsubscribe = subscribeToSupabaseAuthChanges(async (signedInUser) => {
+      if (!signedInUser) {
         hardRedirect("/auth/login");
         return;
       }
 
       try {
-        const currentUserRef = ref(db, `users/${firebaseUser.uid}`);
-        const currentUserSnapshot = await get(currentUserRef);
-        const currentUserData = currentUserSnapshot.val();
-        const currentUserId = currentUserData?.id || firebaseUser.uid;
+        const currentUserData = await getUserProfile(signedInUser.id);
+        const currentUserId = currentUserData?.id || signedInUser.id;
 
-        if (!currentUserSnapshot.exists()) {
+        if (!currentUserData) {
           hardRedirect("/dashboard");
           return;
         }

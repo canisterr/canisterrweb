@@ -1,6 +1,6 @@
 import "server-only";
 
-import { getFirebaseAdminDatabase } from "@/lib/firebase-admin";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { getMovieDetails } from "./tmdb";
 import { getShowDetails } from "./tvmaze";
 import { normalizeListIdParam } from "./list-ids";
@@ -76,16 +76,10 @@ async function getAdminUsersByIds(userIds: string[]): Promise<Record<string, Use
   const uniqueIds = Array.from(new Set(userIds.filter(Boolean)));
   if (uniqueIds.length === 0) return {};
 
-  const db = getFirebaseAdminDatabase();
-  const users = await Promise.all(
-    uniqueIds.map(async (userId) => {
-      const snapshot = await db.ref(`users/${userId}`).get();
-      const raw = snapshot.exists() ? (snapshot.val() as AdminUserRecord) : null;
-      return [userId, normalizeAdminUser(userId, raw)] as const;
-    })
-  );
-
-  return Object.fromEntries(users);
+  const { data, error } = await createAdminClient().from("users").select("id,username,name,avatar_url,created_at").in("id", uniqueIds);
+  if (error) throw error;
+  const users = Object.fromEntries((data || []).map((raw) => [raw.id, normalizeAdminUser(raw.id, raw as AdminUserRecord)]));
+  return Object.fromEntries(uniqueIds.map((id) => [id, users[id] || createFallbackUser(id)]));
 }
 
 function fallbackMovieContent(contentId: number): Content {
@@ -151,19 +145,21 @@ async function getContentDetails(item: ListItem): Promise<Content> {
 /**
  * Read-only list details for public/shared views.
  */
-export async function getPublicListWithDetails(listId: string): Promise<ListWithItems | null> {
+export async function getPublicListWithDetails(listId: string, viewerId?: string): Promise<ListWithItems | null> {
   try {
     const safeListId = normalizeListIdParam(listId);
     if (!safeListId) return null;
 
-    const db = getFirebaseAdminDatabase();
-    const listSnapshot = await db.ref(`lists/${safeListId}`).get();
+    const db = createAdminClient();
+    const { data: rawList, error: listError } = await db.from("lists").select("*").eq("id", safeListId).maybeSingle();
+    if (listError) throw listError;
 
-    if (!listSnapshot.exists() && safeListId.startsWith("canisterr_")) {
+    if (!rawList && safeListId.startsWith("canisterr_")) {
       const featuredId = safeListId.slice("canisterr_".length);
-      const featuredSnapshot = await db.ref(`home_featured_lists/${featuredId}`).get();
-      if (!featuredSnapshot.exists()) return null;
-      const featured = featuredSnapshot.val() as import("./featured-lists").FeaturedList;
+      const { data: featuredRow, error: featuredError } = await db.from("home_featured_lists").select("data").eq("id", featuredId).maybeSingle();
+      if (featuredError) throw featuredError;
+      if (!featuredRow) return null;
+      const featured = featuredRow.data as import("./featured-lists").FeaturedList;
       const today = new Date().toISOString().slice(0, 10);
       if (!featured.active || !Array.isArray(featured.items) || (featured.expires_at && featured.expires_at < today)) return null;
       const canisterrUser: User = {
@@ -192,28 +188,33 @@ export async function getPublicListWithDetails(listId: string): Promise<ListWith
       };
       return { ...list, items, collaborators: [collaborator], item_count: items.length, collaborator_count: 1 };
     }
-    if (!listSnapshot.exists()) return null;
+    if (!rawList) return null;
 
-    const list = listSnapshot.val() as List;
-    if (list.privacy !== "public") return null;
+    const list = rawList as unknown as List;
+    if (list.privacy !== "public") {
+      if (!viewerId) return null;
+      if (list.owner_id !== viewerId) {
+        const { data: membership, error: membershipError } = await db
+          .from("list_collaborators")
+          .select("id")
+          .eq("list_id", safeListId)
+          .eq("user_id", viewerId)
+          .eq("status", "accepted")
+          .maybeSingle();
+        if (membershipError) throw membershipError;
+        if (!membership) return null;
+      }
+    }
     if (list.editorial_source === "canisterr" && list.expires_at && list.expires_at < new Date().toISOString().slice(0, 10)) return null;
 
-    const [itemsSnapshot, collaboratorsSnapshot] = await Promise.all([
-      db.ref("list_items").get(),
-      db.ref("list_collaborators").get(),
+    const [itemsResult, collaboratorsResult] = await Promise.all([
+      db.from("list_items").select("*").eq("list_id", safeListId),
+      db.from("list_collaborators").select("*").eq("list_id", safeListId),
     ]);
-
-    const allItems = itemsSnapshot.exists() ? (itemsSnapshot.val() as Record<string, ListItem>) : {};
-    const listItems = Object.values(allItems)
-      .filter((item: ListItem) => item.list_id === safeListId)
-      .sort((a: ListItem, b: ListItem) => (a.position || 0) - (b.position || 0));
-
-    const allCollaborators = collaboratorsSnapshot.exists()
-      ? (collaboratorsSnapshot.val() as Record<string, ListCollaborator>)
-      : {};
-    const listCollaborators = Object.values(allCollaborators).filter(
-      (collab: ListCollaborator) => collab.list_id === safeListId
-    );
+    if (itemsResult.error) throw itemsResult.error;
+    if (collaboratorsResult.error) throw collaboratorsResult.error;
+    const listItems = ((itemsResult.data || []) as unknown as ListItem[]).sort((a, b) => (a.position || 0) - (b.position || 0));
+    const listCollaborators = (collaboratorsResult.data || []) as unknown as ListCollaborator[];
 
     const requiredUserIds = Array.from(
       new Set([

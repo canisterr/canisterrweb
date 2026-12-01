@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getFirebaseAdminDatabase } from "@/lib/firebase-admin";
+import { getSupabaseGameDatabase } from "@/lib/games/supabase-db";
 import { fetchTmdb } from "@/lib/tmdb-transport";
 import { buildRevealClues, classifyGameTitle, GAME_CATEGORIES, hasDocumentaryGenre, isDocumentaryGameTitle, normalizeGameAnswer, utcGameDate, type GameCategoryId, type GameTitle } from "@/lib/games/types";
 import { ensureProductionCompanies } from "@/lib/games/production-companies";
@@ -110,7 +110,7 @@ export async function GET(request: Request) {
   const requestUrl = new URL(request.url);
   const developmentBootstrap = process.env.NODE_ENV === "development" && Boolean(requestUrl.searchParams.get("date"));
   if (!developmentBootstrap && (!secret || request.headers.get("authorization") !== `Bearer ${secret}`)) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  const db = getFirebaseAdminDatabase();
+  const db = getSupabaseGameDatabase();
   const today = utcGameDate();
   const nextDay = new Date(`${today}T00:00:00.000Z`);
   nextDay.setUTCDate(nextDay.getUTCDate() + 1);

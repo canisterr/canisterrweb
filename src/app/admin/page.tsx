@@ -3,10 +3,11 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Image from "@/components/AppImage";
 import Link from "next/link";
-import { Activity, BarChart3, Check, Clapperboard, Film, ListPlus, LoaderCircle, Plus, RefreshCw, Search, Trash2, Tv, Users, X } from "lucide-react";
-import { auth } from "@/lib/firebase";
+import { Activity, BarChart3, Check, Clapperboard, Film, ListPlus, LoaderCircle, Plus, RefreshCw, Search, ShieldAlert, Trash2, Tv, Users, X } from "lucide-react";
+import { createClient } from "@/lib/supabase/client";
 import { useCurrentUser } from "@/components/CurrentUserProvider";
 import AdminDailyGames from "@/components/admin/AdminDailyGames";
+import AdminReports from "@/components/admin/AdminReports";
 import { searchMulti } from "@/lib/search-multi";
 import { searchTVMazeShowsOnly, type ShowDetails } from "@/lib/tvmaze";
 import { getMovieDetails } from "@/lib/tmdb";
@@ -48,7 +49,7 @@ function asFeaturedTitle(candidate: Candidate): FeaturedTitle {
 
 export default function AdminPage() {
   const { user, loading: sessionLoading } = useCurrentUser();
-  const [tab, setTab] = useState<"lists" | "games" | "analytics" | "health">("lists");
+  const [tab, setTab] = useState<"lists" | "games" | "analytics" | "health" | "reports">("lists");
   const [lists, setLists] = useState<FeaturedList[]>([]);
   const [loading, setLoading] = useState(true);
   const [denied, setDenied] = useState(false);
@@ -80,17 +81,17 @@ export default function AdminPage() {
   const [healthLoading, setHealthLoading] = useState(false);
   const selectedMovieIds = selected.filter((item) => item.media_type === "movie").map((item) => item.media_id).join(",");
 
-  const token = useCallback(async () => auth.currentUser?.getIdToken() || "", []);
+  const token = useCallback(async () => (await createClient().auth.getSession()).data.session?.access_token || "", []);
   const requestHeaders = useCallback(async () => ({ Authorization: `Bearer ${await token()}`, "Content-Type": "application/json" }), [token]);
   const loadLists = useCallback(async () => {
-    if (!auth.currentUser) { setLoading(false); return; }
+    if (!user) { setLoading(false); return; }
     setLoading(true); setDenied(false); setError("");
     try {
       const headers = await requestHeaders();
       const response = await fetch("/api/admin/featured-lists", { headers, cache: "no-store" });
       const body = await parseJsonResponse(response);
       if (response.status === 403) {
-        setSignedInIdentity({ email: auth.currentUser?.email || "", uid: auth.currentUser?.uid || "" });
+        setSignedInIdentity({ email: user.email || "", uid: user.id });
         setDenied(true); return;
       }
       if (!response.ok) throw new Error(typeof body.error === "string" ? body.error : "Could not load featured lists.");
@@ -107,7 +108,7 @@ export default function AdminPage() {
       }
     } catch (e) { setError(e instanceof Error ? e.message : "Could not load featured lists."); }
     finally { setLoading(false); }
-  }, [requestHeaders]);
+  }, [requestHeaders, user]);
 
   useEffect(() => { if (!sessionLoading && user) void loadLists(); else if (!sessionLoading) setLoading(false); }, [sessionLoading, user, loadLists]);
 
@@ -248,7 +249,7 @@ export default function AdminPage() {
     finally { setHealthLoading(false); }
   };
 
-  const tabChange = (value: "lists" | "games" | "analytics" | "health") => { setTab(value); setError(""); if (value === "analytics" && !analytics) void loadAnalytics(); };
+  const tabChange = (value: "lists" | "games" | "analytics" | "health" | "reports") => { setTab(value); setError(""); if (value === "analytics" && !analytics) void loadAnalytics(); };
   const selectedKeys = useMemo(() => new Set(selected.map((item) => `${item.media_type}:${item.media_id}`)), [selected]);
   const loginPosterOptions = useMemo(() => {
     const seen = new Set<string>();
@@ -307,11 +308,12 @@ export default function AdminPage() {
 
   return <main className="min-h-screen bg-[#090909] px-4 py-6 text-[#f4efdf] sm:px-8 sm:py-10"><div className="mx-auto max-w-7xl">
     <header className="flex flex-wrap items-end justify-between gap-4 border-b border-white/10 pb-5"><div><p className="text-[11px] font-bold uppercase tracking-[.2em] text-[#ff9b52]">Canisterr · Studio</p><h1 className="mt-2 font-serif text-3xl sm:text-4xl">Collection Studio</h1><p className="mt-2 text-sm text-white/45">Home picks, audience activity and provider health.</p></div><Link href="/dashboard" className="text-sm text-white/50 hover:text-white">← Home</Link></header>
-    <nav aria-label="Admin sections" className="mt-5 flex gap-2 border-b border-white/10"><button onClick={() => tabChange("lists")} className={tabClass(tab === "lists")}><ListPlus size={16}/> Featured lists</button><button onClick={() => tabChange("games")} className={tabClass(tab === "games")}><Clapperboard size={16}/> Games</button><button onClick={() => tabChange("analytics")} className={tabClass(tab === "analytics")}><BarChart3 size={16}/> Analytics</button><button onClick={() => tabChange("health")} className={tabClass(tab === "health")}><Activity size={16}/> API health</button></nav>
+    <nav aria-label="Admin sections" className="mt-5 flex flex-wrap gap-2 border-b border-white/10"><button onClick={() => tabChange("lists")} className={tabClass(tab === "lists")}><ListPlus size={16}/> Featured lists</button><button onClick={() => tabChange("games")} className={tabClass(tab === "games")}><Clapperboard size={16}/> Games</button><button onClick={() => tabChange("reports")} className={tabClass(tab === "reports")}><ShieldAlert size={16}/> Reports</button><button onClick={() => tabChange("analytics")} className={tabClass(tab === "analytics")}><BarChart3 size={16}/> Analytics</button><button onClick={() => tabChange("health")} className={tabClass(tab === "health")}><Activity size={16}/> API health</button></nav>
     {error && <p role="alert" className="mt-4 border border-red-400/20 bg-red-400/5 px-4 py-3 text-sm text-red-200">{error}</p>}
     {notice && <p role="status" className="mt-4 text-sm text-[#ffb36b]">{notice}</p>}
 
     {tab === "games" && <AdminDailyGames requestHeaders={requestHeaders} />}
+    {tab === "reports" && <AdminReports requestHeaders={requestHeaders} />}
 
     {tab === "lists" && <div className="mt-6 grid gap-6 xl:grid-cols-[minmax(0,1.15fr)_minmax(350px,.85fr)]">
       <section className="space-y-6">

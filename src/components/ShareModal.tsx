@@ -3,15 +3,14 @@
 import { useRouter } from 'next/navigation';
 import { useState, useRef, useEffect } from 'react';
 import { ShareReplyWithUser, ShareWithDetails, Content } from '@/types';
-import { ref, remove, update, onValue } from 'firebase/database';
-import { db } from '@/lib/firebase';
-import { isPermissionDeniedError } from "@/lib/firebase-errors";
+import { createClient } from "@/lib/supabase/client";
 import LogMovieModal from './LogMovieModal';
 import { hasUserLoggedContent } from '@/lib/logs';
 import { createShareReply, getShareReplies } from '@/lib/share-replies';
 import { MessageCircle, SendHorizontal } from "lucide-react";
 import { reportAppError } from "@/lib/report-error";
 import { buildMoviePath, buildTvPath } from "@/lib/content-slugs";
+import ReportMenu from "@/components/ReportMenu";
 
 interface ShareModalProps {
   share: ShareWithDetails | null;
@@ -69,43 +68,22 @@ export default function ShareModal({
     if (!share?.id) return;
 
     setReplyLoading(true);
-    const repliesRef = ref(db, `share_replies/${share.id}`);
-    const unsubscribe = onValue(
-      repliesRef,
-      async () => {
-        try {
-          const nextReplies = await getShareReplies(share.id, currentUserId);
-          setReplies(nextReplies);
-        } catch (error) {
-          reportAppError({
-            title: "Could not load replies",
-            message: "We could not load the replies for this share.",
-            details: error instanceof Error ? error.stack || error.message : String(error),
-          });
-          setReplies([]);
-        } finally {
-          setReplyLoading(false);
-        }
-      },
-      (error) => {
-        if (isPermissionDeniedError(error)) {
-          console.warn("Share replies listener is unavailable with the current Firebase permissions.");
-          setReplies([]);
-          setReplyLoading(false);
-          return;
-        }
-
-        reportAppError({
-          title: "Could not load replies",
-          message: "We could not load the replies for this share.",
-          details: error instanceof Error ? error.stack || error.message : String(error),
-        });
-        setReplies([]);
-        setReplyLoading(false);
+    let cancelled = false;
+    const supabase = createClient();
+    const loadReplies = async () => {
+      try {
+        const nextReplies = await getShareReplies(share.id, currentUserId);
+        if (!cancelled) setReplies(nextReplies);
+      } catch (error) {
+        reportAppError({ title: "Could not load replies", message: "We could not load the replies for this share.", details: error instanceof Error ? error.stack || error.message : String(error) });
+        if (!cancelled) setReplies([]);
+      } finally {
+        if (!cancelled) setReplyLoading(false);
       }
-    );
-
-    return () => unsubscribe();
+    };
+    void loadReplies();
+    const channel = supabase.channel(`share-replies:${share.id}`).on("postgres_changes", { event: "*", schema: "public", table: "share_replies", filter: `share_id=eq.${share.id}` }, () => void loadReplies()).subscribe();
+    return () => { cancelled = true; void supabase.removeChannel(channel); };
   }, [currentUserId, share?.id]);
 
   if (!share) return null;
@@ -224,7 +202,8 @@ export default function ShareModal({
 
   const handleDelete = async () => {
     try {
-      await remove(ref(db, `shares/${share.id}`));
+      const { error } = await createClient().from("shares").delete().eq("id", share.id);
+      if (error) throw error;
       setShowContextMenu(false);
       onClose();
     } catch (error) {
@@ -268,10 +247,11 @@ export default function ShareModal({
         setShowLogModal(true);
       } else {
         // Already logged - just mark share as watched
-        await update(ref(db, `shares/${share.id}`), {
+        const { error } = await createClient().from("shares").update({
           watched: true,
           watched_at: new Date().toISOString(),
-        });
+        }).eq("id", share.id);
+        if (error) throw error;
         setIsWatched(true);
         setShowContextMenu(false);
       }
@@ -287,10 +267,11 @@ export default function ShareModal({
   const handleLogCreated = async (message: string) => {
     // After log is created, mark share as watched
     try {
-      await update(ref(db, `shares/${share.id}`), {
+      const { error } = await createClient().from("shares").update({
         watched: true,
         watched_at: new Date().toISOString(),
-      });
+      }).eq("id", share.id);
+      if (error) throw error;
       setIsWatched(true);
       setShowLogModal(false);
       setShowContextMenu(false);
@@ -489,7 +470,7 @@ export default function ShareModal({
                                 : "bg-slate-100 text-slate-800"
                           }`}
                         >
-                          <p className="font-semibold">{reply.user.name}</p>
+                          <div className="flex items-center justify-between gap-2"><p className="min-w-0 truncate font-semibold">{reply.user.name}</p>{!isMine && <ReportMenu targetType="share_comment" targetId={reply.id} targetLabel={reply.content} inlineAction />}</div>
                           <p className="mt-1 whitespace-pre-wrap leading-6">{reply.content}</p>
                         </div>
                         {isMine && (

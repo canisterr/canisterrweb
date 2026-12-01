@@ -1,6 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getAuth } from "firebase-admin/auth";
-import { getFirebaseAdminApp } from "@/lib/firebase-admin";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { ensureUserProfileRecord } from "@/lib/server-user-profile";
 
 type EnsureProfileBody = {
@@ -21,14 +20,14 @@ export async function POST(request: NextRequest) {
 
   const idToken = body.idToken?.trim();
   if (!idToken) {
-    return NextResponse.json({ error: "Missing Firebase ID token." }, { status: 400 });
+    return NextResponse.json({ error: "Missing Supabase access token." }, { status: 400 });
   }
 
   try {
-    const auth = getAuth(getFirebaseAdminApp());
-    const decodedToken = await auth.verifyIdToken(idToken);
+    const { data, error } = await createAdminClient().auth.getUser(idToken);
+    if (error || !data.user) return NextResponse.json({ error: "Invalid or expired access token." }, { status: 401 });
     const user = await ensureUserProfileRecord({
-      uid: decodedToken.uid,
+      uid: data.user.id,
       preferredName: body.name,
     });
 

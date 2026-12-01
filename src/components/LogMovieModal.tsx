@@ -116,7 +116,6 @@ export default function LogMovieModal({
   const [reviewDraft, setReviewDraft] = useState("");
   const [showReviewEditor, setShowReviewEditor] = useState(false);
   const [containsSpoiler, setContainsSpoiler] = useState(false);
-  const [ticketImageUrl, setTicketImageUrl] = useState<string | null>(null);
   const [tvSeasons, setTvSeasons] = useState<TVMazeSeason[]>([]);
   const [tvEpisodes, setTvEpisodes] = useState<TVMazeEpisode[]>([]);
   const [tvLogMode, setTvLogMode] = useState<"show" | "episode">("show");
@@ -327,7 +326,6 @@ export default function LogMovieModal({
       setNotes(existingLog.notes || "");
       setReviewDraft(existingLog.notes || "");
       setContainsSpoiler(Boolean(existingLog.contains_spoiler));
-      setTicketImageUrl(existingLog.ticket_image_url || null);
 
       const existingContext = (existingLog.context_log || {}) as Record<string, unknown>;
       setShowContextLog(false);
@@ -345,7 +343,6 @@ export default function LogMovieModal({
       setSelectedSeasonScope(typeof existingLog.season === "number" ? String(existingLog.season) : "all");
       setSelectedEpisodeId(typeof existingLog.episode === "number" ? String(existingLog.episode) : "");
     } else {
-      setTicketImageUrl(null);
       setWatchedDate(new Date().toISOString().split("T")[0]);
       setReaction(null);
       setNotes("");
@@ -440,7 +437,6 @@ export default function LogMovieModal({
           notes,
           contains_spoiler: containsSpoiler,
           mood: mood || undefined,
-          ticket_image_url: ticketImageUrl || null,
           context_log: Object.keys(contextLog || {}).length > 0 ? (contextLog as MovieLog["context_log"]) : {},
           season: contentType === "tv" && tvLogMode === "episode" ? selectedSeasonNumber : undefined,
           episode:
@@ -468,7 +464,6 @@ export default function LogMovieModal({
           notes,
           contains_spoiler: containsSpoiler,
           mood: mood || undefined,
-          ticket_image_url: ticketImageUrl || null,
           context_log: updates.context_log || {},
         } as MovieLogWithContent);
       } else {
@@ -481,7 +476,6 @@ export default function LogMovieModal({
           notes,
           mood || undefined,
           contextLog,
-          ticketImageUrl,
           undefined,
           contentType === "tv" && tvLogMode === "episode" ? selectedSeasonNumber : undefined,
           contentType === "tv"

@@ -2,9 +2,8 @@
 
 import { useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
-import { signOut as firebaseSignOut } from "firebase/auth";
-import { ref, update } from "firebase/database";
-import { auth, db } from "@/lib/firebase";
+import { signOut } from "@/lib/auth";
+import { createClient } from "@/lib/supabase/client";
 import { useCurrentUser } from "@/components/CurrentUserProvider";
 import type { SettingsData } from "@/lib/settings";
 
@@ -43,10 +42,8 @@ export function useSettingsUser() {
     setCurrentSettings(nextSettings);
 
     try {
-      await update(ref(db, `users/${user.id}`), {
-        settings: nextSettings,
-        settings_updated_at: new Date().toISOString(),
-      });
+      const { error } = await createClient().from("users").update({ settings: nextSettings }).eq("id", user.id);
+      if (error) throw error;
     } catch (error) {
       console.error("Error saving settings:", error);
       settingsRef.current = previousSettings;
@@ -71,7 +68,7 @@ export function useSettingsUser() {
   };
 
   const handleSignOut = async () => {
-    await firebaseSignOut(auth);
+    await signOut();
     router.push("/auth/login");
   };
 

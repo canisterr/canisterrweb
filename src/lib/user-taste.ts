@@ -1,5 +1,4 @@
-import { db } from "@/lib/firebase";
-import { ref, set, get, push, remove, query, orderByChild, equalTo, update } from "firebase/database";
+import { createClient } from "@/lib/supabase/client";
 import { UserTaste, UserTasteWithContent, Content, MovieReactionValue } from "@/types";
 import { getMovieDetails } from "./tmdb";
 import { getShowDetails } from "./tvmaze";
@@ -13,21 +12,14 @@ export async function addToUserTaste(
   contentType: "movie" | "tv",
   reaction?: MovieReactionValue
 ): Promise<UserTaste> {
-  const tasteRef = push(ref(db, "user_tastes"));
-  const tasteId = tasteRef.key;
-
-  if (!tasteId) throw new Error("Failed to generate taste ID");
-
-  const newTaste: UserTaste = {
-    id: tasteId,
+  const { data, error } = await createClient().from("user_tastes").insert({
     user_id: userId,
     content_id: contentId,
     content_type: contentType,
     ...(reaction === undefined ? {} : { reaction }),
-    added_at: new Date().toISOString(),
-  };
-
-  await set(tasteRef, newTaste);
+  }).select("*").single();
+  if (error) throw error;
+  const newTaste = data as unknown as UserTaste;
   triggerTasteSignatureRefresh(userId);
   return newTaste;
 }
@@ -49,21 +41,9 @@ function triggerTasteSignatureRefresh(userId: string): void {
 export async function getUserTasteProfile(userId: string): Promise<UserTasteWithContent[]> {
   try {
     console.log("getUserTasteProfile: Fetching tastes for user:", userId);
-    const tastesRef = ref(db, "user_tastes");
-    const snapshot = await get(tastesRef);
-
-    if (!snapshot.exists()) {
-      console.log("getUserTasteProfile: No tastes found");
-      return [];
-    }
-
-    const allTastes = snapshot.val();
-    console.log("getUserTasteProfile: Total tastes in DB:", Object.keys(allTastes).length);
-    
-    const userTastes = Object.values(allTastes).filter(
-      (taste: any) => taste.user_id === userId
-    ) as UserTaste[];
-    
+    const { data, error } = await createClient().from("user_tastes").select("*").eq("user_id", userId).order("added_at", { ascending: false });
+    if (error) throw error;
+    const userTastes = (data || []) as unknown as UserTaste[];
     console.log("getUserTasteProfile: Found", userTastes.length, "tastes for user");
 
     // Enrich with content details
@@ -116,14 +96,13 @@ export async function getUserTasteProfile(userId: string): Promise<UserTasteWith
  * Remove movie/show from user's taste profile
  */
 export async function removeFromUserTaste(tasteId: string): Promise<void> {
-  const tasteRef = ref(db, `user_tastes/${tasteId}`);
-  const snapshot = await get(tasteRef);
-  const userId = snapshot.exists() ? (snapshot.val() as UserTaste).user_id : null;
+  const supabase = createClient();
+  const { data } = await supabase.from("user_tastes").select("user_id").eq("id", tasteId).maybeSingle();
+  const { error } = await supabase.from("user_tastes").delete().eq("id", tasteId);
+  if (error) throw error;
 
-  await remove(tasteRef);
-
-  if (userId) {
-    triggerTasteSignatureRefresh(userId);
+  if (data?.user_id) {
+    triggerTasteSignatureRefresh(data.user_id);
   }
 }
 
@@ -142,7 +121,7 @@ export async function hasMinimumTaste(userId: string): Promise<boolean> {
 
 
 export async function setUserTasteReaction(tasteId: string, reaction: MovieReactionValue): Promise<void> {
-  await update(ref(db, `user_tastes/${tasteId}`), { reaction });
-  const snapshot = await get(ref(db, `user_tastes/${tasteId}`));
-  if (snapshot.exists()) triggerTasteSignatureRefresh((snapshot.val() as UserTaste).user_id);
+  const { data, error } = await createClient().from("user_tastes").update({ reaction }).eq("id", tasteId).select("user_id").maybeSingle();
+  if (error) throw error;
+  if (data?.user_id) triggerTasteSignatureRefresh(data.user_id);
 }

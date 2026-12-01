@@ -3,12 +3,11 @@
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useParams, usePathname, useRouter, useSearchParams } from "next/navigation";
-import { onAuthStateChanged } from "firebase/auth";
-import { get, ref } from "firebase/database";
+import { subscribeToSupabaseAuthChanges } from "@/lib/supabase/auth-listener";
 import { ArrowLeft, Plus } from "lucide-react";
 import PageLayout from "@/components/PageLayout";
 import LogMovieModal from "@/components/LogMovieModal";
-import { auth, db } from "@/lib/firebase";
+import { getUserProfile } from "@/lib/users";
 import { signOut as authSignOut } from "@/lib/auth";
 import { type ShowDetails } from "@/lib/tvmaze";
 import { getSeasonEpisodes, getShowSeasons, type TVMazeEpisode, type TVMazeSeason } from "@/lib/tvmaze-seasons";
@@ -41,21 +40,20 @@ export default function TvSeasonPage() {
   const [showLogMovieModal, setShowLogMovieModal] = useState(false);
 
   useEffect(() => {
-    const unsubscribe = onAuthStateChanged(auth, async (firebaseUser) => {
-      if (!firebaseUser) {
+    const unsubscribe = subscribeToSupabaseAuthChanges(async (signedInUser) => {
+      if (!signedInUser) {
         setUser(null);
         return;
       }
 
       try {
-        const userSnapshot = await get(ref(db, `users/${firebaseUser.uid}`));
-        const userData = userSnapshot.val();
+        const userData = await getUserProfile(signedInUser.id);
         const currentUser: User = {
-          id: userData?.id || firebaseUser.uid,
-          username: userData?.username || firebaseUser.email?.split("@")[0] || "user",
-          name: userData?.name || firebaseUser.displayName || "User",
+          id: userData?.id || signedInUser.id,
+          username: userData?.username || signedInUser.email?.split("@")[0] || "user",
+          name: userData?.name || signedInUser.user_metadata?.name || "User",
           avatar_url: userData?.avatar_url || null,
-          created_at: userData?.createdAt || new Date().toISOString(),
+          created_at: userData?.created_at || new Date().toISOString(),
         };
 
         setUser(currentUser);

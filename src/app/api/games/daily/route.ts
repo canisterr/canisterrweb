@@ -1,7 +1,6 @@
 import { NextResponse } from "next/server";
 import { NextRequest } from "next/server";
-import { getAuth } from "firebase-admin/auth";
-import { getFirebaseAdminApp, getFirebaseAdminDatabase } from "@/lib/firebase-admin";
+import { getSupabaseGameDatabase, getSupabaseGameUserId } from "@/lib/games/supabase-db";
 import { expandGameCategoryCatalogue } from "@/lib/games/category-catalogue";
 import { buildRevealClues, classifyGameTitle, GAME_CATEGORIES, hasDocumentaryGenre, isDocumentaryGameTitle, normalizeGameAnswer, utcGameDate, type GameCategoryId, type GameTitle, type PublicDailyGame } from "@/lib/games/types";
 import { ensureProductionCompanies } from "@/lib/games/production-companies";
@@ -102,11 +101,10 @@ function createMissingDailyGames(titles: GameTitle[], category: GameCategoryId, 
   return { reveal, connection };
 }
 
-async function ensureCategoryPuzzles(db: ReturnType<typeof getFirebaseAdminDatabase>, date: string, category: GameCategoryId, allDaily: Record<string, unknown> | null, current: Record<string, unknown> | null, recentlyUsedIds: Set<number>) {
+async function ensureCategoryPuzzles(db: ReturnType<typeof getSupabaseGameDatabase>, date: string, category: GameCategoryId, catalogueTitles: GameTitle[], allDaily: Record<string, unknown> | null, current: Record<string, unknown> | null, recentlyUsedIds: Set<number>) {
   const currentReveal = current?.reveal && typeof current.reveal === "object" ? current.reveal as Record<string, unknown> : null;
   const currentConnection = current?.connection && typeof current.connection === "object" ? current.connection as Record<string, unknown> : null;
-  const catalogue = await db.ref("games/catalogue").get();
-  let titles = Object.values((catalogue.val() || {}) as Record<string, GameTitle>);
+  let titles = catalogueTitles;
   if (currentReveal && currentReveal.clueVersion !== 2 && currentReveal.answerMediaType === "movie") {
     const answerId = typeof currentReveal.answerTmdbId === "number" ? currentReveal.answerTmdbId : null;
     const selectedTitle = titles.find((title) => title.tmdbId === answerId);
@@ -220,55 +218,52 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ error: "Unknown cinema language." }, { status: 400 });
     }
     const date = utcGameDate();
-    const db = getFirebaseAdminDatabase();
+    const db = getSupabaseGameDatabase();
     const token = request.headers.get("authorization")?.match(/^Bearer\s+(.+)$/i)?.[1];
-    let uid: string | null = null;
-    if (token) {
-      try { uid = (await getAuth(getFirebaseAdminApp()).verifyIdToken(token)).uid; } catch { uid = null; }
-    }
+    const uid = await getSupabaseGameUserId(token || null);
     const guestId = request.nextUrl.searchParams.get("sessionId");
     const owner = uid ? `users/${uid}` : guestId && /^[a-zA-Z0-9_-]{12,64}$/.test(guestId) ? `guests/${guestId}` : null;
-    let [snapshot, sessionsSnapshot, streaksSnapshot, cooldownSnapshot] = await Promise.all([
+    let [snapshot, sessionsSnapshot, streaksSnapshot, cooldownSnapshot, catalogueSnapshot] = await Promise.all([
       db.ref(`games/daily/${date}`).get(),
       owner ? db.ref(`games/sessions/${owner}/${date}`).get() : Promise.resolve(null),
       owner ? db.ref(`games/streaks/${owner}`).get() : Promise.resolve(null),
       db.ref("games/movieCooldown").get(),
+      db.ref("games/catalogue").get(),
     ]);
     let needsLocalBootstrap = !snapshot.exists();
     if (process.env.NODE_ENV === "development" && !needsLocalBootstrap) {
-      const catalogueSnapshot = await db.ref("games/catalogue").get();
       needsLocalBootstrap = Object.keys(catalogueSnapshot.val() || {}).length < 30;
     }
     if (needsLocalBootstrap && process.env.NODE_ENV === "development") {
       try {
         await bootstrapLocalGames(date, request.url);
-        [snapshot, sessionsSnapshot, streaksSnapshot, cooldownSnapshot] = await Promise.all([
+        [snapshot, sessionsSnapshot, streaksSnapshot, cooldownSnapshot, catalogueSnapshot] = await Promise.all([
           db.ref(`games/daily/${date}`).get(),
           owner ? db.ref(`games/sessions/${owner}/${date}`).get() : Promise.resolve(null),
           owner ? db.ref(`games/streaks/${owner}`).get() : Promise.resolve(null),
           db.ref("games/movieCooldown").get(),
+          db.ref("games/catalogue").get(),
         ]);
       } catch {
-        return NextResponse.json({ error: "Today’s games could not be prepared. Check the TMDB and Firebase server settings." }, { status: 503 });
+        return NextResponse.json({ error: "Today’s games could not be prepared. Check the TMDB and Supabase server settings." }, { status: 503 });
       }
     }
+    let stored = snapshot.val() as Record<string, Record<string, unknown>> | null;
     if (requestedCategory) {
-      const current = (snapshot.child(requestedCategory).val() || null) as Record<string, unknown> | null;
+      const current = (stored?.[requestedCategory] || null) as Record<string, unknown> | null;
       try {
-        await ensureCategoryPuzzles(db, date, requestedCategory as GameCategoryId, snapshot.val() as Record<string, unknown> | null, current, activeGameMovieIds(cooldownSnapshot.val()));
-        snapshot = await db.ref(`games/daily/${date}`).get();
+        const ensured = await ensureCategoryPuzzles(db, date, requestedCategory as GameCategoryId, Object.values((catalogueSnapshot.val() || {}) as Record<string, GameTitle>), stored, current, activeGameMovieIds(cooldownSnapshot.val()));
+        if (ensured) stored = { ...(stored || {}), [requestedCategory]: ensured };
       } catch {
         // Existing daily puzzles remain playable when TMDB cannot refresh this category.
       }
     }
-    const stored = snapshot.val() as Record<string, Record<string, unknown>> | null;
     const currentDayMovieIds = movieIdsUsedByDailyGames(stored);
     const activeCooldownIds = activeGameMovieIds(cooldownSnapshot.val());
     const unrecordedMovieIds = [...currentDayMovieIds].filter((id) => !activeCooldownIds.has(id));
     if (unrecordedMovieIds.length) {
       await db.ref("games/movieCooldown").transaction((current: Record<string, number> | null) => recordGameMovieUse(current, unrecordedMovieIds));
     }
-    const catalogueSnapshot = await db.ref("games/catalogue").get();
     const catalogueTitles = Object.values((catalogueSnapshot.val() || {}) as Record<string, GameTitle>);
     const documentaryIds = new Set(catalogueTitles.filter(isDocumentaryGameTitle).map((title) => title.tmdbId));
     const documentaryNames = new Set(catalogueTitles.filter(isDocumentaryGameTitle).map((title) => normalizeGameAnswer(title.title)));

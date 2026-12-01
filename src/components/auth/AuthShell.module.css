@@ -1,0 +1,247 @@
+.authPage {
+  min-height: 100dvh;
+  background: #050504;
+  color: #f5f0de;
+}
+
+.authLayout {
+  display: grid;
+  min-height: 100dvh;
+  grid-template-columns: min(max(480px, 66.6667dvh), calc(100vw - 410px)) minmax(410px, 1fr);
+  background: radial-gradient(ellipse at 32% 45%, rgba(72, 32, 13, .17), transparent 42%), #050504;
+}
+
+.authShowcase {
+  position: sticky;
+  top: 0;
+  display: flex;
+  height: 100dvh;
+  min-height: 720px;
+  flex-direction: column;
+  justify-content: center;
+  padding: 30px clamp(32px, 7vw, 110px);
+  overflow: visible;
+}
+
+.desktopPoster { position: absolute; inset: 0; display: block; width: 100%; height: 100%; object-fit: cover; object-position: center; }
+.desktopPosterShade { position: absolute; inset: 0; background: linear-gradient(90deg, rgba(0, 0, 0, .25), transparent 45%, rgba(0, 0, 0, .36)); }
+
+.authWordmark {
+  position: absolute;
+  top: max(38px, env(safe-area-inset-top));
+  left: clamp(32px, 7vw, 110px);
+  display: inline-flex;
+  align-items: center;
+  gap: 11px;
+  color: #f5f0de;
+  font-size: clamp(27px, 3vw, 38px);
+  font-weight: 800;
+  letter-spacing: -.075em;
+  line-height: 1;
+  text-decoration: none;
+}
+.desktopPoster, .desktopPosterShade { display: none; }
+
+.authWordmark img { width: 44px; height: 44px; object-fit: contain; }
+.authWordmarkText,
+.authWordmarkText > span { color: #f5f0de; }
+
+.posterStage {
+  position: relative;
+  top: clamp(28px, 5vh, 54px);
+  width: min(100%, 690px);
+  height: clamp(275px, 44vh, 440px);
+  flex: 0 0 auto;
+  align-self: center;
+  margin: 10px auto 25px;
+  overflow: hidden;
+  isolation: isolate;
+}
+
+.posterStage::before {
+  position: absolute;
+  z-index: -1;
+  inset: 10% 8%;
+  background: radial-gradient(ellipse, rgba(218, 98, 26, .22), transparent 68%);
+  content: "";
+  filter: blur(18px);
+}
+
+.posterOrbit,
+.posterOrbitLower {
+  position: absolute;
+  left: -20%;
+  width: 145%;
+  height: 58%;
+  border: 1px solid rgba(255, 101, 14, .84);
+  border-right-color: transparent;
+  border-left-color: transparent;
+  border-radius: 50%;
+  box-shadow: 0 0 18px rgba(255, 91, 0, .18);
+  transform: rotate(-13deg);
+}
+
+.posterOrbit { top: 6%; }
+.posterOrbitLower { bottom: 1%; }
+
+.posterFan {
+  position: absolute;
+  inset: 9% 5% 8%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  perspective: 900px;
+}
+
+.posterCard {
+  position: absolute;
+  width: 21%;
+  aspect-ratio: 2 / 3;
+  overflow: hidden;
+  border: 1px solid rgba(245, 239, 217, .22);
+  border-radius: 15px;
+  background: #151310;
+  box-shadow: 0 20px 38px rgba(0, 0, 0, .65);
+  transform-origin: 50% 80%;
+}
+
+.posterCard img { object-fit: cover; }
+.poster1 { z-index: 1; left: 1%; transform: translateY(13%) rotate(-13deg) scale(.82); }
+.poster2 { z-index: 2; left: 18%; transform: translateY(-1%) rotate(-8deg) scale(.92); }
+.poster3 { z-index: 3; right: 17%; transform: translateY(0) rotate(8deg) scale(.92); }
+.poster4 { z-index: 1; right: 0; transform: translateY(14%) rotate(13deg) scale(.82); }
+.posterFeatured { z-index: 5; left: 38%; width: 27%; transform: translateY(-2%) rotate(1deg) scale(1.12); }
+
+.showcaseCopy { position: relative; top: clamp(28px, 5vh, 54px); z-index: 6; margin-top: clamp(24px, 4vh, 48px); text-align: center; }
+.showcaseCopy h1 {
+  margin: 0;
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: clamp(34px, 4vw, 55px);
+  font-weight: 400;
+  letter-spacing: -.045em;
+  line-height: 1.07;
+}
+.showcaseCopy h1 em { color: #ff6b12; font-weight: 400; }
+.showcaseCopy p {
+  margin: 22px 0 0;
+  color: #f5f0de;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: .28em;
+}
+.showcaseCopy p span { padding-inline: 9px; color: #ff6b12; }
+.artworkCredit {
+  position: absolute;
+  right: 24px;
+  bottom: max(18px, env(safe-area-inset-bottom));
+  left: 24px;
+  margin: 0;
+  color: rgba(245, 239, 217, .42);
+  font-size: 9px;
+  text-align: center;
+}
+
+.authFormPanel {
+  display: flex;
+  min-height: 100dvh;
+  flex-direction: column;
+  justify-content: center;
+  border-left: 1px solid rgba(245, 239, 217, .1);
+  padding: 56px clamp(30px, 6vw, 88px);
+  background: rgba(9, 9, 8, .72);
+}
+
+.formWordmark { display: none; }
+.accountTabs {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 5px;
+  margin: 0 auto 32px;
+  padding: 4px;
+  border: 1px solid rgba(245, 239, 217, .14);
+  border-radius: 999px;
+  background: #151513;
+  text-align: center;
+  font-size: 14px;
+  font-weight: 650;
+}
+.accountTabs a {
+  border-radius: 999px;
+  padding: 11px 22px;
+  color: rgba(245, 239, 217, .62);
+  text-decoration: none;
+  transition: background .18s ease, color .18s ease;
+}
+.accountTabs a[aria-current="page"] { background: #ff6b12; color: #100b07; }
+.accountTabs a:hover { color: #fff; }
+.authForm { width: min(100%, 520px); align-self: center; }
+
+@media (min-width: 761px) {
+  .authShowcase { justify-content: flex-start; padding: 0; }
+  .desktopPoster, .desktopPosterShade { display: block; }
+  .desktopPoster { display: block; }
+  .authWordmark, .posterStage, .showcaseCopy, .artworkCredit { display: none; }
+  .authFormPanel { position: relative; }
+  .formWordmark { position: absolute; top: 112px; left: 50%; display: flex; align-items: center; gap: 14px; font-size: 40px; font-weight: 850; letter-spacing: -.055em; transform: translateX(-50%); }
+  .accountTabs { display: grid; width: min(100%, 320px); margin: 0 auto 26px; }
+}
+
+@media (max-width: 760px) {
+  .authLayout { display: flex; flex-direction: column; }
+  .authShowcase {
+    position: relative;
+    top: auto;
+    height: auto;
+    min-height: 0;
+    padding: max(20px, env(safe-area-inset-top)) 24px 20px;
+  }
+  .authWordmark { position: static; align-self: flex-start; gap: 8px; font-size: 27px; }
+  .desktopPoster, .desktopPosterShade { display: none; }
+  .authWordmark { display: inline-flex; }
+  .posterStage, .showcaseCopy, .artworkCredit { display: block; }
+  .authWordmark img { width: 35px; height: 35px; }
+  .posterStage { top: 0; width: calc(100% + 48px); height: clamp(155px, 24vh, 215px); margin: 20px -24px 8px; }
+  .posterCard { border-radius: 10px; }
+  .posterFeatured { width: 26%; }
+  .showcaseCopy { top: 0; margin-top: 24px; }
+  .showcaseCopy h1 { font-size: clamp(29px, 7.2vw, 37px); }
+  .showcaseCopy p { margin-top: 13px; font-size: 9px; letter-spacing: .22em; }
+  .showcaseCopy p span { padding-inline: 5px; }
+  .artworkCredit { display: none; }
+  .authFormPanel {
+    min-height: auto;
+    flex: 1;
+    margin-top: 16px;
+    border: 0;
+    padding: 16px 26px max(32px, env(safe-area-inset-bottom));
+    background: transparent;
+  }
+  .formWordmark { display: none; }
+  .accountTabs { width: min(100%, 430px); margin-bottom: 22px; }
+}
+
+.pwaAuthPage .authLayout { display: flex; flex-direction: column; }
+.pwaAuthPage .authShowcase { position: relative; top: auto; height: auto; min-height: 0; justify-content: flex-start; padding: max(20px, env(safe-area-inset-top)) 24px 20px; overflow: visible; }
+.pwaAuthPage .desktopPoster, .pwaAuthPage .desktopPosterShade { display: none; }
+.pwaAuthPage .authWordmark { position: static; display: inline-flex; align-self: flex-start; gap: 8px; font-size: 27px; }
+.pwaAuthPage .authWordmark img { width: 35px; height: 35px; }
+.pwaAuthPage .posterStage { top: 0; display: block; width: calc(100% + 48px); height: clamp(155px, 24vh, 215px); margin: 20px -24px 8px; }
+.pwaAuthPage .showcaseCopy { top: 0; display: block; margin-top: 24px; }
+.pwaAuthPage .showcaseCopy h1 { font-size: clamp(29px, 7.2vw, 37px); }
+.pwaAuthPage .showcaseCopy p { margin-top: 13px; font-size: 9px; letter-spacing: .22em; }
+.pwaAuthPage .showcaseCopy p span { padding-inline: 5px; }
+.pwaAuthPage .artworkCredit { display: none; }
+.pwaAuthPage .authFormPanel { min-height: auto; flex: 1; margin-top: 16px; border: 0; padding: 16px 26px max(32px, env(safe-area-inset-bottom)); background: transparent; }
+.pwaAuthPage .formWordmark { display: none; }
+.pwaAuthPage .accountTabs { display: grid; width: min(100%, 430px); margin-bottom: 22px; }
+
+@media (max-width: 380px) {
+  .posterStage { height: 150px; }
+  .showcaseCopy h1 { font-size: 28px; }
+  .showcaseCopy p { font-size: 8px; }
+  .authFormPanel { padding-inline: 22px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .accountTabs a { transition: none; }
+}

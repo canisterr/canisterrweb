@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getFirebaseAdminDatabase } from "@/lib/firebase-admin";
+import { createAdminClient } from "@/lib/supabase/admin";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -11,7 +11,8 @@ const DEFAULT_POSTER = {
 
 export async function GET() {
   try {
-    const value = (await getFirebaseAdminDatabase().ref("site_settings/login_page_poster").get()).val();
+    const { data: row } = await createAdminClient().from("site_settings").select("value").eq("key", "login_page_poster").maybeSingle();
+    const value = row?.value as { title?: unknown; poster_url?: unknown } | null;
     const title = typeof value?.title === "string" ? value.title : DEFAULT_POSTER.title;
     const poster_url = typeof value?.poster_url === "string" && value.poster_url.startsWith("https://")
       ? value.poster_url

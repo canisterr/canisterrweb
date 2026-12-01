@@ -1,72 +1,58 @@
 import "server-only";
-
 import { unstable_cache } from "next/cache";
-import { getFirebaseAdminDatabase } from "@/lib/firebase-admin";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { getMovieDetails } from "@/lib/tmdb";
 import { getShowDetails } from "@/lib/tvmaze";
 import type { Content, MovieLog, UserTaste, UserTasteWithContent, MovieLogWithContent, User } from "@/types";
 
-function fallbackUser(userId: string): User {
-  return { id: userId, username: userId, name: "User", avatar_url: null, created_at: new Date().toISOString() };
+function fallbackContent(contentId: number, type: "movie" | "tv", date: string) {
+  const common = { id: contentId, title: "Unknown", poster_url: null, genres: [], actors: [], language: null, release_date: null, overview: null, runtime: null, rating: null, created_at: date };
+  return type === "tv" ? { ...common, status: null, type: "tv" } as Content : { ...common, platforms: [], director: null, type: "movie" } as Content;
 }
 
 function contentLookup() {
   const inFlight = new Map<string, Promise<Content | null>>();
-  return (contentType: "movie" | "tv", contentId: number) => {
-    const key = `${contentType}:${contentId}`;
-    let result = inFlight.get(key);
-    if (!result) {
-      result = (contentType === "tv" ? getShowDetails(contentId) : getMovieDetails(contentId))
-        .then((content) => content as Content | null);
-      inFlight.set(key, result);
+  return (type: "movie" | "tv", id: number) => {
+    const key = `${type}:${id}`;
+    let request = inFlight.get(key);
+    if (!request) {
+      request = (type === "tv" ? getShowDetails(id) : getMovieDetails(id)).then((result) => result as Content | null);
+      inFlight.set(key, request);
     }
-    return result;
+    return request;
   };
 }
 
+async function getProfile(db: ReturnType<typeof createAdminClient>, userId: string): Promise<User> {
+  const { data } = await db.from("users").select("id,username,name,avatar_url,created_at").eq("id", userId).maybeSingle();
+  return data ? { id: data.id, username: data.username || userId, name: data.name || data.username || "User", avatar_url: data.avatar_url || null, created_at: data.created_at } : { id: userId, username: userId, name: "User", avatar_url: null, created_at: new Date().toISOString() };
+}
+
 export async function getServerMovieLogs(userId: string): Promise<MovieLogWithContent[]> {
-  const snapshot = await getFirebaseAdminDatabase().ref("movie_logs")
-    .orderByChild("user_id")
-    .equalTo(userId)
-    .get();
-  if (!snapshot.exists()) return [];
-
-  const logs = Object.values(snapshot.val() as Record<string, MovieLog>)
-    .filter((log) => log.user_id === userId && !log.watch_later)
-    .sort((left, right) => Date.parse(right.watched_date || right.created_at) - Date.parse(left.watched_date || left.created_at))
-    .slice(0, 300);
-
+  const db = createAdminClient();
+  const [{ data: rows, error }, user] = await Promise.all([
+    db.from("movie_logs").select("*").eq("user_id", userId).eq("watch_later", false).order("watched_date", { ascending: false }).order("created_at", { ascending: false }).limit(300),
+    getProfile(db, userId),
+  ]);
+  if (error) throw error;
   const getContent = contentLookup();
-  return Promise.all(logs.map(async (log) => {
-    const content = await getContent(log.content_type, log.content_id);
-    return {
-      ...log,
-      content: (content || { id: log.content_id, title: "Unknown", poster_url: null, genres: [], actors: [], language: null, release_date: null, overview: null, runtime: null, rating: null, created_at: log.created_at, type: log.content_type }) as Content,
-      user: fallbackUser(userId),
-    };
-  }));
+  return Promise.all(((rows || []) as MovieLog[]).map(async (log) => ({
+    ...log,
+    content: await getContent(log.content_type, log.content_id) || fallbackContent(log.content_id, log.content_type, log.created_at),
+    user,
+  })));
 }
 
 export async function getServerTasteProfile(userId: string): Promise<UserTasteWithContent[]> {
-  const snapshot = await getFirebaseAdminDatabase().ref("user_tastes")
-    .orderByChild("user_id")
-    .equalTo(userId)
-    .get();
-  if (!snapshot.exists()) return [];
-
-  const tastes = Object.values(snapshot.val() as Record<string, UserTaste>)
-    .filter((taste) => taste.user_id === userId)
-    .sort((left, right) => Date.parse(right.added_at) - Date.parse(left.added_at));
-
+  const db = createAdminClient();
+  const { data: rows, error } = await db.from("user_tastes").select("*").eq("user_id", userId).order("added_at", { ascending: false });
+  if (error) throw error;
   const getContent = contentLookup();
-  return Promise.all(tastes.map(async (taste) => {
-    const content = await getContent(taste.content_type, taste.content_id);
-    return {
-      ...taste,
-      content: (content || { id: taste.content_id, title: "Unknown", poster_url: null, genres: [], actors: [], language: null, release_date: null, overview: null, runtime: null, rating: null, created_at: taste.added_at, type: taste.content_type }) as Content,
-    };
-  }));
+  return Promise.all(((rows || []) as UserTaste[]).map(async (taste) => ({
+    ...taste,
+    content: await getContent(taste.content_type, taste.content_id) || fallbackContent(taste.content_id, taste.content_type, taste.added_at),
+  })));
 }
 
-export const getCachedServerMovieLogs = unstable_cache(getServerMovieLogs, ["movie-dna-logs-v1"], { revalidate: 120 });
-export const getCachedServerTasteProfile = unstable_cache(getServerTasteProfile, ["movie-dna-tastes-v1"], { revalidate: 120 });
+export const getCachedServerMovieLogs = unstable_cache(getServerMovieLogs, ["movie-dna-logs-v2"], { revalidate: 120 });
+export const getCachedServerTasteProfile = unstable_cache(getServerTasteProfile, ["movie-dna-tastes-v2"], { revalidate: 120 });

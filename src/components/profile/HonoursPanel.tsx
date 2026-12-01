@@ -2,8 +2,8 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Pin } from "lucide-react";
-import { onAuthStateChanged } from "firebase/auth";
-import { auth } from "@/lib/firebase";
+import { subscribeToSupabaseAuthChanges } from "@/lib/supabase/auth-listener";
+import { createClient } from "@/lib/supabase/client";
 import { HONOUR_DEFINITIONS, HONOUR_TIERS, type HonourProgress } from "@/lib/honours-engine";
 
 type StoredHonour = HonourProgress & { unlockedAt?: string | null; rarity?: number };
@@ -33,12 +33,12 @@ export default function HonoursPanel({ userId, isOwnProfile }: { userId: string;
   const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
-    const user = auth.currentUser;
-    if (!user) { setLoading(false); setError("Sign in to view Honours."); return; }
+    const { data: { session } } = await createClient().auth.getSession();
+    if (!session) { setLoading(false); setError("Sign in to view Honours."); return; }
     setLoading(true);
     setError(null);
     try {
-      const token = await user.getIdToken();
+      const token = session.access_token;
       const response = isOwnProfile
         ? await fetch("/api/honours", { method: "POST", headers: { Authorization: `Bearer ${token}` }, cache: "no-store" })
         : await fetch(`/api/honours?userId=${encodeURIComponent(userId)}`, { headers: { Authorization: `Bearer ${token}` }, cache: "no-store" });
@@ -52,7 +52,7 @@ export default function HonoursPanel({ userId, isOwnProfile }: { userId: string;
     }
   }, [isOwnProfile, userId]);
 
-  useEffect(() => onAuthStateChanged(auth, () => { void load(); }), [load]);
+  useEffect(() => subscribeToSupabaseAuthChanges(() => { void load(); }), [load]);
 
   const achievements = useMemo(() => HONOUR_DEFINITIONS.map((definition) => {
     const saved = data?.achievements?.[definition.id];
@@ -88,11 +88,11 @@ export default function HonoursPanel({ userId, isOwnProfile }: { userId: string;
       ? currentlyPinned.filter((id) => id !== achievementId)
       : [...currentlyPinned, achievementId];
     if (nextPins.length > 3) return;
-    const user = auth.currentUser;
-    if (!user) return;
+    const { data: { session } } = await createClient().auth.getSession();
+    if (!session) return;
     setSavingPins(true);
     try {
-      const token = await user.getIdToken();
+      const token = session.access_token;
       const response = await fetch("/api/honours", {
         method: "PATCH",
         headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },

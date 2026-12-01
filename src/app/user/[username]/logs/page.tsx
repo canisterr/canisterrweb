@@ -9,7 +9,6 @@ import {
   Calendar,
   ChevronLeft,
   ChevronRight,
-  ImageIcon,
   Pencil,
   RotateCcw,
   Ticket,
@@ -179,7 +178,7 @@ function DiaryLogCard({ log, isRewatch }: { log: MovieLogWithContent; isRewatch:
           <span className="break-words text-balance text-lg font-black leading-[1.02] tracking-[-0.04em] text-[#f7f1e3] sm:text-xl">{log.content.title}</span>
           {getSeasonLabel(log) ? <span className="mt-0.5 text-[10px] font-bold uppercase tracking-[0.22em] text-[#ffb36b]/82">{getSeasonLabel(log)}</span> : null}
           {log.reaction != null ? <span className="mt-1.5 self-start rounded-[0.8rem] border border-white/15 bg-white/5 px-2 py-1 text-[10px] font-semibold uppercase tracking-[0.08em] text-[#f5f0de]">{getReactionLabel(log)}</span> : null}
-          {(hasReview || log.ticket_image_url || isRewatch) ? <span className="mt-1 flex items-center gap-2 text-white/68">{hasReview ? <Pencil className="h-4 w-4" aria-label="Review" /> : null}{log.ticket_image_url ? <ImageIcon className="h-4 w-4" aria-label="Ticket image" /> : null}{isRewatch ? <RotateCcw className="h-4 w-4" aria-label="Rewatch" /> : null}</span> : null}
+          {(hasReview || isRewatch) ? <span className="mt-1 flex items-center gap-2 text-white/68">{hasReview ? <Pencil className="h-4 w-4" aria-label="Review" /> : null}{isRewatch ? <RotateCcw className="h-4 w-4" aria-label="Rewatch" /> : null}</span> : null}
         </span>
         <span className="flex flex-col items-center justify-center border-l border-white/8 px-1 text-[#f5f0de] sm:px-3">
           <span className="text-[0.72rem] font-light italic leading-none text-white/72">{watchedDate.toLocaleDateString("en-US", { month: "short" })}</span>
@@ -206,7 +205,6 @@ function TicketLogCard({ log, isRewatch }: { log: MovieLogWithContent; isRewatch
       <span className="mt-3 flex flex-wrap items-center gap-1 sm:mt-3 sm:gap-1.5">
         {log.reaction != null ? <span className="border-l-2 border-current pl-1.5 text-[9px] font-black uppercase tracking-[0.12em] sm:text-[10px]">{getReactionLabel(log)}</span> : null}
         {hasReview ? <Pencil className="h-3 w-3" aria-label="Review written" /> : null}
-        {log.ticket_image_url ? <ImageIcon className="h-3 w-3" aria-label="Ticket image" /> : null}
         {isRewatch ? <RotateCcw className="h-3 w-3" aria-label="Rewatch" /> : null}
       </span>
       <span className="mt-auto border-t pt-1.5 text-[9px] leading-snug opacity-75 sm:pt-2 sm:text-[10px]" style={{ borderTopColor: accent.foreground === "#101010" ? "rgba(16,16,16,0.14)" : "rgba(248,244,234,0.16)" }}><span className="line-clamp-2">{hasReview ? log.notes : "No review"}</span></span>

@@ -1,40 +1,58 @@
 import { NextResponse } from "next/server";
-import { getFirebaseAdminDatabase } from "@/lib/firebase-admin";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { getAdminIdentity } from "@/lib/admin-auth";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 let cached: { expires: number; value: Record<string, unknown> } | null = null;
 
+async function readAll<T>(query: (from: number, to: number) => PromiseLike<{ data: T[] | null; error: { message: string } | null }>) {
+  const result: T[] = [];
+  for (let from = 0; ; from += 1000) {
+    const { data, error } = await query(from, from + 999);
+    if (error) throw new Error(error.message);
+    result.push(...(data || []));
+    if (!data || data.length < 1000) return result;
+  }
+}
+
 export async function GET(request: Request) {
   if (!await getAdminIdentity(request)) return NextResponse.json({ error: "Admin access required." }, { status: 403 });
   if (cached && cached.expires > Date.now()) return NextResponse.json(cached.value, { headers: { "Cache-Control": "private, max-age=60" } });
   try {
-    const db = getFirebaseAdminDatabase();
-    const [usersSnapshot, logsSnapshot] = await Promise.all([db.ref("users").get(), db.ref("movie_logs").get()]);
-    const users = Object.entries((usersSnapshot.val() || {}) as Record<string, Record<string, unknown>>);
-    const logs = Object.values((logsSnapshot.val() || {}) as Record<string, Record<string, unknown>>).filter((log) => log && log.watch_later !== true && log.watched_date);
-    const since = Date.now() - 30 * 86400000;
+    const db = createAdminClient();
+    const [users, logs] = await Promise.all([
+      readAll((from, to) => db.from("users").select("id,created_at").range(from, to)),
+      readAll((from, to) => db.from("movie_logs").select("user_id,content_type,watched_date,watch_later").eq("watch_later", false).not("watched_date", "is", null).range(from, to)),
+    ]);
+    const since = Date.now() - 30 * 86_400_000;
     const activeIds = new Set<string>();
     const byUser = new Map<string, Set<string>>();
     let movieLogs = 0; let tvLogs = 0;
     for (const log of logs) {
-      const userId = typeof log.user_id === "string" ? log.user_id : "";
-      if (!userId) continue;
-      const timestamp = Date.parse(String(log.watched_date));
-      if (Number.isFinite(timestamp) && timestamp >= since) activeIds.add(userId);
-      const type = log.content_type === "tv" || log.type === "tv" ? "tv" : "movie";
-      if (type === "tv") tvLogs++; else movieLogs++;
-      const set = byUser.get(userId) || new Set<string>(); set.add(type); byUser.set(userId, set);
+      if (!log.user_id) continue;
+      const timestamp = Date.parse(log.watched_date || "");
+      if (Number.isFinite(timestamp) && timestamp >= since) activeIds.add(log.user_id);
+      if (log.content_type === "tv") tvLogs++; else movieLogs++;
+      const types = byUser.get(log.user_id) || new Set<string>();
+      types.add(log.content_type === "tv" ? "tv" : "movie");
+      byUser.set(log.user_id, types);
     }
-    const now = Date.now();
-    const newUsers30d = users.filter(([, user]) => { const date = Date.parse(String(user.created_at || "")); return Number.isFinite(date) && date >= since; }).length;
+    const newUsers30d = users.filter((user) => { const date = Date.parse(user.created_at || ""); return Number.isFinite(date) && date >= since; }).length;
     let movieOnly = 0; let tvOnly = 0; let both = 0; let noLogs = 0;
-    for (const [id] of users) { const types = byUser.get(id); if (!types?.size) noLogs++; else if (types.has("movie") && types.has("tv")) both++; else if (types.has("tv")) tvOnly++; else movieOnly++; }
-    const value = { totals: { users: users.length, newUsers30d, activeUsers30d: activeIds.size, logs: logs.length, movieLogs, tvLogs }, audience: { movieOnly, tvOnly, both, noLogs }, generatedAt: new Date(now).toISOString() };
-    cached = { value, expires: now + 5 * 60 * 1000 };
+    for (const user of users) {
+      const types = byUser.get(user.id);
+      if (!types?.size) noLogs++;
+      else if (types.has("movie") && types.has("tv")) both++;
+      else if (types.has("tv")) tvOnly++;
+      else movieOnly++;
+    }
+    const generatedAt = new Date().toISOString();
+    const value = { totals: { users: users.length, newUsers30d, activeUsers30d: activeIds.size, logs: logs.length, movieLogs, tvLogs }, audience: { movieOnly, tvOnly, both, noLogs }, generatedAt };
+    cached = { value, expires: Date.now() + 5 * 60 * 1000 };
     return NextResponse.json(value, { headers: { "Cache-Control": "private, max-age=60" } });
-  } catch {
+  } catch (error) {
+    console.error("Admin analytics query failed:", error);
     return NextResponse.json({ error: "Could not load analytics." }, { status: 503 });
   }
 }

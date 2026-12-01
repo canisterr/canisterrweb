@@ -1,122 +1,61 @@
 import { NextResponse } from "next/server";
-import { getFirebaseAdminDatabase, getFirebaseAdminMessaging } from "@/lib/firebase-admin";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { fetchTmdb } from "@/lib/tmdb-transport";
-
-type TrackedLog = {
-  id?: string;
-  user_id?: string;
-  content_id?: number;
-  content_type?: string;
-  watch_later?: boolean;
-  release_notify?: boolean;
-  release_date_snapshot?: string | null;
-  title_snapshot?: string;
-  release_reminded_at?: string;
-  release_reminder_claimed_at?: string;
-};
+import { sendWebPushToUser } from "@/lib/web-push-server";
 
 export async function GET(request: Request) {
   const secret = process.env.CRON_SECRET;
-  if (!secret || request.headers.get("authorization") !== `Bearer ${secret}`) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
-
+  if (!secret || request.headers.get("authorization") !== `Bearer ${secret}`) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const db = createAdminClient();
+  const now = new Date();
+  const today = now.toISOString().slice(0, 10);
+  const staleClaim = new Date(now.getTime() - 10 * 60_000).toISOString();
   try {
-    const db = getFirebaseAdminDatabase();
-    const today = new Date().toISOString().slice(0, 10);
-    const snapshot = await db.ref("movie_logs").orderByChild("watch_later").equalTo(true).get();
-    if (!snapshot.exists()) return NextResponse.json({ checked: 0, sent: 0 });
-
-    const due = Object.entries(snapshot.val() as Record<string, TrackedLog>).filter(([, log]) =>
-      log.content_type === "movie" &&
-      log.release_notify === true &&
-      typeof log.user_id === "string" &&
-      typeof log.content_id === "number" &&
-      typeof log.release_date_snapshot === "string" &&
-      /^\d{4}-\d{2}-\d{2}$/.test(log.release_date_snapshot) &&
-      log.release_date_snapshot <= today &&
-      !log.release_reminded_at
-    );
-
+    const { data: due, error } = await db.from("movie_logs")
+      .select("id,user_id,content_id,release_date_snapshot,title_snapshot")
+      .eq("content_type", "movie").eq("watch_later", true).eq("release_notify", true)
+      .lte("release_date_snapshot", today).is("release_reminded_at", null)
+      .or(`release_reminder_claimed_at.is.null,release_reminder_claimed_at.lt.${staleClaim}`).limit(500);
+    if (error) throw error;
     let sent = 0;
-    for (const [logId] of due) {
-      const logRef = db.ref(`movie_logs/${logId}`);
+    for (const log of due || []) {
       const claimedAt = new Date().toISOString();
-      const claim = await logRef.transaction((current: TrackedLog | null) => {
-        if (!current?.watch_later || !current.release_notify || current.release_reminded_at) return;
-        if (!current.release_date_snapshot || current.release_date_snapshot > today) return;
-        if (current.release_reminder_claimed_at &&
-          Date.now() - new Date(current.release_reminder_claimed_at).getTime() < 10 * 60 * 1000) return;
-        return { ...current, release_reminder_claimed_at: claimedAt };
-      });
-      if (!claim.committed) continue;
-
-      const log = claim.snapshot.val() as TrackedLog;
-      const userId = log.user_id;
-      const movieId = log.content_id;
-      if (!userId || typeof movieId !== "number") continue;
-
+      const { data: claim, error: claimError } = await db.from("movie_logs").update({ release_reminder_claimed_at: claimedAt })
+        .eq("id", log.id).is("release_reminded_at", null)
+        .or(`release_reminder_claimed_at.is.null,release_reminder_claimed_at.lt.${staleClaim}`).select("id,user_id,content_id,release_date_snapshot,title_snapshot").maybeSingle();
+      if (claimError) throw claimError;
+      if (!claim) continue;
       try {
-        // Release dates can move after a film is tracked. Confirm the date on
-        // the day it becomes due before telling the user it is out.
+        const movieId = Number(claim.content_id);
         const movieResponse = await fetchTmdb(`movie/${movieId}`, undefined, { cache: "no-store" });
         if (movieResponse.ok) {
           const currentMovie = await movieResponse.json() as { release_date?: string };
           if (currentMovie.release_date && /^\d{4}-\d{2}-\d{2}$/.test(currentMovie.release_date) && currentMovie.release_date > today) {
-            await logRef.update({ release_date_snapshot: currentMovie.release_date, release_reminder_claimed_at: null });
+            await db.from("movie_logs").update({ release_date_snapshot: currentMovie.release_date, release_reminder_claimed_at: null }).eq("id", claim.id);
             continue;
           }
         }
-
-        const title = log.title_snapshot?.trim() || "A tracked movie";
-        const notificationId = `release-${movieId}`;
-        await db.ref(`notifications/${userId}/${notificationId}`).set({
+        const title = claim.title_snapshot?.trim() || "A tracked movie";
+        const notificationId = `release-${claim.id}`;
+        const { error: notificationError } = await db.from("notifications").upsert({
+          id: notificationId,
+          user_id: claim.user_id,
+          from_user_id: null,
           type: "release_reminder",
-          contentId: movieId,
-          contentType: "movie",
-          title,
-          createdAt: claimedAt,
-          seen: false,
-        });
-
-        const [userSnapshot, tokensSnapshot] = await Promise.all([
-          db.ref(`users/${userId}/settings/notifications/pushNotifications`).get(),
-          db.ref(`users/${userId}/push_tokens`).get(),
-        ]);
-        if (userSnapshot.val() === true && tokensSnapshot.exists()) {
-          const tokens = Object.values(tokensSnapshot.val() as Record<string, { token?: string }>)
-            .map((entry) => entry.token?.trim())
-            .filter((token): token is string => Boolean(token));
-          if (tokens.length) {
-            try {
-              await getFirebaseAdminMessaging().sendEachForMulticast({
-                tokens,
-                data: {
-                  title: `${title} is out today`,
-                  body: "The movie you tracked has reached its release date.",
-                  url: `/movie/${movieId}`,
-                  link: `/movie/${movieId}`,
-                  tag: notificationId,
-                  notificationId,
-                  type: "release_reminder",
-                },
-                webpush: { fcmOptions: { link: `/movie/${movieId}` } },
-              });
-            } catch (error) {
-              console.warn("Release reminder push failed; in-app notification was saved:", logId, error);
-            }
-          }
-        }
-
-        await logRef.update({ release_reminded_at: claimedAt, release_reminder_claimed_at: null });
+          data: { contentId: movieId, contentType: "movie", title },
+          created_at: claimedAt,
+        }, { onConflict: "id" });
+        if (notificationError) throw notificationError;
+        await sendWebPushToUser(claim.user_id, { title: `${title} is out today`, body: "The movie you tracked has reached its release date.", url: `/movie/${movieId}`, tag: notificationId, type: "release_reminder" });
+        const { error: finishError } = await db.from("movie_logs").update({ release_reminded_at: claimedAt, release_reminder_claimed_at: null }).eq("id", claim.id);
+        if (finishError) throw finishError;
         sent += 1;
-      } catch (error) {
-        await logRef.update({ release_reminder_claimed_at: null });
-        console.error("Release reminder failed:", logId, error);
+      } catch (itemError) {
+        await db.from("movie_logs").update({ release_reminder_claimed_at: null }).eq("id", claim.id);
+        console.error("Release reminder failed:", claim.id, itemError);
       }
     }
-
-    return NextResponse.json({ checked: due.length, sent });
+    return NextResponse.json({ checked: due?.length || 0, sent });
   } catch (error) {
     console.error("Release reminder cron failed:", error);
     return NextResponse.json({ error: "Release reminder check failed." }, { status: 500 });

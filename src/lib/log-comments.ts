@@ -1,15 +1,9 @@
-import { db } from "@/lib/firebase";
-import {
-  ref,
-  get,
-  push,
-  set,
-  remove,
-} from "firebase/database";
+import { createClient } from "@/lib/supabase/client";
 import type { LogComment, LogCommentWithUser, User } from "@/types";
 import { shouldDeliverNotificationToUser } from "./settings";
 import { sendPushNotification } from "./push-notifications";
 import { createFallbackUser, normalizeUserRecord, getUsersByIds } from "./users";
+import { createNotificationForUser } from "./notifications";
 
 function fallbackUser(userId: string): User {
   return createFallbackUser(userId);
@@ -86,23 +80,7 @@ async function createLogCommentNotification(
   try {
     if (!(await shouldDeliverNotificationToUser(userId, type))) return;
 
-    const notificationRef = push(ref(db, `notifications/${userId}`));
-    const now = new Date().toISOString();
-    await set(notificationRef, {
-      type,
-      ref_id: logId,
-      logId,
-      commentId,
-      seen: false,
-      fromUser: {
-        id: fromUser.id,
-        username: fromUser.username,
-        name: fromUser.name,
-        avatar_url: fromUser.avatar_url || null,
-      },
-      created_at: now,
-      createdAt: now,
-    });
+    await createNotificationForUser(userId, type, { ref_id: logId, logId, commentId }, fromUser, `${logId}-${commentId}-${type}`);
 
     const titleByType: Record<typeof type, string> = {
       log_comment: `${fromUser.name} commented on your log`,
@@ -127,23 +105,28 @@ export async function getLogComments(
   logId: string,
   currentUserId?: string
 ): Promise<LogCommentWithUser[]> {
-  const commentsSnapshot = await get(ref(db, `log_comments/${logId}`));
-  if (!commentsSnapshot.exists()) return [];
-
-  const comments = Object.values(commentsSnapshot.val()) as LogComment[];
-  const [likesSnapshot, usersById] = await Promise.all([
-    get(ref(db, `log_comment_likes/${logId}`)),
+  const supabase = createClient();
+  const { data, error } = await supabase.from("log_comments").select("*").eq("log_id", logId).order("created_at", { ascending: true });
+  if (error) throw error;
+  const comments = (data || []) as LogComment[];
+  if (!comments.length) return [];
+  const commentIds = comments.map((comment) => comment.id);
+  const [likesResult, usersById] = await Promise.all([
+    supabase.from("log_comment_likes").select("comment_id,user_id").in("comment_id", commentIds),
     getUsersById(comments.map((comment) => comment.user_id)),
   ]);
-  const likesRaw = likesSnapshot.exists() ? likesSnapshot.val() : {};
+  if (likesResult.error) throw likesResult.error;
+  const likesRaw: Record<string, Record<string, boolean>> = {};
+  for (const like of likesResult.data || []) (likesRaw[like.comment_id] ||= {})[like.user_id] = true;
 
   return nestComments(comments, usersById, likesRaw, currentUserId);
 }
 
 // Cheap count-only read, used when only the number is needed (e.g. feed cards).
 export async function getLogCommentCount(logId: string): Promise<number> {
-  const snapshot = await get(ref(db, `log_comments/${logId}`));
-  return snapshot.exists() ? Object.keys(snapshot.val() || {}).length : 0;
+  const { count, error } = await createClient().from("log_comments").select("id", { count: "exact", head: true }).eq("log_id", logId);
+  if (error) throw error;
+  return count || 0;
 }
 
 export async function createLogComment(
@@ -154,9 +137,7 @@ export async function createLogComment(
   parentId: string | null = null,
   replyOwnerId?: string
 ): Promise<LogComment> {
-  const commentRef = push(ref(db, `log_comments/${logId}`));
-  const commentId = commentRef.key;
-  if (!commentId) throw new Error("Failed to create comment ID");
+  const commentId = crypto.randomUUID();
 
   const now = new Date().toISOString();
   const comment: LogComment = {
@@ -169,7 +150,8 @@ export async function createLogComment(
     updated_at: now,
   };
 
-  await set(commentRef, comment);
+  const { error } = await createClient().from("log_comments").insert(comment);
+  if (error) throw error;
 
   if (logOwnerId !== user.id) {
     await createLogCommentNotification(logOwnerId, "log_comment", logId, user, commentId);
@@ -182,21 +164,25 @@ export async function createLogComment(
   return comment;
 }
 
+export async function deleteLogComment(logId: string, commentId: string): Promise<void> {
+  const { error } = await createClient().rpc("delete_log_comment", {
+    p_log_id: logId,
+    p_comment_id: commentId,
+  });
+  if (error) throw error;
+}
+
 export async function likeLogComment(logId: string, commentId: string, userId: string): Promise<void> {
-  await set(ref(db, `log_comment_likes/${logId}/${commentId}/${userId}`), true);
+  const supabase = createClient();
+  const { error: likeError } = await supabase.from("log_comment_likes").upsert({ comment_id: commentId, user_id: userId }, { onConflict: "comment_id,user_id" });
+  if (likeError) throw likeError;
 
   try {
-    const [commentSnapshot, userSnapshot] = await Promise.all([
-      get(ref(db, `log_comments/${logId}/${commentId}`)),
-      get(ref(db, `users/${userId}`)),
-    ]);
-
-    if (!commentSnapshot.exists()) return;
-
-    const comment = commentSnapshot.val() as LogComment;
+    const { data: comment, error } = await supabase.from("log_comments").select("*").eq("id", commentId).eq("log_id", logId).maybeSingle();
+    if (error) throw error;
+    if (!comment) return;
     if (comment.user_id === userId) return;
-
-    const fromUser = normalizeUser(userId, userSnapshot.val());
+    const fromUser = await getUsersById([userId]).then((users) => users[userId] || fallbackUser(userId));
     await createLogCommentNotification(comment.user_id, "log_comment_like", logId, fromUser, commentId);
   } catch (error) {
     console.warn("Failed to create log comment like notification:", error);
@@ -204,7 +190,8 @@ export async function likeLogComment(logId: string, commentId: string, userId: s
 }
 
 export async function unlikeLogComment(logId: string, commentId: string, userId: string): Promise<void> {
-  await remove(ref(db, `log_comment_likes/${logId}/${commentId}/${userId}`));
+  const { error } = await createClient().from("log_comment_likes").delete().eq("comment_id", commentId).eq("user_id", userId);
+  if (error) throw error;
 }
 
 export async function getLogCommentLikes(
@@ -212,24 +199,20 @@ export async function getLogCommentLikes(
   commentId: string,
   userId: string
 ): Promise<{ count: number; liked: boolean; userIds: string[] }> {
-  const likesSnapshot = await get(ref(db, `log_comment_likes/${logId}/${commentId}`));
-  if (!likesSnapshot.exists()) return { count: 0, liked: false, userIds: [] };
-
-  const likes = likesSnapshot.val() || {};
-  const userIds = Object.keys(likes);
+  const { data, error } = await createClient().from("log_comment_likes").select("user_id").eq("comment_id", commentId);
+  if (error) throw error;
+  const userIds = (data || []).map((like) => like.user_id);
   return {
     count: userIds.length,
-    liked: Boolean(likes[userId]),
+    liked: userIds.includes(userId),
     userIds,
   };
 }
 
 export async function getLogCommentLikers(logId: string, commentId: string): Promise<User[]> {
-  const likesSnapshot = await get(ref(db, `log_comment_likes/${logId}/${commentId}`));
-  const userIds = likesSnapshot.exists() ? Object.keys(likesSnapshot.val() || {}) : [];
+  const { data, error } = await createClient().from("log_comment_likes").select("user_id").eq("comment_id", commentId);
+  if (error) throw error;
+  const userIds = (data || []).map((like) => like.user_id);
   const usersById = await getUsersById(userIds);
-
-  if (!likesSnapshot.exists()) return [];
-  const likes = likesSnapshot.val() || {};
-  return Object.keys(likes).map((userId) => usersById[userId] || fallbackUser(userId));
+  return userIds.map((userId) => usersById[userId] || fallbackUser(userId));
 }

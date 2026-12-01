@@ -1,6 +1,6 @@
 import type { MetadataRoute } from "next";
 import { unstable_cache } from "next/cache";
-import { getFirebaseAdminDatabase } from "@/lib/firebase-admin";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { BASE_URL, canonical } from "@/lib/seo";
 
 // Building the sitemap scans public content IDs without fetching every title from TMDB.
@@ -96,12 +96,15 @@ async function buildSitemap(): Promise<MetadataRoute.Sitemap> {
   staticRoutes.forEach((entry) => addEntry(entries, entry));
 
   try {
-    const adminDb = getFirebaseAdminDatabase();
-    const [listsSnapshot, listItemsSnapshot, logsSnapshot] = await Promise.all([
-      adminDb.ref("lists").get(),
-      adminDb.ref("list_items").get(),
-      adminDb.ref("movie_logs").get(),
+    const adminDb = createAdminClient();
+    const [listsResult, listItemsResult, logsResult] = await Promise.all([
+      adminDb.from("lists").select("id,privacy,updated_at,created_at,cover_image_url").eq("privacy", "public"),
+      adminDb.from("list_items").select("content_type,content_id"),
+      adminDb.from("movie_logs").select("content_type,content_id").eq("watch_later", false).not("watched_date", "is", null),
     ]);
+    if (listsResult.error) throw listsResult.error;
+    if (listItemsResult.error) throw listItemsResult.error;
+    if (logsResult.error) throw logsResult.error;
 
     const movieIds = new Set<number>();
     const tvIds = new Set<number>();
@@ -120,33 +123,17 @@ async function buildSitemap(): Promise<MetadataRoute.Sitemap> {
       }
     };
 
-    if (logsSnapshot.exists()) {
-      const logs = Object.values(logsSnapshot.val() as Record<string, any>);
-      logs.forEach((log) => addContentRoute(log?.content_type, log?.content_id));
-    }
+    (logsResult.data || []).forEach((log) => addContentRoute(log.content_type, log.content_id));
 
-    if (listItemsSnapshot.exists()) {
-      const listItems = Object.values(listItemsSnapshot.val() as Record<string, any>);
-      listItems.forEach((item) => addContentRoute(item?.content_type, item?.content_id));
-    }
+    (listItemsResult.data || []).forEach((item) => addContentRoute(item.content_type, item.content_id));
 
-    if (listsSnapshot.exists()) {
-      const lists = Object.entries(listsSnapshot.val() as Record<string, any>);
-      lists.forEach(([listId, rawList]) => {
-        if (!rawList || rawList.privacy !== "public") return;
-
-        addEntry(entries, {
-          url: canonical(`/lists/${listId}`),
-          lastModified:
-            normalizeDate(rawList.updated_at) ||
-            normalizeDate(rawList.created_at) ||
-            now,
-          changeFrequency: "weekly",
-          priority: 0.7,
-          images: rawList.cover_image_url ? [rawList.cover_image_url] : undefined,
-        });
-      });
-    }
+    (listsResult.data || []).forEach((list) => addEntry(entries, {
+      url: canonical(`/lists/${list.id}`),
+      lastModified: normalizeDate(list.updated_at) || normalizeDate(list.created_at) || now,
+      changeFrequency: "weekly",
+      priority: 0.7,
+      images: list.cover_image_url ? [list.cover_image_url] : undefined,
+    }));
 
     movieIds.forEach((movieId) => {
       addEntry(entries, {

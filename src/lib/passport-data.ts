@@ -1,6 +1,5 @@
-import { get, ref } from "firebase/database";
 import type { Movie, MovieLog, MovieLogWithContent, User } from "@/types";
-import { db } from "./firebase";
+import { createClient } from "@/lib/supabase/client";
 import { getLogsForUser, getVisibleLogNotes } from "./logs";
 import { readBrowserCacheEntry } from "./browser-cache";
 import { getMovieDetails } from "./tmdb";
@@ -38,8 +37,8 @@ export async function getPassportLogs(user: User): Promise<MovieLogWithContent[]
 
   let shared: Record<string, PassportMovieDetails> = {};
   try {
-    const snapshot = await get(ref(db, `watched_movies_meta/${user.id}/story_details`));
-    shared = snapshot.val() || {};
+    const { data, error } = await createClient().from("watched_movies_meta").select("story_details").eq("user_id", user.id).maybeSingle();
+    if (!error) shared = data?.story_details || {};
   } catch {
     // The browser detail cache and TMDB can still supply origin data.
   }

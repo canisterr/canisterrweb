@@ -55,7 +55,6 @@ export default function NewUserGuide() {
       <div className="mt-4 divide-y divide-white/10 border-y border-white/10">
         <Link href="/logs" className="flex items-center gap-4 py-3 transition hover:text-[#ff9b52]"><span className="w-7 text-xs font-black text-[#ff9b52]">01</span><span className="min-w-0 flex-1"><strong className="text-sm">Log a film or show</strong><span className="ml-2 text-sm text-white/45">Add a date and your rating.</span></span><span aria-hidden="true" className="text-white/40">→</span></Link>
         <Link href="/lists" className="flex items-center gap-4 py-3 transition hover:text-[#ff9b52]"><span className="w-7 text-xs font-black text-[#ff9b52]">02</span><span className="min-w-0 flex-1"><strong className="text-sm">Make a list</strong><span className="ml-2 text-sm text-white/45">Collect picks for a mood or a friend.</span></span><span aria-hidden="true" className="text-white/40">→</span></Link>
-        <Link href="/friends" className="flex items-center gap-4 py-3 transition hover:text-[#ff9b52]"><span className="w-7 text-xs font-black text-[#ff9b52]">03</span><span className="min-w-0 flex-1"><strong className="text-sm">Find your people</strong><span className="ml-2 text-sm text-white/45">Follow friends and see their watch logs.</span></span><span aria-hidden="true" className="text-white/40">→</span></Link>
       </div>
     </div>
   </section>;

@@ -1,160 +1,119 @@
-import { getFirebaseAdminDatabase } from "@/lib/firebase-admin";
+import "server-only";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { calculateHonourMetrics, type HonourMetadata } from "@/lib/honours-calculator";
 import { evaluateHonours, HONOUR_DEFINITIONS, HONOUR_TIERS, type HonourProgress } from "@/lib/honours-engine";
 import type { MovieLog, User } from "@/types";
 
 type PersistedHonour = HonourProgress & { unlockedAt?: string | null };
 
-function normalizedLogs(snapshot: { val: () => unknown }): MovieLog[] {
-  const raw = snapshot.val();
-  if (!raw || typeof raw !== "object") return [];
-  return Object.entries(raw as Record<string, Record<string, unknown>>).map(([id, value]) => ({ ...value, id } as MovieLog));
+function definitionRecords() {
+  return HONOUR_DEFINITIONS.map((definition) => ({ id: definition.id, data: { ...definition, tierDetails: HONOUR_TIERS[definition.tier] } }));
 }
 
 async function refreshEligibleUserCounts(now: Date) {
-  const db = getFirebaseAdminDatabase();
-  const lastUpdatedSnapshot = await db.ref("honour_stats/meta/eligibilityUpdatedAt").get();
-  const lastUpdatedAt = Date.parse(String(lastUpdatedSnapshot.val() || ""));
-  if (Number.isFinite(lastUpdatedAt) && now.getTime() - lastUpdatedAt < 6 * 60 * 60 * 1000) return;
-  // Read the small user directory once instead of relying on a deployed RTDB
-  // .indexOn rule for created_at. Membership eligibility is filtered below.
-  const usersSnapshot = await db.ref("users").get();
-  const countsByTier = new Map<number, number>(Object.keys(HONOUR_TIERS).map((tier) => [Number(tier), 0]));
-  const users = usersSnapshot.val() as Record<string, { created_at?: string; createdAt?: string }> | null;
-  for (const profile of Object.values(users || {})) {
-    const createdAt = Date.parse(profile.created_at || profile.createdAt || "");
+  const db = createAdminClient();
+  const [{ data: rows, error }, { data: oldStats, error: statsError }, { data: unlockRows, error: unlockError }] = await Promise.all([
+    db.from("users").select("created_at"),
+    db.from("honour_stats").select("honour_id,metadata"),
+    db.from("honour_unlocks").select("honour_id"),
+  ]);
+  if (error) throw error;
+  if (statsError) throw statsError;
+  if (unlockError) throw unlockError;
+  const counts = new Map<number, number>(Object.keys(HONOUR_TIERS).map((tier) => [Number(tier), 0]));
+  for (const { created_at } of rows || []) {
+    const createdAt = Date.parse(created_at || "");
     if (!Number.isFinite(createdAt) || createdAt > now.getTime()) continue;
     for (const [tierKey, tier] of Object.entries(HONOUR_TIERS)) {
       if (now.getTime() - createdAt >= tier.minimumMembershipDays * 86_400_000) {
         const tierId = Number(tierKey);
-        countsByTier.set(tierId, (countsByTier.get(tierId) || 0) + 1);
+        counts.set(tierId, (counts.get(tierId) || 0) + 1);
       }
     }
   }
-  const updates: Record<string, number | string> = {};
-  for (const definition of HONOUR_DEFINITIONS) updates[`honour_stats/${definition.id}/eligibleCount`] = countsByTier.get(definition.tier) || 0;
-  updates["honour_stats/meta/eligibilityUpdatedAt"] = now.toISOString();
-  await db.ref().update(updates);
-}
-
-function definitionRecords() {
-  return Object.fromEntries(HONOUR_DEFINITIONS.map((definition) => [definition.id, {
-    ...definition,
-    tierDetails: HONOUR_TIERS[definition.tier],
-  }]));
+  const oldMetadata = new Map((oldStats || []).map((row) => [row.honour_id, row.metadata as Record<string, unknown>]));
+  const unlocked = new Map<string, number>();
+  for (const row of unlockRows || []) unlocked.set(row.honour_id, (unlocked.get(row.honour_id) || 0) + 1);
+  const stats = HONOUR_DEFINITIONS.map((definition) => ({ honour_id: definition.id, unlocked_count: unlocked.get(definition.id) || 0, metadata: { ...(oldMetadata.get(definition.id) || {}), eligible_count: counts.get(definition.tier) || 0, eligibility_updated_at: now.toISOString() } }));
+  const { error: upsertError } = await db.from("honour_stats").upsert(stats, { onConflict: "honour_id" });
+  if (upsertError) throw upsertError;
 }
 
 export async function recalculateHonoursForUser(userId: string) {
-  const db = getFirebaseAdminDatabase();
-  const [userSnapshot, logsSnapshot, followsSnapshot, metadataSnapshot, existingSnapshot] = await Promise.all([
-    db.ref(`users/${userId}`).get(),
-    db.ref("movie_logs").orderByChild("user_id").equalTo(userId).get(),
-    db.ref("follows").orderByChild("follower_id").equalTo(userId).get(),
-    db.ref(`watched_movies_meta/${userId}/story_details`).get(),
-    db.ref(`honours/${userId}`).get(),
+  const db = createAdminClient();
+  const [userResult, logsResult, followsResult, metaResult, existingResult] = await Promise.all([
+    db.from("users").select("id,username,name,avatar_url,created_at,bio").eq("id", userId).maybeSingle(),
+    db.from("movie_logs").select("*").eq("user_id", userId),
+    db.from("follows").select("id").eq("follower_id", userId).eq("status", "accepted"),
+    db.from("watched_movies_meta").select("story_details").eq("user_id", userId).maybeSingle(),
+    db.from("honours").select("achievements,pins").eq("user_id", userId).maybeSingle(),
   ]);
-  if (!userSnapshot.exists()) throw new Error("Profile not found");
-  const rawUser = userSnapshot.val() as Record<string, unknown>;
-  const user = {
-    ...rawUser,
-    id: userId,
-    created_at: String(rawUser.created_at || rawUser.createdAt || ""),
-    name: String(rawUser.name || ""),
-    username: String(rawUser.username || ""),
-    avatar_url: typeof rawUser.avatar_url === "string" ? rawUser.avatar_url : null,
-    bio: typeof rawUser.bio === "string" ? rawUser.bio : "",
-  } as User;
-  const logs = normalizedLogs(logsSnapshot);
-  const storyDetails = (metadataSnapshot.val() || {}) as Record<string, HonourMetadata>;
+  for (const result of [userResult, logsResult, followsResult, metaResult, existingResult]) if (result.error) throw result.error;
+  if (!userResult.data) throw new Error("Profile not found");
+  const row = userResult.data;
+  const user = { id: row.id, username: row.username || "", name: row.name || "", avatar_url: row.avatar_url || null, created_at: row.created_at, bio: row.bio || "" } as User;
+  const logs = (logsResult.data || []) as MovieLog[];
+  const storyDetails = (metaResult.data?.story_details || {}) as Record<string, HonourMetadata>;
   const metadataByMediaKey: Record<string, HonourMetadata | null> = {};
   for (const [key, value] of Object.entries(storyDetails)) {
     const separator = key.lastIndexOf("_");
     if (separator < 0) continue;
     const mediaType = key.slice(0, separator);
     const mediaId = key.slice(separator + 1);
-    if ((mediaType === "movie" || mediaType === "tv") && /^\d+$/.test(mediaId)) {
-      metadataByMediaKey[`${mediaType}:${mediaId}`] = value;
-    }
+    if ((mediaType === "movie" || mediaType === "tv") && /^\d+$/.test(mediaId)) metadataByMediaKey[`${mediaType}:${mediaId}`] = value;
   }
-  const following = followsSnapshot.val() as Record<string, { status?: string }> | null;
-  const followingCount = Object.values(following || {}).filter((follow) => follow.status === "accepted").length;
-  const metrics = calculateHonourMetrics({ user, logs, metadataByMediaKey, followingCount });
+  const metrics = calculateHonourMetrics({ user, logs, metadataByMediaKey, followingCount: (followsResult.data || []).length });
   const calculated = evaluateHonours(metrics, user.created_at);
-  const existing = (existingSnapshot.val() || {}) as { achievements?: Record<string, PersistedHonour>; pins?: string[] };
+  const old = existingResult.data || { achievements: {}, pins: [] };
+  const oldAchievements = (old.achievements || {}) as Record<string, PersistedHonour>;
   const nowDate = new Date();
   const now = nowDate.toISOString();
+  await refreshEligibleUserCounts(nowDate);
   const nextAchievements: Record<string, PersistedHonour> = {};
   const newlyUnlocked: HonourProgress[] = [];
 
-  await db.ref("honour_definitions").transaction((current) => current || definitionRecords());
-  await refreshEligibleUserCounts(nowDate);
-  await Promise.all(calculated.map(async (item) => {
-    const entryRef = db.ref(`honours/${userId}/achievements/${item.id}`);
-    let wasNewUnlock = false;
-    const result = await entryRef.transaction((current: PersistedHonour | null) => {
-      const previouslyUnlocked = Boolean(current?.unlocked || current?.unlockedAt);
-      const unlocked = previouslyUnlocked || item.unlocked;
-      wasNewUnlock = !previouslyUnlocked && item.unlocked;
-      return {
-        ...item,
-        unlocked,
-        unlockedAt: current?.unlockedAt || (wasNewUnlock ? now : null),
-      };
-    });
-    const persisted = result.snapshot.val() as PersistedHonour;
-    nextAchievements[item.id] = persisted;
-    if (wasNewUnlock && result.committed) {
+  for (const item of calculated) {
+    const previous = oldAchievements[item.id];
+    const wasUnlocked = Boolean(previous?.unlocked || previous?.unlockedAt);
+    const unlocked = wasUnlocked || item.unlocked;
+    const unlockedAt = previous?.unlockedAt || (unlocked && !wasUnlocked ? now : null);
+    const saved = { ...item, unlocked, unlockedAt };
+    nextAchievements[item.id] = saved;
+    if (unlocked && !wasUnlocked) {
       newlyUnlocked.push(item);
-      await db.ref(`notifications/${userId}/honour-${item.id}`).transaction((current) => current || {
-        type: "honour_unlocked",
-        title: `Honour unlocked: ${item.name}`,
-        body: item.description,
-        fromUser: {
-          id: user.id,
-          username: user.username,
-          name: user.name,
-          avatar_url: user.avatar_url || null,
-        },
-        url: `/profile/${encodeURIComponent(user.username)}?tab=honours`,
-        createdAt: now,
-        seen: false,
-      });
+      await db.from("notifications").insert({ user_id: userId, type: "honour_unlocked", data: { title: `Honour unlocked: ${item.name}`, body: item.description, url: `/profile/${encodeURIComponent(user.username)}?tab=honours` }, created_at: now }).then(({ error }) => { if (error) console.warn("Honour notification insert failed:", error.message); });
     }
-  }));
-
-  for (const item of Object.values(nextAchievements)) {
-    if (item.unlocked) {
-      const markerRef = db.ref(`honour_unlocks/${item.id}/${userId}`);
-      let createdMarker = false;
-      const marker = await markerRef.transaction((current) => {
-        if (current) return current;
-        createdMarker = true;
-        return true;
-      });
-      if (marker.committed && createdMarker) {
-        await db.ref(`honour_stats/${item.id}/unlockedCount`).transaction((current) => (Number(current) || 0) + 1);
-      }
-    }
+    if (unlocked) await db.from("honour_unlocks").upsert({ honour_id: item.id, user_id: userId, unlocked_at: unlockedAt || now }, { onConflict: "honour_id,user_id", ignoreDuplicates: true });
   }
 
+  const { data: statRows, error: statsError } = await db.from("honour_stats").select("honour_id,unlocked_count,metadata");
+  if (statsError) throw statsError;
+  const statsById = new Map((statRows || []).map((stat) => [stat.honour_id, stat]));
   const rarity: Record<string, number> = {};
-  const honourStatsSnapshot = await db.ref("honour_stats").get();
-  const honourStats = (honourStatsSnapshot.val() || {}) as Record<string, { eligibleCount?: number }>;
   for (const { id } of HONOUR_DEFINITIONS) {
-    const eligible = Number(honourStats[id]?.eligibleCount || 0);
-    const unlocked = Number((honourStats[id] as { unlockedCount?: number } | undefined)?.unlockedCount || 0);
-    rarity[id] = eligible ? Math.min(100, Math.round(unlocked / eligible * 1000) / 10) : 0;
+    const stat = statsById.get(id);
+    const eligible = Number((stat?.metadata as Record<string, unknown> | null)?.eligible_count || 0);
+    const unlockedCount = Number(stat?.unlocked_count || 0);
+    rarity[id] = eligible ? Math.min(100, Math.round(unlockedCount / eligible * 1000) / 10) : 0;
   }
-  await db.ref(`honours/${userId}`).update({
-    rarity,
-    metrics,
-    updatedAt: now,
-  });
-  return { achievements: nextAchievements, pins: existing.pins || [], rarity, metrics, newlyUnlocked: newlyUnlocked.map(({ id }) => id) };
+  const { error: saveError } = await db.from("honours").upsert({ user_id: userId, achievements: nextAchievements, pins: old.pins || [], updated_at: now }, { onConflict: "user_id" });
+  if (saveError) throw saveError;
+  return { achievements: nextAchievements, pins: old.pins || [], rarity, metrics, newlyUnlocked: newlyUnlocked.map(({ id }) => id) };
 }
 
 export async function getHonoursForUser(userId: string) {
-  const db = getFirebaseAdminDatabase();
-  const snapshot = await db.ref(`honours/${userId}`).get();
-  return snapshot.val() || null;
+  const db = createAdminClient();
+  const [{ data, error }, { data: stats, error: statsError }] = await Promise.all([
+    db.from("honours").select("achievements,pins").eq("user_id", userId).maybeSingle(),
+    db.from("honour_stats").select("honour_id,unlocked_count,metadata"),
+  ]);
+  if (error) throw error;
+  if (statsError) throw statsError;
+  if (!data) return null;
+  const rarity: Record<string, number> = {};
+  for (const stat of stats || []) {
+    const eligible = Number((stat.metadata as Record<string, unknown> | null)?.eligible_count || 0);
+    rarity[stat.honour_id] = eligible ? Math.min(100, Math.round(Number(stat.unlocked_count || 0) / eligible * 1000) / 10) : 0;
+  }
+  return { ...data, rarity };
 }

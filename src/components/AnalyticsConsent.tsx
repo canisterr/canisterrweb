@@ -15,7 +15,7 @@ declare global {
 const MEASUREMENT_ID = "G-N81XQ4GZ9S";
 
 function loadAnalytics(): void {
-  // Firebase action links contain one-time credentials. Never initialize analytics here.
+  // Legacy action links may contain one-time credentials. Never initialize analytics here.
   if (window.location.pathname === "/auth/action") return;
   if (document.querySelector('script[data-canisterr-analytics="true"]')) return;
   window.dataLayer = window.dataLayer || [];

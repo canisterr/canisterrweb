@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { ArrowRight, Check, ChevronDown, Flame, Lightbulb, Link2, RotateCcw, Search, Share2, X } from "lucide-react";
-import { auth } from "@/lib/firebase";
+import { createClient } from "@/lib/supabase/client";
 import { signOut as authSignOut } from "@/lib/auth";
 import { useCurrentUser } from "@/components/CurrentUserProvider";
 import TmdbSearchInput from "@/components/games/TmdbSearchInput";
@@ -17,6 +17,11 @@ type AttemptResult = SavedRun & { nextClue?: string | null; cluePosterPath?: str
 const CATEGORY_KEY = "canisterr.games.category.v2";
 const IMAGE_ROOT = "https://image.tmdb.org/t/p/w342";
 const PROFILE_IMAGE_ROOT = "https://image.tmdb.org/t/p/w185";
+
+async function getGameAuth() {
+  const { data: { session } } = await createClient().auth.getSession();
+  return { token: session?.access_token, identity: session?.user.id || getGuestId() };
+}
 
 function posterUrl(path: string | null | undefined) {
   return path ? `${IMAGE_ROOT}${path}` : null;
@@ -52,7 +57,7 @@ function GameDialog({ puzzle, onClose, onRunUpdate, onStreakUpdate, standalone =
     setBusy(true);
     setMessage("");
     try {
-      const token = await auth.currentUser?.getIdToken();
+      const { token, identity } = await getGameAuth();
       const response = await fetch("/api/games/guess", {
         method: "POST",
         headers: { "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}) },
@@ -69,7 +74,7 @@ function GameDialog({ puzzle, onClose, onRunUpdate, onStreakUpdate, standalone =
         return;
       }
       // Refresh the in-memory daily payload so the home cards show the new played state.
-      invalidateDailyGames(auth.currentUser?.uid || getGuestId(), puzzle.category);
+      invalidateDailyGames(identity, puzzle.category);
       const nextRun: SavedRun = { attempts: payload.attempts, complete: payload.complete, won: payload.won, score: payload.score, answer: payload.answer || undefined, clue: payload.nextClue || undefined, answerTmdbId: payload.answerTmdbId, answerMediaType: payload.answerMediaType, answerPosterPath: payload.answerPosterPath, answerProfilePath: payload.answerProfilePath };
       if (typeof payload.streak === "number") onStreakUpdate?.(payload.streak);
       setRun(nextRun);
@@ -217,14 +222,14 @@ function GridDialog({ category, onClose, onStreakUpdate, standalone = false, str
     setBusy(true);
     setError("");
     try {
-      const token = await auth.currentUser?.getIdToken();
+      const { token, identity } = await getGameAuth();
       const response = await fetch("/api/games/grid", {
         method: "POST", headers: { "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}) },
         body: JSON.stringify({ gridId: grid.id, movieIds: guessIds, sessionId: getGuestId() }),
       });
       const payload = await response.json() as { results?: GridResult[]; streak?: number; error?: string };
       if (!response.ok || !payload.results) throw new Error(payload.error || "Could not check the grid.");
-      invalidateDailyGames(auth.currentUser?.uid || getGuestId(), category);
+      invalidateDailyGames(identity, category);
       setResults(payload.results);
       if (typeof payload.streak === "number") onStreakUpdate?.(payload.streak);
       try {
@@ -295,7 +300,7 @@ export default function GamesPage({ routeKind, initialCategory }: { routeKind?: 
   const [daily, setDaily] = useState<DailyPayload | null>(null);
   const [category, setCategory] = useState<GameCategoryId>(initialCategory || "english");
   const [runs, setRuns] = useState<Record<string, SavedRun>>({});
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(Boolean(routeKind));
   const [loadError, setLoadError] = useState("");
   const categoryRequest = useRef(0);
 
@@ -309,13 +314,17 @@ export default function GamesPage({ routeKind, initialCategory }: { routeKind?: 
       } catch { /* Keep the default category when storage is unavailable. */ }
     }
     setCategory(chosenCategory);
+    if (!routeKind) {
+      setLoading(false);
+      setLoadError("");
+      return;
+    }
     setLoading(true);
     setLoadError("");
     let live = true;
     void (async () => {
       try {
-        const token = await auth.currentUser?.getIdToken();
-        const identity = auth.currentUser?.uid || getGuestId();
+        const { token, identity } = await getGameAuth();
         const payload = await loadDailyGames(identity, chosenCategory, token);
         if (!live || requestId !== categoryRequest.current) return;
         setLoadError("");
@@ -342,10 +351,10 @@ export default function GamesPage({ routeKind, initialCategory }: { routeKind?: 
     setLoadError("");
     try { localStorage.setItem(CATEGORY_KEY, next); } catch { /* Preference is optional. */ }
     if (routeKind) router.replace(`/games/${routeKind}?category=${encodeURIComponent(next)}`, { scroll: false });
+    if (!routeKind) return;
     void (async () => {
       try {
-        const token = await auth.currentUser?.getIdToken();
-        const identity = auth.currentUser?.uid || getGuestId();
+        const { token, identity } = await getGameAuth();
         const payload = await loadDailyGames(identity, next, token);
         if (requestId !== categoryRequest.current) return;
         setLoadError("");
@@ -394,7 +403,7 @@ export default function GamesPage({ routeKind, initialCategory }: { routeKind?: 
   return (
     <PageLayout user={user} onSignOut={handleSignOut} theme="brutalist" fullWidth>
     <main className="games-experience mx-auto min-h-[calc(100dvh-4rem)] w-full max-w-6xl px-4 pb-14 pt-6 text-[#f5f0de] sm:px-7 sm:pt-8">
-      <div className="games-edition-line"><span>GAMES</span><span>{formatGamesDate(daily?.date)}</span></div>
+      <div className="games-edition-line"><span>GAMES</span><span>{formatGamesDate(daily?.date || new Date().toISOString().slice(0, 10))}</span></div>
       <section className="games-category-section" aria-label="Choose your cinema">
         <label className="games-cinema-picker">
           <span>Choose your cinema</span>
@@ -409,7 +418,7 @@ export default function GamesPage({ routeKind, initialCategory }: { routeKind?: 
 
       {loadError && !loading && <p role="alert" className="mt-5 text-sm text-[#ffad74]">{loadError}</p>}
       <section className="games-feature-grid games-feature-grid--three" aria-label="Games">
-        {loading ? Array.from({ length: 3 }, (_, index) => <div key={index} className="games-feature-skeleton" />) : <>
+        <>
           <Link href={`/games/reveal?category=${encodeURIComponent(category)}`} className="games-feature-card games-feature-card--reveal">
             <div className="games-feature-top"><span>DAILY · 01</span><span>6 GUESSES</span></div>
             <span className="games-reveal-mark" aria-hidden="true">?</span>
@@ -430,7 +439,7 @@ export default function GamesPage({ routeKind, initialCategory }: { routeKind?: 
             </svg>
             <div className="games-feature-bottom"><div><h3>Cinema Grid</h3><span>Fill the actor and genre table</span></div><span className="games-play-mark">PLAY</span></div>
           </Link>
-        </>}
+        </>
       </section>
       <p className="games-attribution">Film data by TMDB. This product uses the TMDB API but is not endorsed or certified by TMDB.</p>
     </main>
