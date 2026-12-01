@@ -95,7 +95,7 @@ export function CurrentUserProvider({ children }: { children: ReactNode }) {
       const cached = readCachedCurrentUser(authUser.id);
 
       setUser(cached?.user || fallbackUser);
-      setSettings(cached?.settings || DEFAULT_SETTINGS);
+      setSettings(mergeSettings(cached?.settings));
       setLoading(false);
 
       queueMicrotask(() => {

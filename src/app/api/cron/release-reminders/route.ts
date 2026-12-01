@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { fetchTmdb } from "@/lib/tmdb-transport";
+import { getMovieReleaseDateForRegion } from "@/lib/tmdb-release-dates";
 import { sendWebPushToUser } from "@/lib/web-push-server";
 
 export async function GET(request: Request) {
@@ -17,6 +18,17 @@ export async function GET(request: Request) {
       .lte("release_date_snapshot", today).is("release_reminded_at", null)
       .or(`release_reminder_claimed_at.is.null,release_reminder_claimed_at.lt.${staleClaim}`).limit(500);
     if (error) throw error;
+    const userIds = [...new Set((due || []).map((log) => log.user_id).filter(Boolean))];
+    const { data: users, error: usersError } = userIds.length
+      ? await db.from("users").select("id,settings").in("id", userIds)
+      : { data: [], error: null };
+    if (usersError) throw usersError;
+    const regionByUserId = new Map<string, string>((users || []).map((row): [string, string] => [
+      row.id,
+      typeof row.settings?.region?.countryCode === "string" && /^[A-Z]{2}$/.test(row.settings.region.countryCode)
+        ? row.settings.region.countryCode
+        : "",
+    ]));
     let sent = 0;
     for (const log of due || []) {
       const claimedAt = new Date().toISOString();
@@ -27,13 +39,24 @@ export async function GET(request: Request) {
       if (!claim) continue;
       try {
         const movieId = Number(claim.content_id);
-        const movieResponse = await fetchTmdb(`movie/${movieId}`, undefined, { cache: "no-store" });
-        if (movieResponse.ok) {
-          const currentMovie = await movieResponse.json() as { release_date?: string };
-          if (currentMovie.release_date && /^\d{4}-\d{2}-\d{2}$/.test(currentMovie.release_date) && currentMovie.release_date > today) {
-            await db.from("movie_logs").update({ release_date_snapshot: currentMovie.release_date, release_reminder_claimed_at: null }).eq("id", claim.id);
+        const countryCode = regionByUserId.get(claim.user_id) || "";
+        let currentReleaseDate: string | null = null;
+        if (countryCode) {
+          currentReleaseDate = await getMovieReleaseDateForRegion(movieId, countryCode);
+          if (!currentReleaseDate) {
+            await db.from("movie_logs").update({ release_reminder_claimed_at: null }).eq("id", claim.id);
             continue;
           }
+        } else {
+          const movieResponse = await fetchTmdb(`movie/${movieId}`, undefined, { cache: "no-store" });
+          if (movieResponse.ok) {
+            const currentMovie = await movieResponse.json() as { release_date?: string };
+            currentReleaseDate = currentMovie.release_date || null;
+          }
+        }
+        if (currentReleaseDate && /^\d{4}-\d{2}-\d{2}$/.test(currentReleaseDate) && currentReleaseDate > today) {
+          await db.from("movie_logs").update({ release_date_snapshot: currentReleaseDate, release_reminder_claimed_at: null }).eq("id", claim.id);
+          continue;
         }
         const title = claim.title_snapshot?.trim() || "A tracked movie";
         const notificationId = `release-${claim.id}`;

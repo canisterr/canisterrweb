@@ -1,7 +1,7 @@
 const ALLOWED_PATHS = [
   /^(?:search\/(?:movie|tv|person|company|multi)|discover\/(?:movie|tv))$/,
   /^(?:trending\/(?:movie|tv)\/(?:day|week)|movie\/(?:popular|upcoming|top_rated|now_playing)|watch\/providers\/movie|genre\/(?:movie|tv)\/list)$/,
-  /^(?:movie|tv)\/\d{1,10}(?:\/similar)?$/,
+  /^(?:movie|tv)\/\d{1,10}(?:\/(?:similar|release_dates))?$/,
   /^tv\/\d{1,10}\/season\/\d{1,3}$/,
   /^person\/\d{1,10}(?:\/(?:movie_credits|tv_credits|combined_credits|external_ids))?$/,
 ];

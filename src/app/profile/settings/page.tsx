@@ -6,6 +6,7 @@ import SettingsPageFrame from "@/components/SettingsPageFrame";
 import { useSettingsUser } from "./settings-shared";
 
 const sections = [
+  { href: "/profile/settings/region", title: "Region", desc: "Local movie release dates and updates." },
   { href: "/profile/settings/import", title: "Import", desc: "Letterboxd CSV and data export." },
   { href: "/profile/settings/privacy", title: "Privacy", desc: "Profile, list and log visibility." },
   { href: "/profile/settings/notifications", title: "Notifications", desc: "Follow, comment and email alerts." },

@@ -6,6 +6,9 @@ export type VisibilityPreference = "public" | "followers" | "private";
 export type FollowPreference = "everyone" | "followers" | "nobody";
 
 export interface SettingsData {
+  region: {
+    countryCode: string;
+  };
   privacy: {
     profileVisibility: VisibilityPreference;
     followRequests: FollowPreference;
@@ -43,6 +46,9 @@ export interface SettingsData {
 }
 
 export const DEFAULT_SETTINGS: SettingsData = {
+  region: {
+    countryCode: "",
+  },
   privacy: {
     profileVisibility: "public",
     followRequests: "everyone",
@@ -90,6 +96,11 @@ export function mergeSettings(raw: any): SettingsData {
   const publicUnlessPrivate = (value: unknown): VisibilityPreference => value === "private" ? "private" : "public";
 
   return {
+    region: {
+      countryCode: typeof raw?.region?.countryCode === "string" && /^[A-Z]{2}$/.test(raw.region.countryCode)
+        ? raw.region.countryCode
+        : DEFAULT_SETTINGS.region.countryCode,
+    },
     privacy: {
       profileVisibility: publicUnlessPrivate(raw?.privacy?.profileVisibility),
       followRequests: raw?.privacy?.followRequests || DEFAULT_SETTINGS.privacy.followRequests,

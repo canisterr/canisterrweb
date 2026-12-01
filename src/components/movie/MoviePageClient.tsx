@@ -20,6 +20,9 @@ import { getLogEngagementBatch, type LogEngagementSnapshot } from "@/lib/log-eng
 import LogFeedCard from "@/components/LogFeedCard";
 import { buildCrewPath } from "@/lib/crew";
 import { resolveMovieRouteParam } from "@/lib/content-slugs";
+import { useCurrentUser } from "@/components/CurrentUserProvider";
+import { DISCOVERY_COUNTRIES } from "@/lib/passport-discovery";
+import { getMovieReleaseDateForRegion } from "@/lib/tmdb-release-dates";
 import {
   ArrowLeft,
   LogsIcon,
@@ -51,8 +54,7 @@ type MovieDetailTab = "cast" | "crew" | "details" | "reviews";
 
 function formatReleaseYear(releaseDate: string | null | undefined): string {
   if (!releaseDate) return "";
-  const year = new Date(releaseDate).getFullYear();
-  return Number.isNaN(year) ? releaseDate : String(year);
+  return /^\d{4}/.test(releaseDate) ? releaseDate.slice(0, 4) : releaseDate;
 }
 
 function formatRuntime(runtime: number | null | undefined): string {
@@ -135,6 +137,8 @@ function getDisplayUserLabel(user: User): string {
 export default function MoviePage({ initialResolved }: {
   initialResolved: Awaited<ReturnType<typeof resolveMovieRouteParam>>;
 }) {
+  const { settings: accountSettings } = useCurrentUser();
+  const countryCode = accountSettings.region.countryCode;
   const router = useRouter();
   const params = useParams();
   const pathname = usePathname();
@@ -165,6 +169,8 @@ export default function MoviePage({ initialResolved }: {
   const [watchlistLogId, setWatchlistLogId] = useState<string | null>(null);
   const [countdownState, setCountdownState] = useState<"idle" | "saving" | "shown">("idle");
   const [resolvedMoviePath, setResolvedMoviePath] = useState<string | null>(null);
+  const [regionalReleaseDate, setRegionalReleaseDate] = useState<string | null | undefined>(undefined);
+  const [regionalReleaseDateFailed, setRegionalReleaseDateFailed] = useState(false);
 
   const applyActivityPayload = (
     activity: {
@@ -295,6 +301,33 @@ export default function MoviePage({ initialResolved }: {
 
     return () => unsubscribe();
   }, []);
+
+  useEffect(() => {
+    if (!movie || !countryCode) {
+      setRegionalReleaseDate(undefined);
+      setRegionalReleaseDateFailed(false);
+      return;
+    }
+
+    let cancelled = false;
+    setRegionalReleaseDate(undefined);
+    setRegionalReleaseDateFailed(false);
+    void getMovieReleaseDateForRegion(movie.id, countryCode)
+      .then((date) => {
+        if (!cancelled) setRegionalReleaseDate(date);
+      })
+      .catch((error) => {
+        console.error("Could not load regional movie release date:", error);
+        if (!cancelled) {
+          setRegionalReleaseDate(null);
+          setRegionalReleaseDateFailed(true);
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [movie?.id, countryCode]);
 
   useEffect(() => {
     let cancelled = false;
@@ -456,6 +489,13 @@ export default function MoviePage({ initialResolved }: {
     router.push(`/share?movie_id=${movie.id}`);
   };
 
+  const displayReleaseDate = countryCode ? regionalReleaseDate || null : movie?.release_date || null;
+  const selectedCountryName = DISCOVERY_COUNTRIES.find((country) => country.code === countryCode)?.name || countryCode;
+  const releaseDateLabel = countryCode ? `Release date (${selectedCountryName})` : "Release date";
+  const releaseDateValue = countryCode
+    ? regionalReleaseDate === undefined ? "Checking…" : regionalReleaseDateFailed ? `Could not load ${selectedCountryName} release date` : regionalReleaseDate ? formatReleaseDate(regionalReleaseDate) : `Not announced in ${selectedCountryName}`
+    : formatReleaseDate(movie?.release_date);
+
   const handleTrackMovie = async () => {
     if (!user || !movie) {
       requireLoginForAction();
@@ -467,7 +507,7 @@ export default function MoviePage({ initialResolved }: {
       const trackedLog = await addToWatchlist(user.id, movie.id, "movie", {
         title: movie.title,
         poster_url: movie.poster_url,
-        release_date: movie.release_date,
+        release_date: displayReleaseDate,
       });
       setWatchlistLogId(trackedLog.id);
       setCountdownState(trackedLog.countdown_date ? "shown" : "idle");
@@ -480,11 +520,11 @@ export default function MoviePage({ initialResolved }: {
   };
 
   const handleToggleCountdown = async () => {
-    if (!watchlistLogId || !movie?.release_date) return;
+    if (!watchlistLogId || !displayReleaseDate) return;
     const nextState = countdownState === "shown" ? "idle" : "shown";
     setCountdownState("saving");
     try {
-      await setWatchlistCountdown(watchlistLogId, nextState === "shown" ? movie.release_date : null);
+      await setWatchlistCountdown(watchlistLogId, nextState === "shown" ? displayReleaseDate : null);
       setCountdownState(nextState);
     } catch (error) {
       console.error("Could not update countdown:", error);
@@ -493,18 +533,22 @@ export default function MoviePage({ initialResolved }: {
     }
   };
 
-  const movieMetaParts = useMemo(() => getMovieMetaParts(movie), [movie]);
+  const movieMetaParts = useMemo(
+    () => getMovieMetaParts(movie ? { ...movie, release_date: countryCode ? (regionalReleaseDate || null) : movie.release_date } : null),
+    [movie, countryCode, regionalReleaseDate]
+  );
   const heroImageUrl = movie?.backdrop_url || movie?.poster_url || null;
   const movieGenres = movie?.genres || [];
   const movieCountries = movie?.countries?.length ? movie.countries : movie?.country ? [movie.country] : [];
   const movieStudios = movie?.studios?.length ? movie.studios : movie?.production_companies?.map((company) => company.name).filter(Boolean) || [];
   const filmFacts = [
-    { label: "Released", value: formatReleaseDate(movie?.release_date) },
+    { label: releaseDateLabel, value: releaseDateValue },
     { label: "Runtime", value: formatRuntime(movie?.runtime) },
     { label: "Language", value: formatLanguage(movie?.language) },
     { label: "Countries", value: movieCountries.join(", ") },
   ].filter((item): item is { label: string; value: string } => Boolean(item.value));
-  const isUpcomingMovie = Boolean(movie?.release_date && movie.release_date > new Date().toISOString().slice(0, 10));
+  const isUpcomingMovie = Boolean(displayReleaseDate && displayReleaseDate > new Date().toISOString().slice(0, 10));
+  const isRegionalReleaseDateLoading = Boolean(countryCode && regionalReleaseDate === undefined);
   const castPeople = useMemo(() => movie?.cast_details || [], [movie]);
   const visibleCastPeople = showAllCast ? castPeople : castPeople.slice(0, 10);
   const crewBuckets = useMemo(() => getCrewBuckets(movie?.crew_details || []), [movie]);
@@ -679,6 +723,10 @@ export default function MoviePage({ initialResolved }: {
                   {movie.title}
                 </h1>
 
+                <p className="mt-3 text-sm font-medium text-white/65" aria-live="polite">
+                  {releaseDateLabel}: <span className="text-[#f5f0de]">{releaseDateValue || "Not announced"}</span>
+                </p>
+
                 {movieGenres.length > 0 && (
                   <div className="mt-5 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm font-semibold text-[#ffb36b]">
                     {movieGenres.slice(0, 4).map((genre, index) => (
@@ -720,13 +768,17 @@ export default function MoviePage({ initialResolved }: {
                   <button
                     type="button"
                     onClick={() => void handleTrackMovie()}
-                    disabled={watchlistState !== "idle"}
+                    disabled={watchlistState !== "idle" || isRegionalReleaseDateLoading}
                     className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-white/15 bg-[#171717] px-4 text-sm font-medium text-[#f5f0de] transition-colors hover:border-white/30 hover:bg-[#222] disabled:opacity-50"
                   >
-                    {watchlistState === "saved" ? <><Check className="h-4 w-4" strokeWidth={1.8} /> {isUpcomingMovie ? "Tracking" : "Saved"}</> : <><Bookmark className="h-4 w-4" strokeWidth={1.8} /> {watchlistState === "saving" ? "Saving" : isUpcomingMovie ? "Track" : "Watchlist"}</>}
+                    {watchlistState === "saved" ? <><Check className="h-4 w-4" strokeWidth={1.8} /> {isUpcomingMovie ? "Tracking" : "Saved"}</> : <><Bookmark className="h-4 w-4" strokeWidth={1.8} /> {isRegionalReleaseDateLoading ? "Checking release…" : watchlistState === "saving" ? "Saving" : isUpcomingMovie ? "Track" : "Watchlist"}</>}
                   </button>
                 </div>
-                {isUpcomingMovie ? <p className="mt-2 text-xs text-white/45">Track it for a release reminder and save it to your Watchlist.</p> : null}
+                {isUpcomingMovie ? (
+                  <p className="mt-2 text-xs text-white/55">
+                    {countryCode ? `Releases in ${selectedCountryName} on ${formatReleaseDate(displayReleaseDate)}.` : `Releases on ${formatReleaseDate(displayReleaseDate)}.`} Track it for a reminder and save it to your Watchlist.
+                  </p>
+                ) : null}
                 {isUpcomingMovie && watchlistState === "saved" && watchlistLogId ? (
                   <div className="mt-3 flex flex-wrap items-center justify-between gap-3 border border-white/10 bg-white/[0.03] px-3 py-2.5">
                     <p className="text-xs text-white/65">{countdownState === "shown" ? "Countdown is on your home screen." : "Show a countdown on your home screen?"}</p>
