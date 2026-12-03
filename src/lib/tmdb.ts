@@ -4,6 +4,7 @@ import type { TmdbWatchProviderAppend } from "./watch-providers";
 import { getTmdbBackdropUrl, getTmdbImageUrl, getTmdbPosterUrl } from "./performance";
 import { readBrowserCacheEntry, writeBrowserCache } from "./browser-cache";
 import { searchMovieCatalog, upsertMovieCatalog } from "./movie-catalog";
+import { movieSearchMatchScore, normalizeMovieSearchText, toTmdbMovieSearchQuery } from "./movie-search-text";
 
 // Genre ID mappings for TMDB discovery.
 export const GENRE_MAP: Record<string, number> = {
@@ -176,13 +177,7 @@ const STOP_WORDS = new Set([
 ]);
 
 function normalizeSearchText(value: string): string {
-  return value
-    .toLowerCase()
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .replace(/[^a-z0-9\s]/g, " ")
-    .replace(/\s+/g, " ")
-    .trim();
+  return normalizeMovieSearchText(value);
 }
 
 function extractSearchYear(query: string): number | null {
@@ -216,8 +211,10 @@ function uniqueMovies(movies: TMDBMovie[]): TMDBMovie[] {
 
 async function fetchMovieSearch(query: string, page: number): Promise<TMDBMovie[]> {
   if (!query.trim()) return [];
+  // TMDB search checks original, translated, and alternative titles; keep this
+  // to one search request instead of fetching aliases separately per result.
   const response = await fetchTmdb("search/movie", {
-    query,
+    query: toTmdbMovieSearchQuery(query),
     page,
   });
 
@@ -232,7 +229,7 @@ async function fetchMovieSearch(query: string, page: number): Promise<TMDBMovie[
 async function fetchMovieSearchForYear(query: string, year: number): Promise<TMDBMovie[]> {
   if (!query.trim()) return [];
   const response = await fetchTmdb("search/movie", {
-    query,
+    query: toTmdbMovieSearchQuery(query),
     page: 1,
     year,
     primary_release_year: year,
@@ -270,7 +267,7 @@ async function performMovieSearch(query: string, page: number = 1): Promise<TMDB
   const meaningfulTokenCount = normalizeSearchText(removeYear(trimmedQuery))
     .split(" ")
     .filter((token) => token && !STOP_WORDS.has(token)).length;
-  const people = meaningfulTokenCount >= 3 ? await findPeopleInQuery(trimmedQuery) : [];
+  const people = meaningfulTokenCount >= 4 ? await findPeopleInQuery(trimmedQuery) : [];
   const titleQuery = removePersonChunksFromQuery(trimmedQuery, people) || removeYear(trimmedQuery);
   const searchPages = [1];
   const baseSearchQueries = Array.from(
@@ -401,8 +398,6 @@ function rankMovieSearchResults(
   }
 ): TMDBMovie[] {
   const normalizedTitleQuery = normalizeSearchText(titleQuery || removeYear(query));
-  const queryTokens = normalizedTitleQuery.split(" ").filter(Boolean);
-
   return movies.slice().sort((a, b) => {
     const score = (movie: TMDBMovie) => {
       const movieTitle = normalizeSearchText(movie.title);
@@ -411,7 +406,10 @@ function rankMovieSearchResults(
 
       if (movieTitle === normalizedTitleQuery) value += 120;
       if (normalizedTitleQuery && movieTitle.includes(normalizedTitleQuery)) value += 70;
-      value += queryTokens.filter((token) => movieTitle.includes(token)).length * 18;
+      value += Math.max(
+        movieSearchMatchScore(movie.title, normalizedTitleQuery),
+        movieSearchMatchScore(movie.original_title || "", normalizedTitleQuery)
+      ) * 0.9;
 
       if (options.requestedYear && movieYear === options.requestedYear) value += 240;
       if (options.requestedYear && movieYear && Math.abs(movieYear - options.requestedYear) === 1) value += 25;

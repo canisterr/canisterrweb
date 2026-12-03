@@ -2,6 +2,7 @@ import { type NextRequest, NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getSupabaseUserId } from "@/lib/supabase/auth-server";
 import { fetchTmdb } from "@/lib/tmdb-transport";
+import { movieSearchMatchScore, normalizeMovieSearchText, toTmdbMovieSearchQuery } from "@/lib/movie-search-text";
 import type { TMDBMovie } from "@/types";
 
 const STALE_AFTER_MS = 7 * 24 * 60 * 60 * 1000;
@@ -9,7 +10,7 @@ const RESULT_LIMIT = 20;
 const CACHE_HEADERS = { "Cache-Control": "public, s-maxage=120, stale-while-revalidate=300" };
 
 function normalize(value: string) {
-  return value.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9\s]/g, " ").replace(/\s+/g, " ").trim();
+  return normalizeMovieSearchText(value);
 }
 
 function fromRow(row: Record<string, any>): TMDBMovie {
@@ -17,6 +18,7 @@ function fromRow(row: Record<string, any>): TMDBMovie {
   const poster = typeof row.poster_url === "string" ? row.poster_url : null;
   return {
     id: Number(row.id), title: row.title,
+    original_title: metadata.original_title || undefined,
     poster_path: poster?.startsWith("https://image.tmdb.org/t/p/") ? poster.replace(/^https:\/\/image\.tmdb\.org\/t\/p\/[^/]+/, "") : poster,
     genres: row.genres || [], genre_ids: row.genres || [], director: row.director || null,
     release_date: row.release_date || "", overview: row.overview || "", runtime: row.runtime || 0,
@@ -29,16 +31,19 @@ function fromRow(row: Record<string, any>): TMDBMovie {
 async function readCache(query: string): Promise<TMDBMovie[]> {
   const key = normalize(query).replace(/[%_]/g, "");
   if (!key) return [];
-  const variants = [...new Set([key, key.replace(/^(a|an|the)\s+/, "")])].filter(Boolean);
+  const variants = [...new Set([
+    key,
+    key.replace(/\band\b/g, "&"),
+    key.replace(/^(a|an|the)\s+/, ""),
+  ])].filter(Boolean);
   const db = createAdminClient();
-  const result = await Promise.all(variants.map((variant) => db.from("movies").select("*").ilike("title_lower", `${variant}%`).limit(RESULT_LIMIT)));
-  const rows = result.flatMap(({ data, error }) => {
-    if (error) throw error;
-    return data || [];
-  });
+  const { data, error } = await db.from("movies").select("*")
+    .or(variants.map((variant) => `title_lower.ilike.${variant}%`).join(","))
+    .limit(RESULT_LIMIT);
+  if (error) throw error;
   const freshAfter = Date.now() - STALE_AFTER_MS;
   const byId = new Map<number, TMDBMovie>();
-  for (const row of rows) {
+  for (const row of data || []) {
     if (new Date(row.updated_at).getTime() < freshAfter) continue;
     byId.set(Number(row.id), fromRow(row));
   }
@@ -47,7 +52,7 @@ async function readCache(query: string): Promise<TMDBMovie[]> {
 
 async function fetchFromTmdb(query: string, page: number) {
   try {
-    const response = await fetchTmdb("search/movie", { query, page });
+    const response = await fetchTmdb("search/movie", { query: toTmdbMovieSearchQuery(query), page });
     if (!response.ok) return [];
     const data = await response.json() as { results?: TMDBMovie[] };
     return data.results || [];
@@ -61,7 +66,7 @@ async function saveCache(movies: TMDBMovie[]) {
     genres: movie.genre_ids || movie.genres || [], director: movie.director || null,
     release_date: movie.release_date || null, overview: movie.overview || null, runtime: movie.runtime || null,
     rating: movie.vote_average || null,
-    metadata: { vote_average: movie.vote_average, vote_count: movie.vote_count, popularity: movie.popularity, backdrop_path: movie.backdrop_path, original_language: movie.original_language },
+    metadata: { vote_average: movie.vote_average, vote_count: movie.vote_count, popularity: movie.popularity, backdrop_path: movie.backdrop_path, original_language: movie.original_language, original_title: movie.original_title },
     updated_at: new Date().toISOString(),
   })), { onConflict: "id" });
   if (error) console.warn("Supabase movie cache write failed:", error.message);
@@ -75,12 +80,30 @@ export async function GET(request: NextRequest) {
   if (query.length < 2 || query.length > 120) return NextResponse.json([]);
   try {
     const cached = await readCache(query);
-    if (cached.length >= 10 && page === 1) return NextResponse.json(cached, { headers: CACHE_HEADERS });
+    const titleQuery = normalize(query).replace(/\b(19\d{2}|20\d{2})\b/g, " ").replace(/\s+/g, " ").trim();
+    const hasExactCachedTitle = cached.some((movie) => normalize(movie.title) === titleQuery);
+    if (page === 1 && (cached.length >= 10 || hasExactCachedTitle)) {
+      const rankedCached = cached.sort((a, b) => {
+        const score = (movie: TMDBMovie) => Math.max(
+          movieSearchMatchScore(movie.title, titleQuery),
+          movieSearchMatchScore(movie.original_title || "", titleQuery)
+        );
+        return score(b) - score(a);
+      });
+      return NextResponse.json(rankedCached, { headers: CACHE_HEADERS });
+    }
     const fresh = await fetchFromTmdb(query, page);
     void saveCache(fresh);
     const unique = new Map<number, TMDBMovie>();
     for (const movie of [...cached, ...fresh]) if (!unique.has(movie.id)) unique.set(movie.id, movie);
-    return NextResponse.json([...unique.values()].slice(0, RESULT_LIMIT), { headers: CACHE_HEADERS });
+    const ranked = [...unique.values()].sort((a, b) => {
+      const score = (movie: TMDBMovie) => Math.max(
+        movieSearchMatchScore(movie.title, titleQuery),
+        movieSearchMatchScore(movie.original_title || "", titleQuery)
+      );
+      return score(b) - score(a);
+    });
+    return NextResponse.json(ranked.slice(0, RESULT_LIMIT), { headers: CACHE_HEADERS });
   } catch (error) {
     console.error("Movie search failed:", error);
     const fresh = await fetchFromTmdb(query, page);

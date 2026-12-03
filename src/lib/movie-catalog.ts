@@ -14,6 +14,7 @@ function asMovie(row: Record<string, any>): TMDBMovie | null {
   return {
     id,
     title: row.title,
+    original_title: metadata.original_title || undefined,
     poster_path: poster?.startsWith("https://image.tmdb.org/t/p/") ? poster.replace(/^https:\/\/image\.tmdb\.org\/t\/p\/[^/]+/, "") : poster,
     genres: Array.isArray(row.genres) ? row.genres : [],
     genre_ids: Array.isArray(row.genres) ? row.genres : [],
