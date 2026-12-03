@@ -16,7 +16,7 @@ export function getAuthErrorMessage(error: unknown, action: "login" | "signup"):
   const message = value?.message || "";
   const normalized = `${code} ${message}`.toLowerCase();
 
-  if (normalized.includes("invalid_credentials") || normalized.includes("invalid login credentials")) return "The email or password is incorrect.";
+  if (normalized.includes("invalid_credentials") || normalized.includes("invalid login credentials")) return "The username/email or password is incorrect.";
   if (normalized.includes("email_not_confirmed")) return "Please verify your email before signing in.";
   if (normalized.includes("user_already_exists") || normalized.includes("email_exists") || normalized.includes("already registered")) return "An account already uses this email. Try logging in instead.";
   if (normalized.includes("weak_password")) return "Choose a stronger password with at least 6 characters.";
@@ -50,7 +50,7 @@ export async function signUp(
     email: email.trim().toLowerCase(),
     password,
     options: {
-      emailRedirectTo: `${window.location.origin}/auth/callback?next=/dashboard`,
+      emailRedirectTo: `${window.location.origin}/auth/callback?flow=verify-email&next=/auth/email-verified`,
       data: {
         username: normalizedUsername,
         name: name.trim(),
@@ -66,11 +66,24 @@ export async function signUp(
   return data;
 }
 
-export async function signIn(email: string, password: string) {
-  const { data, error } = await createClient().auth.signInWithPassword({
-    email: email.trim().toLowerCase(),
-    password,
+export async function signIn(identifier: string, password: string) {
+  const value = identifier.trim();
+  if (value.includes("@") && !value.startsWith("@")) {
+    const { data, error } = await createClient().auth.signInWithPassword({ email: value.toLowerCase(), password });
+    if (error) throw error;
+    return data;
+  }
+
+  const response = await fetch("/api/auth/username-login", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ username: value, password }),
   });
+  const result = await response.json().catch(() => null) as { error?: string; session?: { access_token?: string; refresh_token?: string } } | null;
+  if (!response.ok || !result?.session?.access_token || !result.session.refresh_token) {
+    throw new Error(result?.error || "Username or password is incorrect.");
+  }
+  const { data, error } = await createClient().auth.setSession({ access_token: result.session.access_token, refresh_token: result.session.refresh_token });
   if (error) throw error;
   return data;
 }

@@ -720,7 +720,12 @@ function ProfilePageInner() {
     !!profileUser && (isOwnProfile || (canAccessProfile && !hasBlockRelationship));
   const hasStatsToShow = Boolean(stats && stats.totalLogged > 0);
   const statsResolvedForProfile = statsResolvedUserId === profileUser?.id;
-  const canShowStatsTab = canAccessStats && (!statsResolvedForProfile || hasStatsToShow);
+  // Keep the stats tab available while a date filter is active, even when that
+  // range contains no watched titles. The filtered stats view should show zeros
+  // instead of removing the tab and making the filter look like it disappeared.
+  const canShowStatsTab = canAccessStats && (
+    !statsResolvedForProfile || hasStatsToShow || dateRangePreset !== "all"
+  );
   const canShowSharedMoviesLink =
     !!profileUser &&
     !isOwnProfile &&

@@ -13,7 +13,7 @@ function LoginPageContent() {
   const searchParams = useSearchParams();
   const redirectTarget = searchParams.get("redirect");
   const safeRedirect = redirectTarget?.startsWith("/") && !redirectTarget.startsWith("//") ? redirectTarget : "/dashboard";
-  const [email, setEmail] = useState("");
+  const [identifier, setIdentifier] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
@@ -42,7 +42,7 @@ function LoginPageContent() {
     setLoading(true);
 
     try {
-      await signIn(email, password);
+      await signIn(identifier, password);
       router.push(safeRedirect);
     } catch (err) {
       setError(getAuthErrorMessage(err, "login"));
@@ -60,8 +60,8 @@ function LoginPageContent() {
       <form onSubmit={handleSubmit} className="space-y-5">
         {error ? <p role="alert" className="text-sm text-[#ff9d62] lg:text-[#ff9d62]">{error}</p> : null}
         <div className="space-y-2">
-          <label htmlFor="login-email" className="sr-only">Email</label>
-          <input id="login-email" type="email" value={email} onChange={(event) => setEmail(event.target.value)} autoComplete="email" placeholder="Email" required className={authInputClass} />
+          <label htmlFor="login-identifier" className="sr-only">Username or email</label>
+          <input id="login-identifier" type="text" value={identifier} onChange={(event) => setIdentifier(event.target.value)} autoComplete="username" placeholder="Username or email" required className={authInputClass} />
         </div>
         <div className="space-y-2">
           <label htmlFor="login-password" className="sr-only">Password</label>

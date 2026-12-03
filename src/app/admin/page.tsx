@@ -3,11 +3,12 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Image from "@/components/AppImage";
 import Link from "next/link";
-import { Activity, BarChart3, Check, Clapperboard, Film, ListPlus, LoaderCircle, Plus, RefreshCw, Search, ShieldAlert, Trash2, Tv, Users, X } from "lucide-react";
+import { Activity, BarChart3, Check, Clapperboard, Film, Images, ListPlus, LoaderCircle, Plus, RefreshCw, Search, ShieldAlert, Trash2, Tv, Users, X } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { useCurrentUser } from "@/components/CurrentUserProvider";
 import AdminDailyGames from "@/components/admin/AdminDailyGames";
 import AdminReports from "@/components/admin/AdminReports";
+import AdminLoginPosters from "@/components/admin/AdminLoginPosters";
 import { searchMulti } from "@/lib/search-multi";
 import { searchTVMazeShowsOnly, type ShowDetails } from "@/lib/tvmaze";
 import { getMovieDetails } from "@/lib/tmdb";
@@ -49,7 +50,7 @@ function asFeaturedTitle(candidate: Candidate): FeaturedTitle {
 
 export default function AdminPage() {
   const { user, loading: sessionLoading } = useCurrentUser();
-  const [tab, setTab] = useState<"lists" | "games" | "analytics" | "health" | "reports">("lists");
+  const [tab, setTab] = useState<"lists" | "login-posters" | "games" | "analytics" | "health" | "reports">("lists");
   const [lists, setLists] = useState<FeaturedList[]>([]);
   const [loading, setLoading] = useState(true);
   const [denied, setDenied] = useState(false);
@@ -67,12 +68,6 @@ export default function AdminPage() {
   const [groups, setGroups] = useState<Array<{ query: string; candidates: Candidate[] }>>([]);
   const [selected, setSelected] = useState<FeaturedTitle[]>([]);
   const [frameOptions, setFrameOptions] = useState<Record<number, string[]>>({});
-  const [savedLoginPoster, setSavedLoginPoster] = useState<{ title: string; poster_url: string } | null>(null);
-  const [loginPosterChoice, setLoginPosterChoice] = useState("");
-  const [loginPosterQuery, setLoginPosterQuery] = useState("");
-  const [loginPosterResults, setLoginPosterResults] = useState<Candidate[]>([]);
-  const [searchingLoginPosters, setSearchingLoginPosters] = useState(false);
-  const [savingLoginPoster, setSavingLoginPoster] = useState(false);
   const [replacingKey, setReplacingKey] = useState("");
   const [saving, setSaving] = useState(false);
   const [analytics, setAnalytics] = useState<Analytics | null>(null);
@@ -97,15 +92,6 @@ export default function AdminPage() {
       if (!response.ok) throw new Error(typeof body.error === "string" ? body.error : "Could not load featured lists.");
       const loadedLists = Array.isArray(body.lists) ? body.lists as FeaturedList[] : [];
       setLists(loadedLists);
-      const posterResponse = await fetch("/api/admin/login-poster", { headers, cache: "no-store" });
-      if (posterResponse.ok) {
-        const posterBody = await parseJsonResponse(posterResponse);
-        const poster = posterBody.poster as { title?: string; poster_url?: string } | null;
-        if (poster?.poster_url) {
-          setSavedLoginPoster({ title: poster.title || "Featured film", poster_url: poster.poster_url });
-          setLoginPosterChoice(poster.poster_url);
-        }
-      }
     } catch (e) { setError(e instanceof Error ? e.message : "Could not load featured lists."); }
     finally { setLoading(false); }
   }, [requestHeaders, user]);
@@ -249,94 +235,24 @@ export default function AdminPage() {
     finally { setHealthLoading(false); }
   };
 
-  const tabChange = (value: "lists" | "games" | "analytics" | "health" | "reports") => { setTab(value); setError(""); if (value === "analytics" && !analytics) void loadAnalytics(); };
+  const tabChange = (value: "lists" | "login-posters" | "games" | "analytics" | "health" | "reports") => { setTab(value); setError(""); setNotice(""); if (value === "analytics" && !analytics) void loadAnalytics(); };
   const selectedKeys = useMemo(() => new Set(selected.map((item) => `${item.media_type}:${item.media_id}`)), [selected]);
-  const loginPosterOptions = useMemo(() => {
-    const seen = new Set<string>();
-    return [...lists.flatMap((list) => list.items), ...loginPosterResults]
-      .filter((item) => item.media_type === "movie" && item.poster_url)
-      .filter((item) => {
-        const key = `${item.media_type}:${item.media_id}`;
-        if (seen.has(key)) return false;
-        seen.add(key);
-        return true;
-      });
-  }, [lists, loginPosterResults]);
-  const selectedLoginPoster = loginPosterOptions.find((item) => item.poster_url === loginPosterChoice);
-  const loginPosterPreviewUrl = selectedLoginPoster?.poster_url || savedLoginPoster?.poster_url || "https://image.tmdb.org/t/p/w500/gknAq4pAuToh1Aq5CJfVkGQkExT.jpg";
-
-  const searchLoginPosters = async () => {
-    const query = loginPosterQuery.trim();
-    if (!query) return;
-    setSearchingLoginPosters(true); setError("");
-    try {
-      const result = await searchMulti(query);
-      const matches = result.movies.slice(0, 10)
-        .map((movie) => titleCandidate(movie.title, "movie", movie.id, movie.poster_path, movie.release_date, "TMDB"))
-        .filter((movie) => movie.poster_url);
-      setLoginPosterResults(matches);
-      if (!matches.length) setNotice("No movie posters found. Try another title.");
-      else setNotice("Choose a movie from the search results or the saved list.");
-    } catch {
-      setError("Could not search movie posters. Please try again.");
-    } finally { setSearchingLoginPosters(false); }
-  };
-
-  const saveLoginPoster = async () => {
-    const chosen = loginPosterOptions.find((item) => item.poster_url === loginPosterChoice);
-    if (!chosen) { setError("Choose a movie poster from your saved featured lists first."); return; }
-    setSavingLoginPoster(true); setError(""); setNotice("");
-    try {
-      const response = await fetch("/api/admin/login-poster", {
-        method: "PUT",
-        headers: await requestHeaders(),
-        body: JSON.stringify({ title: chosen.title, poster_url: chosen.poster_url }),
-      });
-      const body = await parseJsonResponse(response);
-      if (!response.ok) throw new Error(typeof body.error === "string" ? body.error : "Could not save the login poster.");
-      const poster = body.poster as { title: string; poster_url: string };
-      setSavedLoginPoster(poster);
-      setLoginPosterChoice(poster.poster_url);
-      setNotice("Login page poster updated.");
-    } catch (e) { setError(e instanceof Error ? e.message : "Could not save the login poster."); }
-    finally { setSavingLoginPoster(false); }
-  };
-
   if (sessionLoading || loading) return null;
   if (!user) return <main className="min-h-screen bg-[#090909] p-6 text-[#f4efdf]"><div className="mx-auto mt-20 max-w-md border border-white/10 bg-[#111] p-8"><h1 className="font-serif text-3xl">Canisterr Studio</h1><p className="mt-3 text-sm text-white/50">Sign in with an authorized Canisterr account.</p><Link href="/auth/login?redirect=/admin" className="mt-6 inline-flex rounded-full bg-[#ff7a1a] px-5 py-3 font-bold text-black">Sign in</Link></div></main>;
   if (denied) return <main className="min-h-screen bg-[#090909] px-5 py-20 text-[#f4efdf]"><div className="mx-auto max-w-2xl border border-white/10 bg-[#111] p-8"><p className="text-xs font-bold uppercase tracking-[.2em] text-[#ff9b52]">Canisterr Studio</p><h1 className="mt-2 font-serif text-3xl">Access unavailable</h1><p className="mt-4 text-sm leading-6 text-white/60">This account isn’t authorized for this workspace.</p>{signedInIdentity && <div className="mt-5 border border-white/10 bg-black/20 p-4"><p className="text-[10px] font-bold uppercase tracking-wider text-white/40">Current sign-in</p><p className="mt-2 text-sm text-[#f4efdf]">{signedInIdentity.email || "No email on this account"}</p><div className="mt-2 flex flex-wrap items-center gap-2"><code className="break-all text-xs text-white/50">{signedInIdentity.uid}</code><button type="button" onClick={() => { if (navigator.clipboard) void navigator.clipboard.writeText(signedInIdentity.uid).then(() => setCopiedAccessUid(true)); }} className="rounded-full border border-white/15 px-3 py-1.5 text-xs text-white/65">{copiedAccessUid ? "Copied UID" : "Copy UID"}</button></div></div>}<p className="mt-3 text-xs text-white/40">Workspace access is managed by the service owner.</p></div></main>;
 
   return <main className="min-h-screen bg-[#090909] px-4 py-6 text-[#f4efdf] sm:px-8 sm:py-10"><div className="mx-auto max-w-7xl">
     <header className="flex flex-wrap items-end justify-between gap-4 border-b border-white/10 pb-5"><div><p className="text-[11px] font-bold uppercase tracking-[.2em] text-[#ff9b52]">Canisterr · Studio</p><h1 className="mt-2 font-serif text-3xl sm:text-4xl">Collection Studio</h1><p className="mt-2 text-sm text-white/45">Home picks, audience activity and provider health.</p></div><Link href="/dashboard" className="text-sm text-white/50 hover:text-white">← Home</Link></header>
-    <nav aria-label="Admin sections" className="mt-5 flex flex-wrap gap-2 border-b border-white/10"><button onClick={() => tabChange("lists")} className={tabClass(tab === "lists")}><ListPlus size={16}/> Featured lists</button><button onClick={() => tabChange("games")} className={tabClass(tab === "games")}><Clapperboard size={16}/> Games</button><button onClick={() => tabChange("reports")} className={tabClass(tab === "reports")}><ShieldAlert size={16}/> Reports</button><button onClick={() => tabChange("analytics")} className={tabClass(tab === "analytics")}><BarChart3 size={16}/> Analytics</button><button onClick={() => tabChange("health")} className={tabClass(tab === "health")}><Activity size={16}/> API health</button></nav>
+    <nav aria-label="Admin sections" className="mt-5 flex flex-wrap gap-2 border-b border-white/10"><button onClick={() => tabChange("lists")} className={tabClass(tab === "lists")}><ListPlus size={16}/> Featured lists</button><button onClick={() => tabChange("login-posters")} className={tabClass(tab === "login-posters")}><Images size={16}/> Login posters</button><button onClick={() => tabChange("games")} className={tabClass(tab === "games")}><Clapperboard size={16}/> Games</button><button onClick={() => tabChange("reports")} className={tabClass(tab === "reports")}><ShieldAlert size={16}/> Reports</button><button onClick={() => tabChange("analytics")} className={tabClass(tab === "analytics")}><BarChart3 size={16}/> Analytics</button><button onClick={() => tabChange("health")} className={tabClass(tab === "health")}><Activity size={16}/> API health</button></nav>
     {error && <p role="alert" className="mt-4 border border-red-400/20 bg-red-400/5 px-4 py-3 text-sm text-red-200">{error}</p>}
     {notice && <p role="status" className="mt-4 text-sm text-[#ffb36b]">{notice}</p>}
 
     {tab === "games" && <AdminDailyGames requestHeaders={requestHeaders} />}
+    <div className={tab === "login-posters" ? "" : "hidden"}><AdminLoginPosters requestHeaders={requestHeaders} onNotice={setNotice} onError={setError} /></div>
     {tab === "reports" && <AdminReports requestHeaders={requestHeaders} />}
 
     {tab === "lists" && <div className="mt-6 grid gap-6 xl:grid-cols-[minmax(0,1.15fr)_minmax(350px,.85fr)]">
       <section className="space-y-6">
-        <section className="border border-white/10 bg-[#10100f] p-4 sm:p-6">
-          <p className="text-[10px] font-bold uppercase tracking-[.18em] text-[#ff9b52]">Sign-in screen</p>
-          <h2 className="mt-1 text-xl font-bold">Choose the login poster</h2>
-          <p className="mt-1 text-sm text-white/45">Search for a movie or choose one from your saved featured lists. Its poster appears on the desktop login and sign-up screens.</p>
-          <div className="mt-4 flex flex-col gap-4 sm:flex-row sm:items-center">
-            <div className="relative aspect-[2/3] w-28 shrink-0 overflow-hidden border border-white/10 bg-black">
-              <Image src={loginPosterPreviewUrl} alt="Selected login poster preview" fill sizes="112px" className="object-cover"/>
-            </div>
-            <div className="min-w-0 flex-1">
-              <label htmlFor="login-poster-search" className="text-xs font-semibold text-white/65">Search movies</label>
-              <div className="mt-1 flex gap-2"><input id="login-poster-search" value={loginPosterQuery} onChange={(event) => setLoginPosterQuery(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); void searchLoginPosters(); } }} className={`${input} min-w-0 flex-1`} placeholder="Search a movie title"/><button type="button" onClick={() => void searchLoginPosters()} disabled={searchingLoginPosters || !loginPosterQuery.trim()} className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-white/10 px-3 text-xs font-semibold text-white/70 disabled:opacity-40">{searchingLoginPosters ? <LoaderCircle size={14} className="animate-spin"/> : <Search size={14}/>} Search</button></div>
-              <label htmlFor="login-poster-choice" className="text-xs font-semibold text-white/65">Movie poster</label>
-              <select id="login-poster-choice" value={loginPosterChoice} onChange={(event) => setLoginPosterChoice(event.target.value)} className={`${input} mt-1`}>
-                <option value="">{savedLoginPoster ? `Current: ${savedLoginPoster.title}` : "Choose a movie poster"}</option>
-                {loginPosterOptions.map((item) => <option key={`${item.media_type}:${item.media_id}`} value={item.poster_url}>{item.title}</option>)}
-              </select>
-              <button type="button" onClick={() => void saveLoginPoster()} disabled={savingLoginPoster || !loginPosterChoice || loginPosterChoice === savedLoginPoster?.poster_url} className="mt-3 rounded-full bg-[#ff7a1a] px-4 py-2.5 text-xs font-bold text-black disabled:opacity-40">{savingLoginPoster ? "Saving…" : "Save login poster"}</button>
-            </div>
-          </div>
-        </section>
         <div className="border border-white/10 bg-[#10100f] p-4 sm:p-6">
           <div className="flex items-start justify-between gap-3"><div><p className="text-[10px] font-bold uppercase tracking-[.18em] text-[#ff9b52]">Home placement</p><h2 className="mt-1 text-xl font-bold">Build a featured list</h2><p className="mt-1 text-sm text-white/45">Paste titles, check the matches, and choose what appears on the home screen.</p></div>{editingId && <button onClick={clearEditor} className="rounded-lg border border-white/10 p-2 text-white/55" aria-label="New list"><Plus size={17}/></button>}</div>
           <div className="mt-5 grid gap-3"><input value={title} onChange={(e) => setTitle(e.target.value)} className={input} placeholder="List title · e.g. After-hours thrillers" maxLength={100}/><textarea value={description} onChange={(e) => setDescription(e.target.value)} className={`${input} min-h-20 resize-y`} placeholder="One short line to introduce the picks" maxLength={280}/><label className="text-xs font-semibold text-white/60">Hide after (optional)<input type="date" value={expiresAt} onChange={(e) => setExpiresAt(e.target.value)} className={`${input} mt-1`} /></label>

@@ -12,45 +12,39 @@ export const authLabelClass = "block text-sm font-semibold text-[#f5f0de]";
 
 export default function AuthShell({ mode, children }: { mode: "login" | "signup" | "forgot"; children: ReactNode }) {
   const isPwa = useIsPwa();
-  const [loginPoster, setLoginPoster] = useState({
+  const [loginPoster, setLoginPoster] = useState<{
+    title: string;
+    poster_url: string;
+    mobile_posters: Array<{ title: string; poster_url: string }>;
+  }>({
     title: "Dune: Part Three",
     poster_url: "https://image.tmdb.org/t/p/w1280/gknAq4pAuToh1Aq5CJfVkGQkExT.jpg",
+    mobile_posters: [],
   });
-  const [artwork, setArtwork] = useState<Array<{ title: string; source: "tmdb" | "tvmaze"; posterUrl: string }>>([]);
 
   useEffect(() => {
     let cancelled = false;
     void fetch("/api/login-poster", { cache: "no-store" })
-      .then((response) => response.ok ? response.json() as Promise<{ title?: string; poster_url?: string }> : null)
+      .then((response) => response.ok ? response.json() as Promise<{ title?: string; poster_url?: string; desktop_posters?: Array<{ title: string; poster_url: string }>; rotate_desktop?: boolean; mobile_posters?: Array<{ title: string; poster_url: string }> }> : null)
       .then((poster) => {
         if (!cancelled && poster?.poster_url?.startsWith("https://")) {
-          setLoginPoster({ title: poster.title || "Featured film", poster_url: poster.poster_url });
+          const desktopPosters = poster.desktop_posters?.length ? poster.desktop_posters : [{ title: poster.title || "Featured film", poster_url: poster.poster_url }];
+          let selectedDesktop = desktopPosters[0];
+          if (poster.rotate_desktop && desktopPosters.length > 1) {
+            try {
+              const rotationKey = "canisterr-login-desktop-poster-index";
+              const previousIndex = Number.parseInt(window.localStorage.getItem(rotationKey) || "0", 10);
+              const index = Number.isSafeInteger(previousIndex) && previousIndex >= 0 ? previousIndex % desktopPosters.length : 0;
+              selectedDesktop = desktopPosters[index];
+              window.localStorage.setItem(rotationKey, String((index + 1) % desktopPosters.length));
+            } catch { /* Use the first poster if browser storage is unavailable. */ }
+          }
+          setLoginPoster({ title: selectedDesktop.title, poster_url: selectedDesktop.poster_url, mobile_posters: poster.mobile_posters || [] });
         }
       })
       .catch(() => {});
     return () => { cancelled = true; };
   }, []);
-
-  useEffect(() => {
-    let cancelled = false;
-    void fetch("/api/homepage-posters", { headers: { Accept: "application/json" } })
-      .then((response) => response.ok ? response.json() as Promise<Array<{ title?: string; source?: "tmdb" | "tvmaze"; posterUrl?: string | null }>> : null)
-      .then((items) => {
-        if (cancelled) return;
-        const posters = Array.isArray(items)
-          ? items.filter((item): item is { title: string; source: "tmdb" | "tvmaze"; posterUrl: string } => Boolean(item.title && item.source && item.posterUrl))
-          : [];
-        if (!cancelled) setArtwork(posters);
-      })
-      .catch(() => {});
-    return () => { cancelled = true; };
-  }, []);
-
-  const moviePosters = artwork.filter((poster) => poster.source === "tmdb" && poster.posterUrl !== loginPoster.poster_url);
-  const tvPoster = artwork.find((poster) => poster.source === "tvmaze");
-  const sidePosters = [moviePosters[0], moviePosters[1], tvPoster, moviePosters[2]].filter(
-    (poster): poster is (typeof artwork)[number] => Boolean(poster),
-  );
 
   return (
     <main className={`${styles.authPage} ${isPwa ? styles.pwaAuthPage : ""}`}>
@@ -66,14 +60,11 @@ export default function AuthShell({ mode, children }: { mode: "login" | "signup"
             <div className={styles.posterOrbit} />
             <div className={styles.posterOrbitLower} />
             <div className={styles.posterFan}>
-              {sidePosters.map((poster, index) => (
-                <div key={`${poster.source}-${poster.title}`} className={`${styles.posterCard} ${styles[`poster${index + 1}`]}`}>
-                  <Image src={poster.posterUrl} alt={`${poster.title} poster`} fill sizes="(max-width: 760px) 22vw, 120px" priority={index < 3} />
+              {loginPoster.mobile_posters.map((poster, index) => (
+                <div key={`${poster.title}-${index}`} className={`${styles.posterCard} ${index === loginPoster.mobile_posters.length - 1 ? styles.posterFeatured : styles[`poster${index + 1}`]}`}>
+                  <Image src={poster.poster_url} alt={`${poster.title} poster`} fill sizes="(max-width: 760px) 22vw, 120px" priority={index < 3} />
                 </div>
               ))}
-              <div className={`${styles.posterCard} ${styles.posterFeatured}`}>
-                <Image src={loginPoster.poster_url} alt={`${loginPoster.title} poster`} fill sizes="(max-width: 760px) 30vw, 160px" priority />
-              </div>
             </div>
           </div>
           <div className={styles.showcaseCopy}>

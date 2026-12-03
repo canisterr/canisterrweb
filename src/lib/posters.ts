@@ -1,5 +1,5 @@
 import { unstable_cache } from "next/cache";
-import { searchTmdbMovies } from "./tmdb-data";
+import { getTmdbData, searchTmdbMovies } from "./tmdb-data";
 
 const TMDB_IMAGE_BASE = "https://image.tmdb.org/t/p/w342";
 const DAY_IN_SECONDS = 86_400;
@@ -11,7 +11,7 @@ export type PosterItem = {
 };
 
 const tmdbTitles = [
-  "Drama",
+  "The Drama (2026)",
   "La Bola Negra",
   "Project Hail Mary",
   "12 Angry Men",
@@ -60,6 +60,8 @@ function pickBestTmdbResult(results: TMDBSearchResult[], title: string) {
 }
 
 export async function fetchTMDBPoster(title: string): Promise<PosterItem> {
+  if (title === "The Drama (2026)") return fetchTheDrama2026Poster();
+
   try {
     const data = await searchTmdbMovies(title);
     const movie = pickBestTmdbResult(Array.isArray(data.results) ? data.results : [], title);
@@ -72,6 +74,18 @@ export async function fetchTMDBPoster(title: string): Promise<PosterItem> {
   } catch {
     return emptyPoster(title, "tmdb");
   }
+}
+
+export async function fetchTheDrama2026Poster(): Promise<PosterItem> {
+  try {
+    const movie = await getTmdbData<{ id: number; title: string; original_language: string; release_date: string; poster_path: string | null }>("movie/1325734");
+    const isEnglishDrama2026 = movie.id === 1325734 && movie.original_language === "en" && movie.release_date?.startsWith("2026");
+    return {
+      title: "The Drama (2026)",
+      source: "tmdb",
+      posterUrl: isEnglishDrama2026 && movie.poster_path ? `${TMDB_IMAGE_BASE}${movie.poster_path}` : null,
+    };
+  } catch { return emptyPoster("The Drama (2026)", "tmdb"); }
 }
 
 export async function fetchTVMazePoster(title: string): Promise<PosterItem> {
@@ -111,6 +125,6 @@ async function loadHomepagePosters(): Promise<PosterItem[]> {
   return [...tmdbPosters, breakingBad];
 }
 
-export const getHomepagePosters = unstable_cache(loadHomepagePosters, ["homepage-posters-v2"], {
+export const getHomepagePosters = unstable_cache(loadHomepagePosters, ["homepage-posters-v3"], {
   revalidate: DAY_IN_SECONDS,
 });
