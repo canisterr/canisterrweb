@@ -29,6 +29,7 @@ import Link from "next/link";
 import { ArrowRight, Clock, Film, Loader2, Plus, RotateCcw, Search, X } from "lucide-react";
 
 const SEARCH_HISTORY_STORAGE_KEY = "cine_search_history";
+const LEGACY_SEARCH_HISTORY_KEYS = ["cine_search_history", "cineparte.search.recent"];
 const MAX_SEARCH_HISTORY = 8;
 
 const LogMovieModal = dynamic(() => import("@/components/LogMovieModal"), { ssr: false });
@@ -112,10 +113,10 @@ function rankSearchResults<T extends { title: string }>(items: T[], query: strin
   });
 }
 
-function loadSearchHistory(): string[] {
+function loadSearchHistory(storageKey: string): string[] {
   if (typeof window === "undefined") return [];
   try {
-    const raw = window.localStorage.getItem(SEARCH_HISTORY_STORAGE_KEY);
+    const raw = window.localStorage.getItem(storageKey);
     const parsed = raw ? (JSON.parse(raw) as unknown) : [];
     return Array.isArray(parsed)
       ? parsed.filter((item): item is string => typeof item === "string" && item.trim().length > 0)
@@ -125,10 +126,10 @@ function loadSearchHistory(): string[] {
   }
 }
 
-function saveSearchHistory(entries: string[]) {
+function saveSearchHistory(storageKey: string, entries: string[]) {
   if (typeof window === "undefined") return;
   try {
-    window.localStorage.setItem(SEARCH_HISTORY_STORAGE_KEY, JSON.stringify(entries));
+    window.localStorage.setItem(storageKey, JSON.stringify(entries));
   } catch {
     // ignore storage failures
   }
@@ -152,6 +153,7 @@ export default function DashboardPage() {
   const [searching, setSearching] = useState(false);
   const [searchFilter, setSearchFilter] = useState<"all" | "movie" | "tv" | "crew" | "accounts">("all");
   const [searchHistory, setSearchHistory] = useState<string[]>([]);
+  const [searchHistoryUserId, setSearchHistoryUserId] = useState<string | null>(null);
 
   const [showQuickLogSearch, setShowQuickLogSearch] = useState(false);
   const [showQuickLogModal, setShowQuickLogModal] = useState(false);
@@ -235,12 +237,31 @@ export default function DashboardPage() {
   }, [sessionLoading, sessionUser?.id, friendActivityRetry]);
 
   useEffect(() => {
-    setSearchHistory(loadSearchHistory());
-  }, []);
+    for (const key of LEGACY_SEARCH_HISTORY_KEYS) {
+      try {
+        window.localStorage.removeItem(key);
+      } catch {
+        // Ignore unavailable browser storage.
+      }
+    }
+
+    const userId = sessionUser?.id;
+    if (!userId) {
+      setSearchHistory([]);
+      setSearchHistoryUserId(null);
+      return;
+    }
+
+    const storageKey = `${SEARCH_HISTORY_STORAGE_KEY}:${userId}`;
+    setSearchHistory(loadSearchHistory(storageKey));
+    setSearchHistoryUserId(userId);
+  }, [sessionUser?.id]);
 
   useEffect(() => {
-    saveSearchHistory(searchHistory);
-  }, [searchHistory]);
+    const userId = sessionUser?.id;
+    if (!userId || searchHistoryUserId !== userId) return;
+    saveSearchHistory(`${SEARCH_HISTORY_STORAGE_KEY}:${userId}`, searchHistory);
+  }, [searchHistory, searchHistoryUserId, sessionUser?.id]);
 
   useEffect(() => {
     return () => {
@@ -254,6 +275,7 @@ export default function DashboardPage() {
   }, []);
 
   const rememberSearch = (query: string) => {
+    if (!sessionUser?.id || searchHistoryUserId !== sessionUser.id) return;
     const cleaned = query.trim();
     if (cleaned.length < 2) return;
 
@@ -543,11 +565,12 @@ export default function DashboardPage() {
     return false;
   });
   const totalSearchResults = contentSearchResults.length + crewSearchResults.length + accountResults.length;
+  const visibleSearchHistory = sessionUser?.id && searchHistoryUserId === sessionUser.id ? searchHistory : [];
   const hasSearchPanel =
     showSearchModal &&
     (searchQuery.trim().length > 0 ||
       totalSearchResults > 0 ||
-      searchHistory.length > 0 ||
+      visibleSearchHistory.length > 0 ||
       searching ||
       searchFilter === "accounts");
   const hasFriendActivity = friendActivity.length > 0;
@@ -588,7 +611,7 @@ export default function DashboardPage() {
             {/* Dropdown Results */}
             {hasSearchPanel && (
               <div className="absolute left-0 right-0 top-full z-10 max-h-[min(72dvh,620px)] overflow-y-auto overscroll-contain rounded-b-2xl border border-t-0 border-white/10 bg-black/[0.98] shadow-[0_24px_80px_rgba(0,0,0,0.68)] backdrop-blur-xl">
-                {searchQuery.trim().length === 0 && searchHistory.length > 0 && (
+                {searchQuery.trim().length === 0 && visibleSearchHistory.length > 0 && (
                   <div className="border-t border-white/[0.06] px-3 pb-2 pt-1">
                     <div className="flex items-center justify-between px-1 py-2">
                       <p className="text-[11px] font-black uppercase tracking-[0.16em] text-white/35">Recent searches</p>
@@ -601,7 +624,7 @@ export default function DashboardPage() {
                       </button>
                     </div>
                     <div>
-                      {searchHistory.map((item) => (
+                      {visibleSearchHistory.map((item) => (
                         <div
                           key={item}
                           className="group flex items-center gap-3 rounded-xl px-2 py-2.5 transition hover:bg-white/5"
@@ -628,7 +651,7 @@ export default function DashboardPage() {
                   </div>
                 )}
 
-                {searchQuery.trim().length === 0 && searchHistory.length === 0 && searchFilter === "accounts" && (
+                {searchQuery.trim().length === 0 && visibleSearchHistory.length === 0 && searchFilter === "accounts" && (
                   <div className="border-t border-white/[0.06] p-4 text-sm text-white/55">
                     Start typing a name or username to find people and add friends.
                   </div>
