@@ -161,7 +161,7 @@ export async function getPublicListWithDetails(listId: string, viewerId?: string
       if (!featuredRow) return null;
       const featured = featuredRow.data as import("./featured-lists").FeaturedList;
       const today = new Date().toISOString().slice(0, 10);
-      if (!featured.active || !Array.isArray(featured.items) || (featured.expires_at && featured.expires_at < today)) return null;
+      if (!Array.isArray(featured.items) || (featured.expires_at && featured.expires_at < today)) return null;
       const canisterrUser: User = {
         id: "canisterr", username: "canisterr", name: "Canisterr", avatar_url: "/logo.png",
         created_at: featured.created_at || new Date(0).toISOString(),

@@ -107,6 +107,10 @@
 .games-clue-panel { position: relative; border: 0; border-left: 2px solid var(--games-orange); border-radius: 0; background: transparent; padding: 5px 0 6px 18px; }
 .games-clue-panel > p:first-child { margin: 0; color: #a49d90; }
 .games-clue-panel > p:nth-child(2) { max-width: 38ch; margin-top: 10px; font-size: clamp(1.25rem,2.7vw,1.75rem); line-height: 1.3; }
+.games-next-hint { display: flex; align-items: flex-start; gap: 12px; border: 1px solid rgba(255,122,26,.58); border-radius: 14px; background: linear-gradient(110deg,rgba(255,122,26,.16),rgba(255,122,26,.055)); padding: 14px 16px; box-shadow: inset 3px 0 0 var(--games-orange), 0 8px 28px rgba(255,122,26,.08); }
+.games-next-hint-icon { width: 19px; height: 19px; flex: 0 0 19px; margin-top: 2px; color: #ff9b52; }
+.games-next-hint-label { margin: 0; color: #ffad74; font-size: 10px; font-weight: 900; letter-spacing: .16em; }
+.games-next-hint-text { margin: 5px 0 0; color: #fff4df; font-size: clamp(1.15rem,2.8vw,1.5rem); font-weight: 750; line-height: 1.25; }
 .games-attempt-meter { gap: 6px; }
 .games-attempt-meter > span { height: 5px; }
 .games-progress-line { display: flex; justify-content: space-between; margin-top: 25px; color: #827d73; font-size: 9px; font-weight: 800; letter-spacing: .13em; }

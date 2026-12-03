@@ -2,20 +2,20 @@ import { calculateDivideScore, type RatingCounts } from "@/lib/divide-score";
 
 export default function DivideScoreDisplay({ counts }: { counts: RatingCounts }) {
   const result = calculateDivideScore(counts);
-  const verdicts = [
-    { label: "Bad", count: counts.bad, className: "text-rose-300" },
-    { label: "Average", count: counts.average, className: "text-amber-200" },
-    { label: "Good", count: counts.good, className: "text-[#f5f0de]" },
-    { label: "Masterpiece", count: counts.masterpiece, className: "text-[#ff9b52]" },
-  ];
-  const verdict = verdicts.reduce((best, current) => current.count >= best.count ? current : best, verdicts[0]);
+  const verdictClassName = result?.verdict === "Bad"
+    ? "text-rose-300"
+    : result?.verdict === "Average"
+      ? "text-amber-200"
+      : result?.verdict === "Good"
+        ? "text-[#f5f0de]"
+        : "text-[#ff9b52]";
 
   return (
     <div className="mt-5 flex items-center justify-between gap-4 border-t border-white/10 pt-4 text-left">
       <div className="min-w-0">
         <p className="text-[9px] font-bold uppercase tracking-[0.2em] text-white/40">Verdict</p>
-        <p className={`mt-1 truncate text-base font-bold ${result ? verdict.className : "text-white/40"}`}>
-          {result ? verdict.label : "No ratings yet"}
+        <p className={`mt-1 truncate text-base font-bold ${result ? verdictClassName : "text-white/40"}`}>
+          {result ? result.verdict : "No ratings yet"}
         </p>
       </div>
       <div className="flex shrink-0 items-center gap-2.5">

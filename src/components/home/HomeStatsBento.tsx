@@ -12,6 +12,7 @@ import { getCountryCode } from "@/lib/passport";
 import { scheduleHonoursRecalculation } from "@/lib/honours-client";
 import { usePosterAccent } from "@/hooks/usePosterAccent";
 import { getShowDetails } from "@/lib/tvmaze";
+import { getMovieDetails } from "@/lib/tmdb";
 import styles from "./HomeStatsBento.module.css";
 
 type CachedDetails = {
@@ -313,13 +314,18 @@ function MonthlyRankingModal({ months, onClose }: { months: Array<{ key: string;
 
 export default function HomeStatsBento({ user, logs }: { user: User; logs: MovieLog[] | null }) {
   const [detailsByKey, setDetailsByKey] = useState<Record<string, CachedDetails | null>>({});
+  const [detailsLoading, setDetailsLoading] = useState(false);
   const [showRewatchedTitles, setShowRewatchedTitles] = useState(false);
   const [showMonthlyRankings, setShowMonthlyRankings] = useState(false);
 
   useEffect(() => {
-    if (!logs?.length) return;
+    if (!logs?.length) {
+      setDetailsLoading(false);
+      return;
+    }
     const uploaded = new Set<string>();
     let cancelled = false;
+    setDetailsLoading(true);
     void (async () => {
       const supabase = createClient();
       const { data, error } = await supabase.from("watched_movies_meta").select("story_details").eq("user_id", user.id).maybeSingle();
@@ -341,9 +347,12 @@ export default function HomeStatsBento({ user, logs }: { user: User; logs: Movie
         if (!cached) continue;
         const compact = compactStoryDetails(cached);
         if (existing) {
-          const missing = Object.fromEntries(Object.entries(compact).filter(([field, value]) =>
-            (existing[field as keyof CachedDetails] == null || existing[field as keyof CachedDetails] === "") && value != null
-          ));
+          const missing = Object.fromEntries(Object.entries(compact).filter(([field, value]) => {
+            const current = existing[field as keyof CachedDetails];
+            const currentIsEmpty = current == null || current === "" || (Array.isArray(current) && current.length === 0);
+            const nextHasValue = value != null && value !== "" && (!Array.isArray(value) || value.length > 0);
+            return currentIsEmpty && nextHasValue;
+          }));
           if (Object.keys(missing).length === 0) continue;
           additions[key] = { ...existing, ...missing };
         } else {
@@ -351,6 +360,22 @@ export default function HomeStatsBento({ user, logs }: { user: User; logs: Movie
         }
         uploaded.add(key);
       }
+      const movieLogsNeedingDetails = logs.filter((log) => {
+        if (log.content_type !== "movie" || log.watch_later || !log.watched_date) return false;
+        const details = { ...shared[storyKey(log)], ...additions[storyKey(log)] };
+        const hasCountry = Boolean(details.country || details.countries?.length || details.production_countries?.length);
+        const hasDirector = Boolean(details.director || details.crew_details?.some((person) => person.job?.toLowerCase() === "director"));
+        const hasActors = Boolean(details.actors?.length || details.cast_details?.length);
+        return !details.genres?.length || !hasCountry || !hasDirector || !hasActors;
+      });
+      await Promise.all(movieLogsNeedingDetails.map(async (log) => {
+        const key = storyKey(log);
+        const details = await getMovieDetails(log.content_id);
+        if (cancelled || !details) return;
+        const compact = compactStoryDetails(details as unknown as CachedDetails);
+        additions[key] = { ...additions[key], ...compact };
+        uploaded.add(key);
+      }));
       // Older watch records may have only a poster/title cached. Fetch show
       // credits once so TV creator and director insights can be populated.
       const tvLogsNeedingCredits = logs.filter((log) => {
@@ -379,7 +404,9 @@ export default function HomeStatsBento({ user, logs }: { user: User; logs: Movie
           scheduleHonoursRecalculation(user.id);
         }
       }
-    })().catch((error) => console.warn("Could not sync screen story details:", error));
+    })().catch((error) => console.warn("Could not sync screen story details:", error)).finally(() => {
+      if (!cancelled) setDetailsLoading(false);
+    });
     return () => { cancelled = true; };
   }, [logs, user.id]);
 
@@ -512,7 +539,7 @@ export default function HomeStatsBento({ user, logs }: { user: User; logs: Movie
                     </span>
                     <span className={`text-right tabular-nums ${index === 0 ? "text-base font-black text-[#0e0d0b] sm:text-xl" : "text-sm font-bold text-[#0e0d0b]/85 sm:text-lg"}`}>{percentage}%</span>
                   </div>;
-                }) : <p className="text-sm font-medium text-[#0e0d0b]/60">Genre stats will appear after you log a title.</p>}
+                }) : <p className="text-sm font-medium text-[#0e0d0b]/60">{detailsLoading ? "Reading your title details…" : watchedLogs.length ? "Genre details aren't available for this title." : "Genre stats will appear after you log a title."}</p>}
               </div>
           </div>
           <div className="contents">
@@ -553,14 +580,14 @@ export default function HomeStatsBento({ user, logs }: { user: User; logs: Movie
                     </div>
                   );
                 })}
-                {topCountries.length === 0 && <p className="py-8 text-sm text-[#f5f0de]/45">Country stats will appear when your title details are available.</p>}
+                {topCountries.length === 0 && <p className="py-8 text-sm text-[#f5f0de]/45">{detailsLoading ? "Reading production countries…" : watchedLogs.length ? "Country details aren't available for this title." : "Country stats will appear when your title details are available."}</p>}
               </div>
           </Link>
         </div>
 
         <div className="col-span-3 grid grid-cols-2 gap-2 sm:gap-4">
-          <TopPeopleCard title="Top directors" items={topThree(directorCounts)} faces={directorFaces} empty="Director stats will appear when credits are available." tone="carbon" />
-          <TopPeopleCard title="Top actors" items={topThree(actorCounts)} faces={actorFaces} empty="Actor stats will appear when credits are available." tone="charcoal" />
+          <TopPeopleCard title="Top directors" items={topThree(directorCounts)} faces={directorFaces} empty={detailsLoading ? "Reading your title credits…" : watchedLogs.length ? "Director credits aren't available for this title." : "Director stats will appear when credits are available."} tone="carbon" />
+          <TopPeopleCard title="Top actors" items={topThree(actorCounts)} faces={actorFaces} empty={detailsLoading ? "Reading your title credits…" : watchedLogs.length ? "Cast credits aren't available for this title." : "Actor stats will appear when credits are available."} tone="charcoal" />
         </div>
       </div>
       <p className="mt-4 text-center text-xs leading-relaxed text-white/45">

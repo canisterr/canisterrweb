@@ -16,6 +16,7 @@ interface LogMovieModalProps {
   existingLog?: MovieLogWithContent | null;
   onLogUpdated?: (log: MovieLogWithContent) => void;
   theme?: "default" | "brutalist";
+  initialWatchedDate?: string | null;
   initialTvScope?: number | "all" | null;
   initialTvEpisodeChoice?: "all" | null;
 }
@@ -102,6 +103,7 @@ export default function LogMovieModal({
   mode = "create",
   existingLog = null,
   onLogUpdated,
+  initialWatchedDate = null,
   initialTvScope = null,
   initialTvEpisodeChoice = null,
 }: LogMovieModalProps) {
@@ -343,7 +345,11 @@ export default function LogMovieModal({
       setSelectedSeasonScope(typeof existingLog.season === "number" ? String(existingLog.season) : "all");
       setSelectedEpisodeId(typeof existingLog.episode === "number" ? String(existingLog.episode) : "");
     } else {
-      setWatchedDate(new Date().toISOString().split("T")[0]);
+      setWatchedDate(
+        initialWatchedDate && /^\d{4}-\d{2}-\d{2}$/.test(initialWatchedDate)
+          ? initialWatchedDate
+          : new Date().toISOString().slice(0, 10)
+      );
       setReaction(null);
       setNotes("");
       setReviewDraft("");
@@ -361,7 +367,7 @@ export default function LogMovieModal({
       setSelectedSeasonScope("all");
       setSelectedEpisodeId("");
     }
-  }, [existingLog, isEditMode, isOpen, content.id]);
+  }, [existingLog, initialWatchedDate, isEditMode, isOpen, content.id]);
 
   if (!user) return null;
 

@@ -275,7 +275,14 @@ export default function ListDetailPage() {
         setUser(currentUser);
         setCurrentUserSettings(userSettings);
 
-        const listData = await getListWithDetails(listId);
+        const listData = listId.startsWith("canisterr_")
+          ? await fetch(`/api/lists/${encodeURIComponent(listId)}`, { cache: "no-store" })
+              .then(async (response) => {
+                if (!response.ok) return null;
+                const payload = await response.json();
+                return payload.list as ListWithItems;
+              })
+          : await getListWithDetails(listId);
         if (cancelled) return;
 
         if (listData) {

@@ -6,10 +6,12 @@ export type RatingCounts = {
 };
 
 export type DivideClassification = "United" | "Mixed" | "Divisive" | "Polarizing";
+export type RatingVerdict = "Bad" | "Average" | "Good" | "Masterpiece";
 
 export type DivideScore = {
   score: number;
   classification: DivideClassification;
+  verdict: RatingVerdict;
   ratingCount: number;
 };
 
@@ -21,6 +23,10 @@ export function calculateDivideScore(counts: RatingCounts): DivideScore | null {
   if (ratingCount < MIN_DIVIDE_RATINGS) return null;
 
   const mean = votes.reduce((total, count, value) => total + count * value, 0) / ratingCount;
+  const verdicts: RatingVerdict[] = ["Bad", "Average", "Good", "Masterpiece"];
+  // Map the mean to its nearest verdict, resolving exact midpoints toward Average/the lower verdict.
+  const verdictIndex = Math.max(0, Math.min(verdicts.length - 1, Math.ceil(mean - 0.5)));
+  const verdict = verdicts[verdictIndex];
   const variance = votes.reduce(
     (total, count, value) => total + count * (value - mean) ** 2,
     0
@@ -36,5 +42,5 @@ export function calculateDivideScore(counts: RatingCounts): DivideScore | null {
         ? "Divisive"
         : "Polarizing";
 
-  return { score, classification, ratingCount };
+  return { score, classification, verdict, ratingCount };
 }

@@ -93,6 +93,7 @@ function GameDialog({ puzzle, onClose, onRunUpdate, onStreakUpdate, standalone =
   }
 
   const posterSrc = posterUrl(run.complete ? poster || run.answerPosterPath || puzzle.posterPath : puzzle.posterPath);
+  const isGenreClue = puzzle.kind === "reveal" && Boolean(run.clue?.startsWith("Genre:"));
   async function shareResult() {
     const label = GAME_CATEGORIES.find((item) => item.id === puzzle.category)?.label || "Cinema";
     const squares = Array.from({ length: maxAttempts }, (_, index) => index < run.attempts - (run.won ? 1 : 0) ? "🟧" : index === run.attempts - 1 && run.won ? "🟩" : "⬛").join("");
@@ -116,9 +117,15 @@ function GameDialog({ puzzle, onClose, onRunUpdate, onStreakUpdate, standalone =
 
         {puzzle.kind === "reveal" ? (
           <div className="games-clue-panel mt-6">
-            <p className="text-[11px] font-bold uppercase tracking-[0.15em]">Clue {String(run.attempts + 1).padStart(2, "0")}</p>
+            <p className="text-[11px] font-bold uppercase tracking-[0.15em]">Clue 01</p>
             <p className="mt-2 text-lg font-semibold">{puzzle.firstClue || (puzzle.releaseDate ? `Released in ${puzzle.releaseDate.slice(0, 4)}` : "A movie from this category")}</p>
-            {run.clue && <p className="mt-3 flex gap-2 text-sm text-[#f5f0de]/70"><Lightbulb className="mt-0.5 h-4 w-4 shrink-0 text-[#ff7a1a]" />{run.clue}</p>}
+            {run.clue && <div className="games-next-hint mt-4" role="status" aria-live="polite">
+                <Lightbulb className="games-next-hint-icon" aria-hidden="true" />
+                <div className="min-w-0">
+                  <p className="games-next-hint-label">{isGenreClue ? "GENRE HINT · 02" : `NEW HINT · ${String(run.attempts + 1).padStart(2, "0")}`}</p>
+                  <p className="games-next-hint-text">{isGenreClue ? run.clue.replace(/^Genre:\s*/, "") : run.clue}</p>
+                </div>
+              </div>}
             {cluePoster && <div className="relative mx-auto mt-4 h-40 w-28 overflow-hidden rounded-lg"><Image src={posterUrl(cluePoster)!} alt="Blurred poster clue" fill sizes="112px" className="scale-110 object-cover blur-xl" /></div>}
           </div>
         ) : (
@@ -167,7 +174,7 @@ function GameDialog({ puzzle, onClose, onRunUpdate, onStreakUpdate, standalone =
             <button type="button" disabled={busy} onClick={() => void submit("__skip__")} className="mt-3 text-sm text-white/50 underline decoration-white/25 underline-offset-4 hover:text-white">Skip and reveal a clue</button>
           </form>
         )}
-        {message && !run.complete && <p role="status" className="mt-3 text-sm text-white/65">{message}</p>}
+        {message && !run.complete && !(puzzle.kind === "reveal" && message === run.clue) && <p role="status" className="mt-3 text-sm text-white/65">{message}</p>}
         {message && run.complete && <p role="status" className="sr-only">{message}</p>}
       </section>
     </div>

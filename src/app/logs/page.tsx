@@ -478,6 +478,7 @@ export default function LogsPage() {
 
   const [showLogModal, setShowLogModal] = useState(false);
   const [selectedContent, setSelectedContent] = useState<Content | null>(null);
+  const [calendarLogDate, setCalendarLogDate] = useState<string | null>(null);
 
   const [showSearchModal, setShowSearchModal] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
@@ -833,6 +834,13 @@ export default function LogsPage() {
     setShowLogModal(true);
   };
 
+  const openLogSearchForDate = (date: string | null) => {
+    setCalendarLogDate(date);
+    setSearchQuery("");
+    setSearchResults([]);
+    setShowSearchModal(true);
+  };
+
   const handleRefreshLogs = async () => {
     if (!user) return;
     try {
@@ -902,9 +910,7 @@ export default function LogsPage() {
 
           <button
             onClick={() => {
-              setSearchQuery("");
-              setSearchResults([]);
-              setShowSearchModal(true);
+              openLogSearchForDate(null);
             }}
             className="action-primary flex h-12 w-12 flex-shrink-0 items-center justify-center rounded-[1rem]"
             aria-label="Log title"
@@ -1184,10 +1190,16 @@ export default function LogsPage() {
               Loading your logs...
             </div>
           ) : (
-            <div className="relative py-10 text-center text-white/55">
-              {logSearchQuery.trim()
+            <div className="relative flex flex-col items-center py-10 text-center text-white/55">
+              <p>{logSearchQuery.trim()
                 ? "No logged movies or TV shows match your search."
-                : "No logs for this selection."}
+                : "No logs for this selection."}</p>
+              {!logSearchQuery.trim() && selectedDay && dayLogs.length === 0 && (
+                <button type="button" onClick={() => openLogSearchForDate(selectedDay)} className="mt-5 inline-flex items-center gap-2 rounded-xl bg-[#ff7a1a] px-5 py-3 text-sm font-black text-black transition hover:bg-[#ff8d35]">
+                  <Plus className="h-4 w-4" aria-hidden="true" />
+                  Add title
+                </button>
+              )}
             </div>
           )}
                 </div>
@@ -1366,14 +1378,17 @@ export default function LogsPage() {
           onClose={() => {
             setShowLogModal(false);
             setSelectedContent(null);
+            setCalendarLogDate(null);
           }}
           content={selectedContent}
           user={user}
+          initialWatchedDate={calendarLogDate}
           theme="brutalist"
           onLogCreated={(message) => {
             setBannerMessage(message);
             setShowLogModal(false);
             setSelectedContent(null);
+            setCalendarLogDate(null);
             handleRefreshLogs();
           }}
         />
