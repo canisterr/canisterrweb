@@ -4,6 +4,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { getMovieDetails } from "./tmdb";
 import { getShowDetails } from "./tvmaze";
 import { normalizeListIdParam } from "./list-ids";
+import { featuredListSlug, type FeaturedList } from "./featured-lists";
 import type {
   Content,
   List,
@@ -152,11 +153,19 @@ export async function getPublicListWithDetails(listId: string, viewerId?: string
 
     const db = createAdminClient();
     if (safeListId.startsWith("canisterr_")) {
-      const featuredId = safeListId.slice("canisterr_".length);
-      const { data: featuredRow, error: featuredError } = await db.from("home_featured_lists").select("data").eq("id", featuredId).maybeSingle();
+      const collectionKey = safeListId.slice("canisterr_".length);
+      const { data: featuredRows, error: featuredError } = await db.from("home_featured_lists").select("id,data");
       if (featuredError) throw featuredError;
+      const featuredRow = (featuredRows || []).find((row) => {
+        if (row.id === collectionKey) return true;
+        const separator = collectionKey.lastIndexOf("-");
+        if (separator < 0) return false;
+        const featured = row.data as FeaturedList;
+        return row.id.startsWith(collectionKey.slice(separator + 1)) &&
+          featuredListSlug(featured.title || "") === collectionKey.slice(0, separator);
+      });
       if (!featuredRow) return null;
-      const featured = featuredRow.data as import("./featured-lists").FeaturedList;
+      const featured = featuredRow.data as FeaturedList;
       const today = new Date().toISOString().slice(0, 10);
       if (!Array.isArray(featured.items) || (featured.expires_at && featured.expires_at < today)) return null;
       const canisterrUser: User = {

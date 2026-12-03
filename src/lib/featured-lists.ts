@@ -20,3 +20,16 @@ export type FeaturedList = {
   created_at: string;
   updated_at: string;
 };
+
+export function featuredListSlug(title: string): string {
+  return title
+    .normalize("NFKD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-|-$/g, "") || "collection";
+}
+
+export function featuredListPath(list: Pick<FeaturedList, "id" | "title">): string {
+  return `/lists/canisterr_${featuredListSlug(list.title)}-${list.id.slice(0, 8)}`;
+}

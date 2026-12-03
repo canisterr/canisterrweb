@@ -12,6 +12,29 @@ type SharedSubscription = {
 };
 const subscriptions = new Map<string, SharedSubscription>();
 
+function normalizeNotificationError(value: unknown): Error {
+  if (value instanceof Error) return value;
+
+  if (value && typeof value === "object") {
+    const details = value as Record<string, unknown>;
+    const parts = [
+      typeof details.message === "string" ? details.message : "",
+      typeof details.code === "string" ? `code: ${details.code}` : "",
+      typeof details.details === "string" ? details.details : "",
+      typeof details.hint === "string" ? `hint: ${details.hint}` : "",
+    ].filter(Boolean);
+    if (parts.length) return new Error(parts.join(" — "), { cause: value });
+
+    try {
+      return new Error(JSON.stringify(value), { cause: value });
+    } catch {
+      return new Error("Unknown notification subscription error", { cause: value });
+    }
+  }
+
+  return new Error(typeof value === "string" ? value : String(value));
+}
+
 /** One Supabase Realtime channel is shared by the bell and notifications page. */
 export function subscribeToUserNotifications(userId: string, onValueChange: Subscriber["onValue"], onError?: Subscriber["onError"]) {
   let shared = subscriptions.get(userId);
@@ -36,7 +59,8 @@ export function subscribeToUserNotifications(userId: string, onValueChange: Subs
         current.hasValue = true;
         for (const item of current.subscribers) item.onValue(current.value);
       } catch (error) {
-        for (const item of current.subscribers) item.onError?.(error instanceof Error ? error : new Error(String(error)));
+        const normalizedError = normalizeNotificationError(error);
+        for (const item of current.subscribers) item.onError?.(normalizedError);
       }
     };
     const channel = supabase.channel(`notifications:${userId}`)

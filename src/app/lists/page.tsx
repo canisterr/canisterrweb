@@ -19,6 +19,7 @@ import { getMovieCardSummary } from "@/lib/tmdb";
 import { getShowCardSummary } from "@/lib/tvmaze";
 import { getAuthorizedListData } from "@/lib/authorized-list-data";
 import type { FeaturedList } from "@/lib/featured-lists";
+import { featuredListPath } from "@/lib/featured-lists";
 
 type DiscoverList = List & {
   collaborators: ListCollaboratorWithUser[];
@@ -660,7 +661,7 @@ export default function ListsPage() {
                     coverImages={collection.items.map((item) => item.poster_url).filter(Boolean)}
                     compact
                     currentUserId={currentUserId}
-                    href={`/lists/canisterr_${collection.id}`}
+                    href={featuredListPath(collection)}
                   />
                 ))}
               </div>

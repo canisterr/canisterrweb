@@ -5,6 +5,7 @@ import type { TouchEvent as ReactTouchEvent, WheelEvent as ReactWheelEvent } fro
 import Image from "@/components/AppImage";
 import Link from "next/link";
 import type { FeaturedList } from "@/lib/featured-lists";
+import { featuredListPath } from "@/lib/featured-lists";
 import { getMovieDetails } from "@/lib/tmdb";
 
 let featuredListsRequest: Promise<FeaturedList[]> | null = null;
@@ -98,7 +99,7 @@ export default function AdminFeaturedLists() {
     const hasExplicitFrames = featured.items.some((item) => typeof item.show_in_preview === "boolean");
     const selectedFrames = featured.items.filter((item) => item.media_type === "movie" && item.show_in_preview);
     const covers = (hasExplicitFrames ? selectedFrames : featured.items.filter((item) => item.media_type === "movie")).slice(0, 3);
-    const listHref = `/lists/canisterr_${featured.id}`;
+    const listHref = featuredListPath(featured);
     const perforations = Array.from({ length: 14 }, (_, index) => <span key={index} className="h-1.5 w-2 shrink-0 rounded-[2px] bg-[#d8d0bb]/70 sm:h-2 sm:w-2.5" />);
     return <article key={featured.id} className="mx-auto w-full max-w-2xl py-1" aria-live="polite">
       <div className="flex flex-col gap-2 px-2 sm:gap-3">
