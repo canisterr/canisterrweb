@@ -151,10 +151,7 @@ export async function getPublicListWithDetails(listId: string, viewerId?: string
     if (!safeListId) return null;
 
     const db = createAdminClient();
-    const { data: rawList, error: listError } = await db.from("lists").select("*").eq("id", safeListId).maybeSingle();
-    if (listError) throw listError;
-
-    if (!rawList && safeListId.startsWith("canisterr_")) {
+    if (safeListId.startsWith("canisterr_")) {
       const featuredId = safeListId.slice("canisterr_".length);
       const { data: featuredRow, error: featuredError } = await db.from("home_featured_lists").select("data").eq("id", featuredId).maybeSingle();
       if (featuredError) throw featuredError;
@@ -188,6 +185,9 @@ export async function getPublicListWithDetails(listId: string, viewerId?: string
       };
       return { ...list, items, collaborators: [collaborator], item_count: items.length, collaborator_count: 1 };
     }
+
+    const { data: rawList, error: listError } = await db.from("lists").select("*").eq("id", safeListId).maybeSingle();
+    if (listError) throw listError;
     if (!rawList) return null;
 
     const list = rawList as unknown as List;
