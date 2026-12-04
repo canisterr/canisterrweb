@@ -112,9 +112,10 @@ export default function TVShowPage() {
   const [reactionBreakdown, setReactionBreakdown] = useState({ bad: 0, average: 0, good: 0, masterpiece: 0, total: 0 });
   const [userLogHistory, setUserLogHistory] = useState<MovieLog[]>([]);
   const [friendLogs, setFriendLogs] = useState<MovieLogWithContent[]>([]);
-  const [allLogs, setAllLogs] = useState<MovieLogWithContent[]>([]);
   const [bannerMessage, setBannerMessage] = useState<string | null>(null);
   const [activeDetailTab, setActiveDetailTab] = useState<TVDetailTab>("cast");
+  const [showOverviewExpanded, setShowOverviewExpanded] = useState(false);
+  const [showUserHistory, setShowUserHistory] = useState(true);
   const [showStats, setShowStats] = useState({ totalLogs: 0, totalWatched: 0 });
   const [resolvedShowPath, setResolvedShowPath] = useState<string | null>(null);
 
@@ -205,7 +206,6 @@ export default function TVShowPage() {
 
     const dedupedLogs = Array.from(latestLogByUser.values());
     setFriendLogs(dedupedLogs.filter((log) => !isOwnLog(log)));
-    setAllLogs(dedupedLogs);
   };
 
   const loadShowLogData = async (
@@ -221,7 +221,6 @@ export default function TVShowPage() {
       setReviews([]);
       setReviewsEngagement({});
       setFriendLogs([]);
-      setAllLogs([]);
       return;
     }
     const activity = await fetchContentActivity(showContentId, "tv").catch(() => ({
@@ -308,7 +307,6 @@ export default function TVShowPage() {
         setReviews([]);
         setReviewsEngagement({});
         setFriendLogs([]);
-        setAllLogs([]);
         setUserLogHistory([]);
         setReactionBreakdown({ bad: 0, average: 0, good: 0, masterpiece: 0, total: 0 });
         setShowStats({ totalLogs: 0, totalWatched: 0 });
@@ -323,7 +321,6 @@ export default function TVShowPage() {
           setUserLogHistory([]);
           setReviews([]);
           setFriendLogs([]);
-          setAllLogs([]);
           setLoading(false);
           return;
         }
@@ -453,21 +450,41 @@ export default function TVShowPage() {
     router.push(`/share?show_id=${show.id}`);
   };
 
-  const myReviewLog = allLogs.length > 0 && user
-    ? [...allLogs]
-        .filter((log) => log.user_id === user.id || log.user?.username?.toLowerCase() === user.username.toLowerCase())
-        .sort((a, b) => {
-          const watchedDiff = new Date(b.watched_date).getTime() - new Date(a.watched_date).getTime();
-          if (watchedDiff !== 0) return watchedDiff;
-          return new Date(b.created_at).getTime() - new Date(a.created_at).getTime();
-        })[0] || null
-    : null;
   const castPeople = useMemo(() => show?.cast_details || [], [show]);
   const crewPeople = useMemo(() => show?.crew_details || [], [show]);
-  const showBackdropUrl = show?.backdrop_url || show?.backdrop_gallery_urls?.[0] || show?.poster_url || null;
-  const hasWideBackdrop = Boolean(show?.backdrop_url || show?.backdrop_gallery_urls?.length);
+  const featuredCrew = useMemo(() => {
+    const credits = crewPeople.filter((person) => /creator|director/i.test(person.job || ""));
+    return [...new Map(credits.map((person) => [person.name.toLocaleLowerCase(), person])).values()];
+  }, [crewPeople]);
+  const featuredCrewLabel = featuredCrew.some((person) => /creator/i.test(person.job || "")) ? "Created by" : "Dir.";
+  const showTitle = show?.title || show?.name || "Untitled";
+  const showBackdrops = show?.backdrop_gallery_urls || [];
+  const showBackdropUrl = show?.backdrop_url || showBackdrops[0] || show?.poster_url || null;
   const showReleaseDate = show?.release_date || show?.premiered || null;
   const isUpcomingShow = Boolean(showReleaseDate && showReleaseDate > new Date().toISOString().slice(0, 10));
+  const ratingCategories = [
+    { label: "Bad", key: "bad", count: reactionBreakdown.bad, color: "#595959", text: "text-[#777]" },
+    { label: "Average", key: "average", count: reactionBreakdown.average, color: "#918a7c", text: "text-[#a49d90]" },
+    { label: "Good", key: "good", count: reactionBreakdown.good, color: "#f5f0de", text: "text-[#f5f0de]" },
+    { label: "Masterpiece", key: "masterpiece", count: reactionBreakdown.masterpiece, color: "#ff7a1a", text: "text-[#ff7a1a]" },
+  ];
+  const ratedCount = ratingCategories.reduce((total, category) => total + category.count, 0);
+  const ratingSegmentCount = 40;
+  const ratingSegments = ratingCategories.map((category) => ({
+    ...category,
+    segments: ratedCount ? Math.floor((category.count / ratedCount) * ratingSegmentCount) : 0,
+    percentage: ratedCount ? Math.round((category.count / ratedCount) * 100) : 0,
+  }));
+  if (ratedCount > 0) {
+    const remainingSegments = ratingSegmentCount - ratingSegments.reduce((total, category) => total + category.segments, 0);
+    const byRemainder = ratingCategories.map((category, index) => ({
+      index,
+      remainder: ((category.count / ratedCount) * ratingSegmentCount) % 1,
+    })).sort((a, b) => b.remainder - a.remainder);
+    for (let index = 0; index < remainingSegments; index += 1) {
+      ratingSegments[byRemainder[index % byRemainder.length].index].segments += 1;
+    }
+  }
   const showFacts = [
     { label: "First aired", value: formatReleaseDate(show?.release_date || show?.premiered) },
     { label: "Episode", value: formatRuntime(show?.runtime) },
@@ -551,89 +568,87 @@ export default function TVShowPage() {
     <PageLayout user={user} onSignOut={handleSignOut} fullWidth>
       <TopActionBanner message={bannerMessage} />
       <div className="min-h-screen bg-black text-white">
-        <section className={showBackdropUrl ? "relative overflow-hidden" : ""}>
-          {showBackdropUrl ? (
-            <div className="relative h-[42svh] min-h-[300px] sm:h-[46svh] sm:min-h-[320px] lg:h-[48svh] lg:min-h-[340px]">
-              <img loading="lazy"
-                src={showBackdropUrl}
-                alt={`${show.title || show.name} backdrop`}
-                className={`absolute inset-0 h-full w-full object-cover object-center ${hasWideBackdrop ? "" : "scale-110 opacity-60 blur-xl"}`}
-                style={{ objectPosition: "center center" }}
-              />
-              <div className="absolute inset-0 bg-[linear-gradient(180deg,rgba(0,0,0,0.08)_0%,rgba(0,0,0,0.18)_34%,rgba(0,0,0,0.48)_68%,rgba(0,0,0,0.92)_100%)]" />
+        <section className="bg-[#0b0b0b]">
+          <div className="relative mx-auto max-w-6xl px-4 pb-8 pt-7 sm:px-6 sm:pb-10 sm:pt-8 lg:px-8">
+            <button
+              onClick={() => router.back()}
+              aria-label="Back"
+              className="absolute left-4 top-0 inline-flex h-9 w-9 items-center justify-center text-white/70 transition-colors hover:text-white sm:left-6"
+            >
+              <ArrowLeft className="h-4 w-4" />
+            </button>
 
-              <div className="relative z-10 mx-auto flex h-full max-w-7xl items-start px-4 pt-4 sm:px-6 sm:pt-5 lg:px-8 lg:pt-6">
-                <button
-                  onClick={() => router.back()}
-                  className="inline-flex items-center gap-2 rounded-full border border-white/10 bg-black/45 px-4 py-2 text-sm font-medium text-white/90 backdrop-blur-md transition-colors hover:border-[#ff8a1e]/40 hover:bg-black/70 hover:text-white"
-                >
-                  <ArrowLeft className="h-4 w-4" />
-                  Back
-                </button>
-              </div>
-            </div>
-          ) : (
-            <div className="mx-auto max-w-5xl px-4 pt-4 sm:px-6 lg:px-8">
-              <button
-                onClick={() => router.back()}
-                className="inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/5 px-4 py-2 text-sm font-medium text-white/90 transition-colors hover:border-[#ff8a1e]/40 hover:bg-white/10 hover:text-white"
-              >
-                <ArrowLeft className="h-4 w-4" />
-                Back
-              </button>
-            </div>
-          )}
+            <p className="text-center text-xs font-medium normal-case tracking-normal text-white/55 sm:text-sm">
+              {[
+                show.runtime ? formatRuntime(show.runtime) : null,
+                show.language?.toUpperCase(),
+                show.network?.name,
+              ].filter(Boolean).join("  ·  ") || "CANISTERR SERIES FILE"}
+            </p>
+            <h1
+              className={`mx-auto mt-1 max-w-5xl text-center font-black uppercase text-[#f5f0de] ${showTitle.length > 32 ? "line-clamp-2 text-[clamp(1.25rem,5vw,3rem)] leading-[0.96] tracking-[-0.035em]" : "text-[clamp(2.15rem,8vw,5.5rem)] leading-[0.9] tracking-[-0.055em]"}`}
+              style={{ fontFamily: 'var(--font-playfair), "Playfair Display", serif' }}
+            >
+              {showTitle}
+            </h1>
 
-          <div className="relative z-10 bg-black">
-            <div className={`mx-auto max-w-5xl px-4 pb-5 sm:px-6 sm:pb-7 lg:px-8 ${showBackdropUrl ? "pt-5 sm:pt-6 lg:pt-8" : "pt-4 sm:pt-5 lg:pt-6"}`}>
-              <div className="max-w-4xl">
-                <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm text-white/45">
-                  {[
-                    show.release_date ? formatReleaseYear(show.release_date) : null,
-                    show.runtime ? formatRuntime(show.runtime) : null,
-                    show.language ? show.language.toUpperCase() : null,
-                    show.status,
-                    show.network?.name || null,
-                  ].filter(Boolean).map((part, index) => (
-                    <span key={`${part}-${index}`}>{part}</span>
-                  ))}
+            <div className="relative mx-auto mt-6 h-[clamp(13rem,54vw,30rem)] w-screen max-w-none sm:mt-8 sm:h-[clamp(18rem,42vw,32rem)] max-[768px]:left-1/2 max-[768px]:-translate-x-1/2 min-[769px]:w-full min-[769px]:max-w-3xl">
+              {showBackdropUrl ? (
+                <div className="absolute inset-x-0 inset-y-[5%] overflow-hidden bg-[#171717] shadow-[0_24px_70px_rgba(0,0,0,0.45)]">
+                  <img src={showBackdropUrl} alt={`${show.title || show.name} selected frame`} className="h-full w-full object-cover object-center" loading="eager" />
                 </div>
+              ) : (
+                <div className="absolute inset-x-0 inset-y-[5%] flex items-center justify-center bg-[#171717] text-sm text-white/35">No stills available</div>
+              )}
+            </div>
 
-                <h1
-                  className="mt-4 text-[clamp(3rem,9vw,5.75rem)] font-black leading-[0.9] tracking-tight text-[#f5f0de]"
-                  style={{ fontFamily: 'var(--font-playfair), "Playfair Display", serif' }}
+            <div className="mx-auto mt-6 max-w-4xl text-center sm:mt-8">
+              {showReleaseDate && (
+                <span className="inline-flex rounded-full border border-[#ff7a1a] px-5 py-2 text-sm font-bold tracking-wide text-[#ff9b52] sm:px-7 sm:py-2.5 sm:text-lg">
+                  {formatReleaseYear(showReleaseDate)}
+                </span>
+              )}
+              {featuredCrew.length > 0 && (
+                <p className="mt-5 text-base text-[#f5f0de]/85 sm:text-xl">
+                  <span className="text-white/45">{featuredCrewLabel}</span> {featuredCrew.map((person) => person.name).join(", ")}
+                </p>
+              )}
+              {show.overview && (
+                <button
+                  type="button"
+                  onClick={() => setShowOverviewExpanded((expanded) => !expanded)}
+                  disabled={show.overview.length <= 180}
+                  aria-expanded={showOverviewExpanded}
+                  aria-label={showOverviewExpanded ? "Collapse show overview" : "Expand show overview"}
+                  className="mx-auto mt-5 block w-full max-w-4xl text-justify text-sm leading-6 text-white/60 transition hover:text-white/80 disabled:cursor-default sm:text-base"
                 >
-                  {show.title}
-                </h1>
+                  <span className={showOverviewExpanded ? "block" : "line-clamp-2"}>{show.overview}</span>
+                </button>
+              )}
+              {show.genres && show.genres.length > 0 && (
+                <div className="mt-3 flex flex-wrap items-center justify-center gap-x-2 gap-y-1 text-xs font-bold uppercase tracking-[0.18em] text-[#ff9b52] sm:text-sm">
+                  {show.genres.slice(0, 4).join("  ·  ")}
+                </div>
+              )}
+            </div>
 
-                {show.genres && show.genres.length > 0 && (
-                  <div className="mt-5 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm font-semibold text-[#ffb36b]">
-                    {show.genres.slice(0, 4).map((genre, index) => (
-                      <span key={genre} className="inline-flex items-center">
-                        {index > 0 && <span className="mr-2 text-white/30">,</span>}
-                        <span>{genre}</span>
-                      </span>
-                    ))}
-                  </div>
-                )}
-
-                <div className="mt-7 grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
+            <div className="mx-auto mt-7 grid w-full max-w-2xl grid-cols-6 gap-2">
                   <button
                     onClick={handleOpenLogModal}
-                    className="inline-flex min-h-11 items-center justify-center rounded-lg bg-[#ff7a1a] px-5 text-sm font-semibold text-black transition-colors hover:bg-[#ff9847]"
+                    className="col-span-2 inline-flex min-h-11 items-center justify-center whitespace-nowrap rounded-lg bg-[#ff7a1a] px-2 text-sm font-semibold text-black transition-colors hover:bg-[#ff9847]"
                   >
                     Log
                   </button>
                   <button
                     onClick={handleShareShow}
-                    className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-white/15 bg-[#171717] px-4 text-sm font-medium text-[#f5f0de] transition-colors hover:border-white/30 hover:bg-[#222]"
+                    className="col-span-2 inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-white/15 bg-[#171717] px-2 text-sm font-medium text-[#f5f0de] transition-colors hover:border-white/30 hover:bg-[#222]"
                   >
                     <Share2 className="h-4 w-4" strokeWidth={1.8} />
                     Share
                   </button>
                   <button
                     onClick={handleOpenAddToListModal}
-                    className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-white/15 bg-[#171717] px-4 text-sm font-medium text-[#f5f0de] transition-colors hover:border-white/30 hover:bg-[#222]"
+                    className="col-span-2 inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-white/15 bg-[#171717] px-2 text-sm font-medium text-[#f5f0de] transition-colors hover:border-white/30 hover:bg-[#222]"
                   >
                     <Plus className="h-4 w-4" strokeWidth={1.8} />
                     Add to List
@@ -642,18 +657,22 @@ export default function TVShowPage() {
                     type="button"
                     onClick={() => void handleTrackShow()}
                     disabled={watchlistState !== "idle"}
-                    className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-white/15 bg-[#171717] px-4 text-sm font-medium text-[#f5f0de] transition-colors hover:border-white/30 hover:bg-[#222] disabled:opacity-50"
+                    className="col-span-2 col-start-2 inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-white/15 bg-[#171717] px-2 text-sm font-medium text-[#f5f0de] transition-colors hover:border-white/30 hover:bg-[#222] disabled:opacity-50"
                   >
                     {watchlistState === "saved" ? <><Check className="h-4 w-4" strokeWidth={1.8} /> {isUpcomingShow ? "Tracking" : "Saved"}</> : <><Bookmark className="h-4 w-4" strokeWidth={1.8} /> {watchlistState === "saving" ? "Saving" : isUpcomingShow ? "Track" : "Watchlist"}</>}
                   </button>
                   <Link
                     href={showSeasonsHref}
-                    className="inline-flex min-h-11 items-center justify-center rounded-lg border border-white/15 bg-[#171717] px-4 text-sm font-medium text-[#f5f0de] transition-colors hover:border-white/30 hover:bg-[#222]"
+                    className="col-span-2 col-start-4 inline-flex min-h-11 items-center justify-center rounded-lg border border-white/15 bg-[#171717] px-2 text-sm font-medium text-[#f5f0de] transition-colors hover:border-white/30 hover:bg-[#222]"
                   >
                     Seasons
                   </Link>
-                </div>
+            </div>
+          </div>
 
+          <div className="relative z-10 bg-black">
+            <div className="mx-auto max-w-5xl px-4 pb-5 sm:px-6 sm:pb-7 lg:px-8">
+              <div className="max-w-4xl">
                 {isUpcomingShow && watchlistState === "saved" && watchlistLogId ? (
                   <div className="mt-3 flex flex-wrap items-center justify-between gap-3 border border-white/10 bg-white/[0.03] px-3 py-2.5">
                     <p className="text-xs text-white/65">{countdownState === "shown" ? "Countdown is on your home screen." : "Show a countdown on your home screen?"}</p>
@@ -663,106 +682,66 @@ export default function TVShowPage() {
                   </div>
                 ) : null}
 
-                {show.overview && (
-                  <div className="mt-8">
-                    <h2 className="text-3xl font-black tracking-tight text-[#f5f0de]">Overview</h2>
-                    <p className="mt-3 max-w-4xl text-base leading-8 text-white/68 sm:text-[1.08rem]">
-                      {show.overview}
-                    </p>
-                  </div>
-                )}
-
-                <div className="mt-8 w-full max-w-3xl text-center">
-                  <div className="mb-2 flex items-center justify-between gap-3 text-xs uppercase tracking-[0.22em] text-white/45">
+                <div className="mt-7 w-full max-w-3xl text-center">
+                  <div className="mb-2 flex items-center justify-between gap-3 text-[10px] uppercase tracking-[0.16em] text-white/45 sm:text-[11px]">
                     <span>Rating distribution</span>
-                    <span>{reactionBreakdown.total} rating{reactionBreakdown.total === 1 ? "" : "s"}</span>
+                    <span>{ratedCount} rating{ratedCount === 1 ? "" : "s"}</span>
                   </div>
-                  <div className="h-3 overflow-hidden rounded-full bg-white/10">
-                    {reactionBreakdown.total > 0 ? (
-                      <div className="flex h-full w-full">
-                        {[
-                          { label: "Bad", value: reactionBreakdown.bad, color: "bg-rose-400" },
-                          { label: "Average", value: reactionBreakdown.average, color: "bg-amber-400" },
-                          { label: "Good", value: reactionBreakdown.good, color: "bg-emerald-400" },
-                          { label: "Masterpiece", value: reactionBreakdown.masterpiece, color: "bg-orange-400" },
-                        ].map((item) => {
-                          const percent = (item.value / reactionBreakdown.total) * 100;
-                          return (
-                            <button
-                              key={item.label}
-                              type="button"
-                              onClick={() => setBannerMessage(`${item.value} ${item.label.toLowerCase()} rating${item.value === 1 ? "" : "s"}`)}
-                              className={`${item.color} h-full transition-opacity hover:opacity-90`}
-                              style={{ width: `${percent}%` }}
-                              aria-label={`${item.label} ${item.value}`}
-                              title={`${item.label} ${item.value}`}
-                            />
-                          );
-                        })}
-                      </div>
-                    ) : (
-                      <div className="h-full w-full rounded-full bg-slate-500/60" />
-                    )}
+                  <div className="grid gap-1.5 sm:gap-2" style={{ gridTemplateColumns: `repeat(${ratingSegmentCount}, minmax(0, 1fr))` }} role="img" aria-label={`Rating distribution across ${ratedCount} ratings`}>
+                    {ratedCount > 0
+                      ? ratingSegments.flatMap((category) => Array.from({ length: category.segments }, (_, index) => <span key={`${category.key}-${index}`} className="h-8 rounded-[2px] sm:h-10" style={{ backgroundColor: category.color }} />))
+                      : Array.from({ length: ratingSegmentCount }, (_, index) => <span key={index} className="h-8 rounded-[2px] bg-white/10 sm:h-10" />)}
                   </div>
-                  <div className="mt-3 text-center">
-                    {reactionBreakdown.total > 0 && (
-                      <div className="-mx-1 mt-3 flex flex-nowrap justify-center gap-3 overflow-x-auto px-1 pb-1 text-[10px] text-white/70 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-                        <span className="inline-flex shrink-0 items-center gap-1.5">
-                          <span className="h-2.5 w-2.5 rounded-full bg-rose-400" />
-                          Bad {reactionBreakdown.bad}
-                        </span>
-                        <span className="inline-flex shrink-0 items-center gap-1.5">
-                          <span className="h-2.5 w-2.5 rounded-full bg-amber-400" />
-                          Average {reactionBreakdown.average}
-                        </span>
-                        <span className="inline-flex shrink-0 items-center gap-1.5">
-                          <span className="h-2.5 w-2.5 rounded-full bg-emerald-400" />
-                          Good {reactionBreakdown.good}
-                        </span>
-                        <span className="inline-flex shrink-0 items-center gap-1.5">
-                          <span className="h-2.5 w-2.5 rounded-full bg-orange-400" />
-                          Masterpiece {reactionBreakdown.masterpiece}
-                        </span>
-                      </div>
-                    )}
+                  <div className="mt-5 grid grid-cols-4 gap-2 text-center sm:mt-6 sm:gap-4">
+                    {ratingSegments.map((category) => (
+                      <button key={category.key} type="button" onClick={() => setBannerMessage(`${category.count} ${category.label.toLowerCase()} rating${category.count === 1 ? "" : "s"}`)} className="min-w-0 text-center focus-visible:outline-2 focus-visible:outline-[#ff7a1a]">
+                        <span className={`block text-base font-black tabular-nums sm:text-2xl ${category.text}`}>{category.percentage}%</span>
+                        <span className="mt-1 block truncate text-[10px] text-white/55 sm:mt-2 sm:text-xs">{category.label}</span>
+                      </button>
+                    ))}
                   </div>
                   <DivideScoreDisplay counts={reactionBreakdown} />
-                  {myReviewLog && (
-                    <div className="mt-5 border-l-2 border-[#ff7a1a] bg-[#ff7a1a]/[0.06] py-3 pl-4 pr-3">
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <div>
-                          <p className="text-[10px] font-black uppercase tracking-[0.2em] text-[#ff9b52]">Your log is saved</p>
-                          <p className="mt-1 text-xs text-white/55">Watched {formatLogDate(myReviewLog.watched_date)}</p>
-                        </div>
-                        <span className="rounded-full border border-[#ff7a1a]/35 bg-[#ff7a1a]/10 px-2.5 py-1 text-[10px] font-bold text-[#ffb36b]">
-                          {getReactionLabelFromLogReaction(myReviewLog.reaction)}
-                        </span>
-                      </div>
-                      {myReviewLog.notes?.trim() && <p className="mt-3 line-clamp-2 text-sm leading-6 text-white/80">{myReviewLog.notes}</p>}
+                  {userLogHistory.length > 0 && (
+                    <div className="mt-5 border-t border-white/10 pt-4">
                       <button
-                        type="button"
-                        onClick={() => {
-                          setPendingLoadingTitle(show?.title || show?.name || myReviewLog.content?.title);
-                          router.push(buildLogUrl(myReviewLog));
-                        }}
-                        className="mt-3 text-xs font-bold text-[#ffb36b] transition hover:text-[#ffd0a6]"
+                        className="flex w-full items-center justify-between text-left text-xs font-bold text-white/65 transition hover:text-[#f5f0de]"
+                        onClick={() => setShowUserHistory((open) => !open)}
+                        aria-expanded={showUserHistory}
                       >
-                        Open your log <span aria-hidden="true">→</span>
+                        <span>Watched by <span className="ml-1 text-white/35">{userLogHistory.length}</span></span>
+                        <span className="text-[#ff9b52]">{showUserHistory ? "Hide" : "See all logs"} {showUserHistory ? "−" : "+"}</span>
                       </button>
+                      {showUserHistory && (
+                        <div className="mt-3 space-y-2 border-t border-white/[0.08] pt-3">
+                          {userLogHistory.map((log, index) => {
+                            const label = getReactionLabelFromLogReaction(log.reaction);
+                            return (
+                              <Link key={log.id} href={`/logs/${log.id}`} className={`grid grid-cols-[1fr_auto_1fr] items-center gap-2 rounded-lg border px-3 py-3 text-left transition hover:border-[#ff7a1a]/45 sm:gap-4 ${index === 0 ? "border-[#ff7a1a] bg-[#ff7a1a]" : "border-white/[0.07] bg-white/[0.02]"}`}>
+                                <span className={`justify-self-start text-left text-[10px] font-bold uppercase tracking-wide ${index === 0 ? "text-black/60" : "text-white/35"}`}>{index === 0 ? "Your log" : `#${userLogHistory.length - index}`}</span>
+                                <span className={`justify-self-center rounded-full border px-3 py-1 text-[11px] font-black ${index === 0 ? "border-black/40 text-black" : "border-white/10 text-white/65"}`}>{label}</span>
+                                <div className="min-w-0 text-right">
+                                  <p className={`text-xs font-semibold sm:text-sm ${index === 0 ? "text-black" : "text-[#f5f0de]"}`}>{formatLogDate(log.watched_date)}</p>
+                                  {log.notes?.trim() && <p className={`mt-1 line-clamp-2 text-xs leading-5 ${index === 0 ? "text-black/70" : "text-white/55"}`}>{log.notes}</p>}
+                                </div>
+                              </Link>
+                            );
+                          })}
+                        </div>
+                      )}
                     </div>
                   )}
-                  <div className="mt-6 grid grid-cols-3 gap-4 text-center">
-                    <div className="flex min-w-0 flex-col items-center text-center">
-                      <span className="text-xs text-white/45">Reviews</span>
-                      <span className="mt-1 text-lg font-black text-[#f5f0de]">{reviews.length}</span>
+                  <div className="mt-6 grid grid-cols-3 gap-2 text-center">
+                    <div className="flex min-w-0 flex-col items-center rounded-xl border border-[#ff7a1a] bg-[#ff7a1a] px-2 py-3 text-center">
+                      <span className="text-xs text-black/65">Reviews</span>
+                      <span className="mt-1 text-lg font-black text-black">{reviews.length}</span>
                     </div>
-                    <div className="flex min-w-0 flex-col items-center text-center">
-                      <span className="text-xs text-white/45">Logs</span>
-                      <span className="mt-1 text-lg font-black text-[#f5f0de]">{showStats.totalLogs}</span>
+                    <div className="flex min-w-0 flex-col items-center rounded-xl border border-[#ff7a1a] bg-[#ff7a1a] px-2 py-3 text-center">
+                      <span className="text-xs text-black/65">Logs</span>
+                      <span className="mt-1 text-lg font-black text-black">{showStats.totalLogs}</span>
                     </div>
-                    <div className="flex min-w-0 flex-col items-center text-center">
-                      <span className="text-xs text-white/45">Viewers</span>
-                      <span className="mt-1 text-lg font-black text-[#f5f0de]">{showStats.totalWatched}</span>
+                    <div className="flex min-w-0 flex-col items-center rounded-xl border border-[#ff7a1a] bg-[#ff7a1a] px-2 py-3 text-center">
+                      <span className="text-xs text-black/65">Viewers</span>
+                      <span className="mt-1 text-lg font-black text-black">{showStats.totalWatched}</span>
                     </div>
                   </div>
                 </div>
@@ -773,31 +752,6 @@ export default function TVShowPage() {
 
         <div className="bg-black">
           <div className="mx-auto max-w-7xl space-y-6 px-4 py-5 sm:px-6 lg:px-8">
-            {userLogHistory.length > 0 && (
-              <section>
-                <div className="flex items-baseline justify-between gap-4">
-                  <h2 className="text-base font-semibold text-[#f5f0de]">Your log history</h2>
-                  <span className="text-xs text-white/40">{userLogHistory.length} log{userLogHistory.length === 1 ? "" : "s"}</span>
-                </div>
-                <div className="mt-3 grid gap-x-8 sm:grid-cols-2">
-                  {userLogHistory.map((log) => (
-                    <Link key={log.id} href={`/logs/${log.id}`} className="group flex min-w-0 items-center gap-3 py-3 text-left transition hover:bg-white/[0.025]">
-                      <span className="relative flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-full bg-[#f5f0de] text-sm font-black text-[#0a0a0a]">
-                        {user?.avatar_url ? <img loading="lazy" src={user.avatar_url} alt="" className="h-full w-full object-cover" /> : (user?.name || "You").charAt(0).toUpperCase()}
-                      </span>
-                      <span className="min-w-0 flex-1">
-                        <span className="block truncate text-sm font-semibold text-[#f5f0de] group-hover:text-[#ffb36b]">
-                          {user?.name || "You"} <span className="font-normal text-white/40">· {new Date(log.watched_date).toLocaleDateString()}</span>
-                        </span>
-                        <span className="block truncate text-xs text-white/40">{getSeasonLabel(log) || "Show log"}</span>
-                      </span>
-                      <span className="shrink-0 text-xs font-medium text-[#ffb36b]">{getReactionLabelFromLogReaction(log.reaction)}</span>
-                    </Link>
-                  ))}
-                </div>
-              </section>
-            )}
-
             {friendLogs.length > 0 && (
               <section>
                 <div className="flex items-baseline justify-between gap-4">

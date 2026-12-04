@@ -151,7 +151,6 @@ export default function MoviePage({ initialResolved }: {
   const [movieStats, setMovieStats] = useState({ totalLogs: 0, totalWatched: 0 });
   const [friendLogs, setFriendLogs] = useState<MovieLogWithContent[]>([]);
   const [allLogs, setAllLogs] = useState<MovieLogWithContent[]>([]);
-  const [showAllLogs, setShowAllLogs] = useState(true);
   const [bannerMessage, setBannerMessage] = useState<string | null>(null);
   const [activeDetailTab, setActiveDetailTab] = useState<MovieDetailTab>("cast");
   const [overviewExpanded, setOverviewExpanded] = useState(false);
@@ -516,16 +515,13 @@ export default function MoviePage({ initialResolved }: {
     }
   };
 
-  const heroImageUrl = movie?.backdrop_url || movie?.backdrop_gallery_urls?.[0] || movie?.poster_url || null;
-  const supportingStillUrls = useMemo(
-    () => (movie?.backdrop_gallery_urls || []).filter((url) => url && url !== heroImageUrl).slice(0, 2),
-    [movie?.backdrop_gallery_urls, heroImageUrl]
-  );
-  const secondaryStillUrl = supportingStillUrls[1] || supportingStillUrls[0];
+  const backdropImageUrl = movie?.backdrop_url || movie?.backdrop_gallery_urls?.[0] || null;
+  const heroImageUrl = backdropImageUrl || movie?.poster_url || null;
   const movieGenres = movie?.genres || [];
   const movieCountries = movie?.countries?.length ? movie.countries : movie?.country ? [movie.country] : [];
   const movieStudios = movie?.studios?.length ? movie.studios : movie?.production_companies?.map((company) => company.name).filter(Boolean) || [];
   const filmFacts = [
+    { label: "Release date", value: formatReleaseDate(displayReleaseDate) },
     { label: "Runtime", value: formatRuntime(movie?.runtime) },
     { label: "Language", value: formatLanguage(movie?.language) },
     { label: "Countries", value: movieCountries.join(", ") },
@@ -653,6 +649,59 @@ export default function MoviePage({ initialResolved }: {
     );
   }
 
+  const posterOnly = !backdropImageUrl && Boolean(movie.poster_url);
+  const runtimeLabel = [formatRuntime(movie.runtime), movie.language?.toUpperCase()].filter(Boolean).join("  ·  ") || "CANISTERR FILM FILE";
+  const movieTitleHeading = (
+    <h1
+      className={`${posterOnly ? "mt-1 text-left text-[clamp(1.45rem,6vw,3rem)] leading-[0.96] tracking-[-0.035em]" : "mx-auto mt-1 max-w-5xl text-center leading-[0.9] tracking-[-0.055em]"} font-black uppercase text-[#f5f0de] ${!posterOnly ? movie.title.length > 32 ? "text-[clamp(1.25rem,5vw,3rem)]" : "text-[clamp(2.15rem,8vw,5.5rem)]" : ""}`}
+      style={{ fontFamily: 'var(--font-playfair), "Playfair Display", serif' }}
+    >
+      {movie.title}
+    </h1>
+  );
+  const movieYearBadge = movie.release_date ? (
+    <span className={`inline-flex rounded-full border border-[#ff7a1a] font-bold tracking-wide text-[#ff9b52] ${posterOnly ? "mt-3 px-3 py-1 text-xs sm:text-sm" : "px-5 py-2 text-sm sm:px-7 sm:py-2.5 sm:text-lg"}`}>
+      {formatReleaseYear(movie.release_date)}
+    </span>
+  ) : null;
+  const movieDirector = directorNames.length > 0 && (
+    <p className={`${posterOnly ? "mt-3 text-sm sm:text-base" : "mt-5 text-base sm:text-xl"} text-[#f5f0de]/85`}>
+      <span className="text-white/45">Dir.</span>{" "}
+      {directorNames.map((name, index) => {
+        const credit = movie.crew_details?.find((person) => person.job === "Director" && person.name.trim() === name && person.id > 0);
+        return (
+          <span key={`${name}-${index}`} className="font-semibold text-[#f5f0de]">
+            {index > 0 ? ", " : ""}
+            {credit ? (
+              <Link href={buildCrewPath({ id: credit.id, name })} className="transition-colors hover:text-[#ff7a1a]">
+                {name}
+              </Link>
+            ) : name}
+          </span>
+        );
+      })}
+    </p>
+  );
+  const movieOverview = movie.overview && (
+    <div className={`mx-auto max-w-4xl ${posterOnly ? "mt-5" : "mt-5"}`}>
+      <button
+        type="button"
+        onClick={() => setOverviewExpanded((expanded) => !expanded)}
+        disabled={movie.overview.length <= 180}
+        aria-expanded={overviewExpanded}
+        aria-label={overviewExpanded ? "Collapse movie overview" : "Expand movie overview"}
+        className="block w-full text-justify text-sm leading-6 text-white/60 transition hover:text-white/80 disabled:cursor-default sm:text-base"
+      >
+        <span className={overviewExpanded ? "block" : "line-clamp-2"}>{movie.overview}</span>
+      </button>
+    </div>
+  );
+  const movieGenreLine = movieGenres.length > 0 && (
+    <p className={`mt-3 ${posterOnly ? "text-left" : "text-center"} text-xs font-bold uppercase tracking-[0.18em] text-[#ff9b52] sm:text-sm`}>
+      {movieGenres.slice(0, 3).join("  ·  ")}
+    </p>
+  );
+
   return (
     <PageLayout user={user} onSignOut={handleSignOut} fullWidth>
       <TopActionBanner message={bannerMessage} />
@@ -667,67 +716,48 @@ export default function MoviePage({ initialResolved }: {
               <ArrowLeft className="h-4 w-4" />
             </button>
 
-            <p className="mt-0 text-center text-[10px] font-black uppercase tracking-[0.3em] text-[#ff9b52] sm:text-xs">
-              {[formatRuntime(movie.runtime), movie.language?.toUpperCase()].filter(Boolean).join("  ·  ") || "CANISTERR FILM FILE"}
-            </p>
-            <h1
-              className={`mx-auto mt-1 max-w-5xl text-center font-black uppercase text-[#f5f0de] ${movie.title.length > 32 ? "line-clamp-2 text-[clamp(1.25rem,5vw,3rem)] leading-[0.96] tracking-[-0.035em]" : "text-[clamp(2.15rem,8vw,5.5rem)] leading-[0.9] tracking-[-0.055em]"}`}
-              style={{ fontFamily: 'var(--font-playfair), "Playfair Display", serif' }}
-            >
-              {movie.title}
-            </h1>
-
-            <div className="relative mx-auto mt-6 h-[clamp(15rem,64vw,32rem)] max-w-5xl sm:mt-8 sm:h-[clamp(20rem,48vw,36rem)]">
-              {heroImageUrl ? (
-                <div className="absolute inset-x-[7%] inset-y-[5%] overflow-hidden rounded-sm bg-[#171717] shadow-[0_24px_70px_rgba(0,0,0,0.45)]">
-                  <img src={heroImageUrl} alt={`${movie.title} selected frame`} className="h-full w-full object-cover object-center" loading="eager" />
+            {posterOnly ? (
+              <>
+                <div className="mx-auto mt-6 grid max-w-4xl grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)] items-start gap-4 sm:mt-8 sm:gap-8">
+                  <div className="aspect-[2/3] w-full max-w-[12rem] justify-self-start overflow-hidden bg-white/[0.04]">
+                    <img src={movie.poster_url!} alt={`${movie.title} poster`} className="h-full w-full object-cover" loading="eager" />
+                  </div>
+                  <div className="min-w-0 self-start text-left">
+                    <p className="text-[9px] font-black uppercase tracking-[0.2em] text-[#ff9b52] sm:text-xs">{runtimeLabel}</p>
+                    {movieTitleHeading}
+                    {movieYearBadge}
+                    {movieDirector}
+                    {movieGenreLine}
+                  </div>
                 </div>
-              ) : (
-                <div className="absolute inset-x-[7%] inset-y-[5%] flex items-center justify-center bg-[#171717] text-sm text-white/35">No stills available</div>
-              )}
-              {secondaryStillUrl && (
-                <div className="absolute left-0 top-[9%] z-10 aspect-video w-[26%] overflow-hidden border-2 border-[#0b0b0b] bg-[#171717] shadow-xl sm:w-[22%]">
-                  <img src={secondaryStillUrl} alt={`${movie.title} alternate still`} className="h-full w-full object-cover" loading="lazy" />
-                </div>
-              )}
-              {(movie.poster_url || supportingStillUrls[1]) && (
-                <div className={`absolute bottom-[-1%] right-0 z-10 ${movie.poster_url ? "aspect-[2/3] w-[22%]" : "aspect-video w-[26%]"} overflow-hidden border-2 border-[#0b0b0b] bg-[#171717] shadow-xl sm:w-[20%]`}>
-                  <img src={movie.poster_url || supportingStillUrls[1]!} alt={movie.poster_url ? `${movie.title} poster` : `${movie.title} alternate still`} className="h-full w-full object-cover" loading="lazy" />
-                </div>
-              )}
-            </div>
-
-            <div className="mx-auto mt-6 max-w-4xl text-center sm:mt-8">
-              {movie.release_date && (
-                <span className="inline-flex rounded-full border border-[#ff7a1a] px-5 py-2 text-sm font-bold tracking-wide text-[#ff9b52] sm:px-7 sm:py-2.5 sm:text-lg">
-                  {formatReleaseYear(movie.release_date)}
-                </span>
-              )}
-              {directorNames.length > 0 && (
-                <p className="mt-5 text-base text-[#f5f0de]/85 sm:text-xl">
-                  <span className="text-white/45">Dir.</span> {directorNames.join(", ")}
+                {movieOverview}
+              </>
+            ) : (
+              <>
+                <p className="mt-0 text-center text-[10px] font-black uppercase tracking-[0.3em] text-[#ff9b52] sm:text-xs">
+                  {runtimeLabel}
                 </p>
-              )}
-              {movie.overview && (
-                <div className="mx-auto mt-5 max-w-4xl">
-                  <button
-                    type="button"
-                    onClick={() => setOverviewExpanded((expanded) => !expanded)}
-                    disabled={movie.overview.length <= 180}
-                    aria-expanded={overviewExpanded}
-                    aria-label={overviewExpanded ? "Collapse movie overview" : "Expand movie overview"}
-                    className="block w-full text-justify text-sm leading-6 text-white/60 transition hover:text-white/80 disabled:cursor-default sm:text-base"
-                  >
-                    <span className={overviewExpanded ? "block" : "line-clamp-2"}>{movie.overview}</span>
-                  </button>
+                {movieTitleHeading}
+                {backdropImageUrl && (
+                  <div className="relative mx-auto mt-6 h-[clamp(13rem,54vw,30rem)] w-screen max-w-none sm:mt-8 sm:h-[clamp(18rem,42vw,32rem)] max-[768px]:left-1/2 max-[768px]:-translate-x-1/2 min-[769px]:w-full min-[769px]:max-w-3xl">
+                <div className="absolute inset-x-0 inset-y-[5%] overflow-hidden bg-[#171717] shadow-[0_24px_70px_rgba(0,0,0,0.45)]">
+                  <img
+                    src={backdropImageUrl}
+                    alt={`${movie.title} selected frame`}
+                    className="h-full w-full object-cover object-center"
+                    loading="eager"
+                  />
                 </div>
-              )}
-              {movieGenres.length > 0 && (
-                <p className="mt-3 text-xs font-bold uppercase tracking-[0.18em] text-[#ff9b52] sm:text-sm">
-                  {movieGenres.slice(0, 3).join("  ·  ")}
-                </p>
-              )}
-            </div>
+                  </div>
+                )}
+                <div className="mx-auto mt-6 max-w-4xl text-center sm:mt-8">
+                  {movieYearBadge}
+                  {movieDirector}
+                  {movieOverview}
+                  {movieGenreLine}
+                </div>
+              </>
+            )}
           </div>
 
           <div className="relative z-10 bg-black">
@@ -828,16 +858,7 @@ export default function MoviePage({ initialResolved }: {
                   <DivideScoreDisplay counts={reactionBreakdown} />
                   {allLogs.length > 0 && (
                     <div className="mt-5 border-t border-white/10 pt-4">
-                      <button
-                        className="flex w-full items-center justify-between text-left text-xs font-bold text-white/65 transition hover:text-[#f5f0de]"
-                        onClick={() => setShowAllLogs((v) => !v)}
-                        aria-expanded={showAllLogs}
-                      >
-                        <span>YOUR WATCH HISTORY <span className="ml-1 text-white/35">{allLogs.length}</span></span>
-                        <span className="text-[#ff9b52]">{showAllLogs ? "Hide" : "See all logs"} {showAllLogs ? "−" : "+"}</span>
-                      </button>
-                      {showAllLogs && (
-                        <div className="mt-3 space-y-2 border-t border-white/[0.08] pt-3">
+                      <div className="space-y-2">
                           {allLogs.map((log, index) => {
                             const label = getReactionLabelFromLogReaction(log.reaction);
                             const isLatest = log.id === myReviewLog?.id;
@@ -858,14 +879,14 @@ export default function MoviePage({ initialResolved }: {
                                     router.push(buildLogUrl(log));
                                   }
                                 }}
-                                className={`flex cursor-pointer items-center gap-3 rounded-lg border px-3 py-3 transition hover:border-[#ff7a1a]/45 sm:gap-4 ${isLatest ? "border-[#ff7a1a]/45 bg-[#ff7a1a]/[0.07]" : "border-white/[0.07] bg-white/[0.02]"}`}
+                                className={`grid cursor-pointer grid-cols-[1fr_auto_1fr] items-center gap-2 rounded-lg border px-3 py-3 transition hover:border-[#ff7a1a]/45 sm:gap-4 ${isLatest ? "border-[#ff7a1a] bg-[#ff7a1a]" : "border-white/[0.07] bg-white/[0.02]"}`}
                               >
-                                <span className="w-8 shrink-0 text-[10px] font-bold uppercase tracking-wide text-white/35">{isLatest ? "Latest" : `#${allLogs.length - index}`}</span>
-                                <div className="min-w-0 flex-1">
-                                  <p className="text-sm font-semibold text-[#f5f0de]">{formatLogDate(log.watched_date)}</p>
-                                  {log.notes?.trim() && <p className="mt-1 line-clamp-2 text-xs leading-5 text-white/55">{log.notes}</p>}
+                                <span className={`justify-self-start text-left text-[10px] font-bold uppercase tracking-wide ${isLatest ? "text-black/60" : "text-white/35"}`}>{isLatest ? "Your log" : `#${allLogs.length - index}`}</span>
+                                <span className={`justify-self-center rounded-full border px-3 py-1 text-[11px] font-black ${isLatest ? "border-black/40 text-black" : "border-white/10 text-white/65"}`}>{label}</span>
+                                <div className="min-w-0 text-right">
+                                  <p className={`text-xs font-semibold sm:text-sm ${isLatest ? "text-black" : "text-[#f5f0de]"}`}>{formatLogDate(log.watched_date)}</p>
+                                  {log.notes?.trim() && <p className={`mt-1 line-clamp-2 text-xs leading-5 ${isLatest ? "text-black/70" : "text-white/55"}`}>{log.notes}</p>}
                                 </div>
-                                <span className="shrink-0 rounded-full border border-white/10 px-2.5 py-1 text-[10px] font-bold text-white/65">{label}</span>
                                 {!isLatest && (
                                   <button
                                     type="button"
@@ -882,26 +903,25 @@ export default function MoviePage({ initialResolved }: {
                               </div>
                             );
                           })}
-                        </div>
-                      )}
+                      </div>
                     </div>
                   )}
                   <div className="mt-6">
                     <div className="grid grid-cols-3 gap-2 text-center">
                       <Link
                         href={movieReviewsHref}
-                        className="flex min-w-0 flex-col items-center rounded-xl border border-white/10 bg-white/[0.035] px-2 py-3 text-center transition-colors hover:border-[#ff9b52]/35 hover:bg-white/[0.055] hover:text-[#ffb36b]"
+                        className="flex min-w-0 flex-col items-center rounded-xl border border-[#ff7a1a] bg-[#ff7a1a] px-2 py-3 text-center text-black transition-colors hover:border-[#ff9847] hover:bg-[#ff9847]"
                       >
-                        <span className="text-xs text-white/45">Reviews</span>
-                        <span className="mt-1 text-lg font-black">{reviews.length}</span>
+                        <span className="text-xs text-black/65">Reviews</span>
+                        <span className="mt-1 text-lg font-black text-black">{reviews.length}</span>
                       </Link>
-                      <div className="flex min-w-0 flex-col items-center rounded-xl border border-white/10 bg-white/[0.035] px-2 py-3 text-center">
-                        <span className="text-xs text-white/45">Logs</span>
-                        <span className="mt-1 text-lg font-black text-[#f5f0de]">{movieStats.totalLogs}</span>
+                      <div className="flex min-w-0 flex-col items-center rounded-xl border border-[#ff7a1a] bg-[#ff7a1a] px-2 py-3 text-center">
+                        <span className="text-xs text-black/65">Logs</span>
+                        <span className="mt-1 text-lg font-black text-black">{movieStats.totalLogs}</span>
                       </div>
-                      <div className="flex min-w-0 flex-col items-center rounded-xl border border-white/10 bg-white/[0.035] px-2 py-3 text-center">
-                        <span className="text-xs text-white/45">Viewers</span>
-                        <span className="mt-1 text-lg font-black text-[#f5f0de]">{movieStats.totalWatched}</span>
+                      <div className="flex min-w-0 flex-col items-center rounded-xl border border-[#ff7a1a] bg-[#ff7a1a] px-2 py-3 text-center">
+                        <span className="text-xs text-black/65">Viewers</span>
+                        <span className="mt-1 text-lg font-black text-black">{movieStats.totalWatched}</span>
                       </div>
                     </div>
                   </div>
