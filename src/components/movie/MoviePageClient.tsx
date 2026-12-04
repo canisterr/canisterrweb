@@ -106,16 +106,6 @@ function getReactionBadgeClassFromLabel(label: "Unrated" | "Bad" | "Average" | "
 }
 
 
-function getMovieMetaParts(movie: Movie | null): string[] {
-  if (!movie) return [];
-
-  const parts: string[] = [];
-  if (movie.release_date) parts.push(formatReleaseYear(movie.release_date));
-  if (movie.runtime) parts.push(formatRuntime(movie.runtime));
-  if (movie.language) parts.push(movie.language.toUpperCase());
-  return parts.filter(Boolean);
-}
-
 function getCrewBuckets(crew: MovieCreditPerson[]) {
   const buckets = {
     Directors: crew.filter((person) => person.job === "Director"),
@@ -161,16 +151,16 @@ export default function MoviePage({ initialResolved }: {
   const [movieStats, setMovieStats] = useState({ totalLogs: 0, totalWatched: 0 });
   const [friendLogs, setFriendLogs] = useState<MovieLogWithContent[]>([]);
   const [allLogs, setAllLogs] = useState<MovieLogWithContent[]>([]);
-  const [showAllLogs, setShowAllLogs] = useState(false);
+  const [showAllLogs, setShowAllLogs] = useState(true);
   const [bannerMessage, setBannerMessage] = useState<string | null>(null);
   const [activeDetailTab, setActiveDetailTab] = useState<MovieDetailTab>("cast");
+  const [overviewExpanded, setOverviewExpanded] = useState(false);
   const [showAllCast, setShowAllCast] = useState(false);
   const [watchlistState, setWatchlistState] = useState<"idle" | "saving" | "saved">("idle");
   const [watchlistLogId, setWatchlistLogId] = useState<string | null>(null);
   const [countdownState, setCountdownState] = useState<"idle" | "saving" | "shown">("idle");
   const [resolvedMoviePath, setResolvedMoviePath] = useState<string | null>(null);
   const [regionalReleaseDate, setRegionalReleaseDate] = useState<string | null | undefined>(undefined);
-  const [regionalReleaseDateFailed, setRegionalReleaseDateFailed] = useState(false);
 
   const applyActivityPayload = (
     activity: {
@@ -305,13 +295,11 @@ export default function MoviePage({ initialResolved }: {
   useEffect(() => {
     if (!movie || !countryCode) {
       setRegionalReleaseDate(undefined);
-      setRegionalReleaseDateFailed(false);
       return;
     }
 
     let cancelled = false;
     setRegionalReleaseDate(undefined);
-    setRegionalReleaseDateFailed(false);
     void getMovieReleaseDateForRegion(movie.id, countryCode)
       .then((date) => {
         if (!cancelled) setRegionalReleaseDate(date);
@@ -320,7 +308,6 @@ export default function MoviePage({ initialResolved }: {
         console.error("Could not load regional movie release date:", error);
         if (!cancelled) {
           setRegionalReleaseDate(null);
-          setRegionalReleaseDateFailed(true);
         }
       });
 
@@ -491,10 +478,6 @@ export default function MoviePage({ initialResolved }: {
 
   const displayReleaseDate = countryCode ? regionalReleaseDate || null : movie?.release_date || null;
   const selectedCountryName = DISCOVERY_COUNTRIES.find((country) => country.code === countryCode)?.name || countryCode;
-  const releaseDateLabel = countryCode ? `Release date (${selectedCountryName})` : "Release date";
-  const releaseDateValue = countryCode
-    ? regionalReleaseDate === undefined ? "Checking…" : regionalReleaseDateFailed ? `Could not load ${selectedCountryName} release date` : regionalReleaseDate ? formatReleaseDate(regionalReleaseDate) : `Not announced in ${selectedCountryName}`
-    : formatReleaseDate(movie?.release_date);
 
   const handleTrackMovie = async () => {
     if (!user || !movie) {
@@ -533,16 +516,16 @@ export default function MoviePage({ initialResolved }: {
     }
   };
 
-  const movieMetaParts = useMemo(
-    () => getMovieMetaParts(movie ? { ...movie, release_date: countryCode ? (regionalReleaseDate || null) : movie.release_date } : null),
-    [movie, countryCode, regionalReleaseDate]
+  const heroImageUrl = movie?.backdrop_url || movie?.backdrop_gallery_urls?.[0] || movie?.poster_url || null;
+  const supportingStillUrls = useMemo(
+    () => (movie?.backdrop_gallery_urls || []).filter((url) => url && url !== heroImageUrl).slice(0, 2),
+    [movie?.backdrop_gallery_urls, heroImageUrl]
   );
-  const heroImageUrl = movie?.backdrop_url || movie?.poster_url || null;
+  const secondaryStillUrl = supportingStillUrls[1] || supportingStillUrls[0];
   const movieGenres = movie?.genres || [];
   const movieCountries = movie?.countries?.length ? movie.countries : movie?.country ? [movie.country] : [];
   const movieStudios = movie?.studios?.length ? movie.studios : movie?.production_companies?.map((company) => company.name).filter(Boolean) || [];
   const filmFacts = [
-    { label: releaseDateLabel, value: releaseDateValue },
     { label: "Runtime", value: formatRuntime(movie?.runtime) },
     { label: "Language", value: formatLanguage(movie?.language) },
     { label: "Countries", value: movieCountries.join(", ") },
@@ -674,93 +657,99 @@ export default function MoviePage({ initialResolved }: {
     <PageLayout user={user} onSignOut={handleSignOut} fullWidth>
       <TopActionBanner message={bannerMessage} />
       <div className="min-h-screen bg-black text-white">
-        <section className={heroImageUrl ? "relative overflow-hidden" : ""}>
-          {heroImageUrl ? (
-            <div className="relative h-[42svh] min-h-[300px] sm:h-[46svh] sm:min-h-[320px] lg:h-[48svh] lg:min-h-[340px]">
-              <img loading="lazy"
-                src={heroImageUrl}
-                alt={`${movie.title} backdrop`}
-                className="absolute inset-0 h-full w-full object-cover object-center"
-                style={{ objectPosition: "center center" }}
-              />
-              <div className="absolute inset-0 bg-[linear-gradient(180deg,rgba(0,0,0,0.08)_0%,rgba(0,0,0,0.18)_34%,rgba(0,0,0,0.48)_68%,rgba(0,0,0,0.92)_100%)]" />
+        <section className="bg-[#0b0b0b]">
+          <div className="relative mx-auto max-w-6xl px-4 pb-9 pt-7 sm:px-6 sm:pb-12 sm:pt-8 lg:px-8">
+            <button
+              onClick={() => router.back()}
+              aria-label="Back"
+              className="absolute left-4 top-0 inline-flex h-9 w-9 items-center justify-center text-white/70 transition-colors hover:text-white sm:left-6"
+            >
+              <ArrowLeft className="h-4 w-4" />
+            </button>
 
-              <div className="relative z-10 mx-auto flex h-full max-w-7xl items-start px-4 pt-4 sm:px-6 sm:pt-5 lg:px-8 lg:pt-6">
-                <button
-                  onClick={() => router.back()}
-                  className="inline-flex items-center gap-2 rounded-full border border-white/10 bg-black/45 px-4 py-2 text-sm font-medium text-white/90 backdrop-blur-md transition-colors hover:border-[#ff8a1e]/40 hover:bg-black/70 hover:text-white"
-                >
-                  <ArrowLeft className="h-4 w-4" />
-                  Back
-                </button>
-              </div>
+            <p className="mt-0 text-center text-[10px] font-black uppercase tracking-[0.3em] text-[#ff9b52] sm:text-xs">
+              {[formatRuntime(movie.runtime), movie.language?.toUpperCase()].filter(Boolean).join("  ·  ") || "CANISTERR FILM FILE"}
+            </p>
+            <h1
+              className={`mx-auto mt-1 max-w-5xl text-center font-black uppercase text-[#f5f0de] ${movie.title.length > 32 ? "line-clamp-2 text-[clamp(1.25rem,5vw,3rem)] leading-[0.96] tracking-[-0.035em]" : "text-[clamp(2.15rem,8vw,5.5rem)] leading-[0.9] tracking-[-0.055em]"}`}
+              style={{ fontFamily: 'var(--font-playfair), "Playfair Display", serif' }}
+            >
+              {movie.title}
+            </h1>
+
+            <div className="relative mx-auto mt-6 h-[clamp(15rem,64vw,32rem)] max-w-5xl sm:mt-8 sm:h-[clamp(20rem,48vw,36rem)]">
+              {heroImageUrl ? (
+                <div className="absolute inset-x-[7%] inset-y-[5%] overflow-hidden rounded-sm bg-[#171717] shadow-[0_24px_70px_rgba(0,0,0,0.45)]">
+                  <img src={heroImageUrl} alt={`${movie.title} selected frame`} className="h-full w-full object-cover object-center" loading="eager" />
+                </div>
+              ) : (
+                <div className="absolute inset-x-[7%] inset-y-[5%] flex items-center justify-center bg-[#171717] text-sm text-white/35">No stills available</div>
+              )}
+              {secondaryStillUrl && (
+                <div className="absolute left-0 top-[9%] z-10 aspect-video w-[26%] overflow-hidden border-2 border-[#0b0b0b] bg-[#171717] shadow-xl sm:w-[22%]">
+                  <img src={secondaryStillUrl} alt={`${movie.title} alternate still`} className="h-full w-full object-cover" loading="lazy" />
+                </div>
+              )}
+              {(movie.poster_url || supportingStillUrls[1]) && (
+                <div className={`absolute bottom-[-1%] right-0 z-10 ${movie.poster_url ? "aspect-[2/3] w-[22%]" : "aspect-video w-[26%]"} overflow-hidden border-2 border-[#0b0b0b] bg-[#171717] shadow-xl sm:w-[20%]`}>
+                  <img src={movie.poster_url || supportingStillUrls[1]!} alt={movie.poster_url ? `${movie.title} poster` : `${movie.title} alternate still`} className="h-full w-full object-cover" loading="lazy" />
+                </div>
+              )}
             </div>
-          ) : (
-            <div className="mx-auto max-w-5xl px-4 pt-4 sm:px-6 lg:px-8">
-              <button
-                onClick={() => router.back()}
-                className="inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/5 px-4 py-2 text-sm font-medium text-white/90 transition-colors hover:border-[#ff8a1e]/40 hover:bg-white/10 hover:text-white"
-              >
-                <ArrowLeft className="h-4 w-4" />
-                Back
-              </button>
+
+            <div className="mx-auto mt-6 max-w-4xl text-center sm:mt-8">
+              {movie.release_date && (
+                <span className="inline-flex rounded-full border border-[#ff7a1a] px-5 py-2 text-sm font-bold tracking-wide text-[#ff9b52] sm:px-7 sm:py-2.5 sm:text-lg">
+                  {formatReleaseYear(movie.release_date)}
+                </span>
+              )}
+              {directorNames.length > 0 && (
+                <p className="mt-5 text-base text-[#f5f0de]/85 sm:text-xl">
+                  <span className="text-white/45">Dir.</span> {directorNames.join(", ")}
+                </p>
+              )}
+              {movie.overview && (
+                <div className="mx-auto mt-5 max-w-4xl">
+                  <button
+                    type="button"
+                    onClick={() => setOverviewExpanded((expanded) => !expanded)}
+                    disabled={movie.overview.length <= 180}
+                    aria-expanded={overviewExpanded}
+                    aria-label={overviewExpanded ? "Collapse movie overview" : "Expand movie overview"}
+                    className="block w-full text-justify text-sm leading-6 text-white/60 transition hover:text-white/80 disabled:cursor-default sm:text-base"
+                  >
+                    <span className={overviewExpanded ? "block" : "line-clamp-2"}>{movie.overview}</span>
+                  </button>
+                </div>
+              )}
+              {movieGenres.length > 0 && (
+                <p className="mt-3 text-xs font-bold uppercase tracking-[0.18em] text-[#ff9b52] sm:text-sm">
+                  {movieGenres.slice(0, 3).join("  ·  ")}
+                </p>
+              )}
             </div>
-          )}
+          </div>
 
           <div className="relative z-10 bg-black">
             <div className={`mx-auto max-w-5xl px-4 pb-5 sm:px-6 sm:pb-7 lg:px-8 ${heroImageUrl ? "pt-5 sm:pt-6 lg:pt-8" : "pt-4 sm:pt-5 lg:pt-6"}`}>
               <div className="max-w-4xl">
-                <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm text-white/45">
-                  {movieMetaParts.map((part, index) => (
-                    <span key={`${part}-${index}`}>{part}</span>
-                  ))}
-                </div>
-
-                <h1
-                  className="mt-4 text-[clamp(3rem,9vw,5.75rem)] font-black leading-[0.9] tracking-tight text-[#f5f0de]"
-                  style={{ fontFamily: 'var(--font-playfair), "Playfair Display", serif' }}
-                >
-                  {movie.title}
-                </h1>
-
-                <p className="mt-3 text-sm font-medium text-white/65" aria-live="polite">
-                  {releaseDateLabel}: <span className="text-[#f5f0de]">{releaseDateValue || "Not announced"}</span>
-                </p>
-
-                {movieGenres.length > 0 && (
-                  <div className="mt-5 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm font-semibold text-[#ffb36b]">
-                    {movieGenres.slice(0, 4).map((genre, index) => (
-                      <span key={genre} className="inline-flex items-center">
-                        {index > 0 && <span className="mr-2 text-white/30">,</span>}
-                        <span>{genre}</span>
-                      </span>
-                    ))}
-                  </div>
-                )}
-
-                {directorNames.length > 0 && (
-                  <p className="mt-4 text-base text-white/58 sm:text-lg">
-                    Directed by <span className="text-white/82">{directorNames.join(", ")}</span>
-                  </p>
-                )}
-
-                <div className="mt-7 grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
+                <div className="grid grid-cols-4 gap-1.5 sm:flex sm:flex-wrap sm:gap-2">
                   <button
                     onClick={handleOpenLogModal}
-                    className="inline-flex min-h-11 items-center justify-center rounded-lg bg-[#ff7a1a] px-5 text-sm font-semibold text-black transition-colors hover:bg-[#ff9847]"
+                    className="inline-flex min-w-0 min-h-10 items-center justify-center whitespace-nowrap rounded-lg bg-[#ff7a1a] px-1.5 text-[11px] font-semibold text-black transition-colors hover:bg-[#ff9847] sm:min-h-11 sm:px-5 sm:text-sm"
                   >
                     Log
                   </button>
                   <button
                     onClick={handleShareMovie}
-                    className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-white/15 bg-[#171717] px-4 text-sm font-medium text-[#f5f0de] transition-colors hover:border-white/30 hover:bg-[#222]"
+                    className="inline-flex min-w-0 min-h-10 items-center justify-center gap-1 whitespace-nowrap rounded-lg border border-white/15 bg-[#171717] px-1 text-[11px] font-medium text-[#f5f0de] transition-colors hover:border-white/30 hover:bg-[#222] sm:min-h-11 sm:gap-2 sm:px-4 sm:text-sm"
                   >
                     <Share2 className="h-4 w-4" strokeWidth={1.8} />
                     Share
                   </button>
                   <button
                     onClick={handleOpenAddToListModal}
-                    className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-white/15 bg-[#171717] px-4 text-sm font-medium text-[#f5f0de] transition-colors hover:border-white/30 hover:bg-[#222]"
+                    className="inline-flex min-w-0 min-h-10 items-center justify-center gap-1 whitespace-nowrap rounded-lg border border-white/15 bg-[#171717] px-1 text-[11px] font-medium text-[#f5f0de] transition-colors hover:border-white/30 hover:bg-[#222] sm:min-h-11 sm:gap-2 sm:px-4 sm:text-sm"
                   >
                     <Plus className="h-4 w-4" strokeWidth={1.8} />
                     Add to List
@@ -769,9 +758,9 @@ export default function MoviePage({ initialResolved }: {
                     type="button"
                     onClick={() => void handleTrackMovie()}
                     disabled={watchlistState !== "idle" || isRegionalReleaseDateLoading}
-                    className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-white/15 bg-[#171717] px-4 text-sm font-medium text-[#f5f0de] transition-colors hover:border-white/30 hover:bg-[#222] disabled:opacity-50"
+                    className="inline-flex min-w-0 min-h-10 items-center justify-center gap-1 whitespace-nowrap rounded-lg border border-white/15 bg-[#171717] px-1 text-[11px] font-medium text-[#f5f0de] transition-colors hover:border-white/30 hover:bg-[#222] disabled:opacity-50 sm:min-h-11 sm:gap-2 sm:px-4 sm:text-sm"
                   >
-                    {watchlistState === "saved" ? <><Check className="h-4 w-4" strokeWidth={1.8} /> {isUpcomingMovie ? "Tracking" : "Saved"}</> : <><Bookmark className="h-4 w-4" strokeWidth={1.8} /> {isRegionalReleaseDateLoading ? "Checking release…" : watchlistState === "saving" ? "Saving" : isUpcomingMovie ? "Track" : "Watchlist"}</>}
+                    {(watchlistState === "saved") ? <><Check className="h-3.5 w-3.5 shrink-0 sm:h-4 sm:w-4" strokeWidth={1.8} /> {isUpcomingMovie ? "Tracking" : "Saved"}</> : <><Bookmark className="h-3.5 w-3.5 shrink-0 sm:h-4 sm:w-4" strokeWidth={1.8} /> {isRegionalReleaseDateLoading ? "Checking…" : watchlistState === "saving" ? "Saving…" : isUpcomingMovie ? "Track" : "Watchlist"}</>}
                   </button>
                 </div>
                 {isUpcomingMovie ? (
@@ -788,29 +777,52 @@ export default function MoviePage({ initialResolved }: {
                   </div>
                 ) : null}
 
-                {movie.overview && (
-                  <div className="mt-8">
-                    <h2 className="text-xl font-black tracking-tight text-[#f5f0de] sm:text-2xl">Overview</h2>
-                    <p className="mt-3 max-w-4xl text-sm leading-6 text-white/72 sm:text-base sm:leading-7">
-                      {movie.overview}
-                    </p>
-                  </div>
+                {reviews.length > 0 && (
+                  <section className="mt-7">
+                    <div className="flex items-end justify-between gap-3">
+                      <div>
+                        <p className="text-[10px] font-black uppercase tracking-[0.22em] text-[#ff9b52]">From the watch diaries</p>
+                        <h2 className="mt-1 text-lg font-black text-[#f5f0de] sm:text-xl">Recent reviews</h2>
+                      </div>
+                      <Link href={movieReviewsHref} className="shrink-0 text-xs font-bold text-white/55 transition hover:text-[#ffb36b]">All reviews →</Link>
+                    </div>
+                    <div className="-mx-4 mt-3 grid auto-cols-[minmax(16rem,80%)] grid-flow-col gap-3 overflow-x-auto px-4 pb-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:mx-0 sm:grid-flow-row sm:grid-cols-2 sm:overflow-visible sm:px-0 sm:pb-0 lg:grid-cols-3">
+                      {reviews.slice(0, 3).map((review) => {
+                        const reaction = getReactionLabelFromLogReaction(review.reaction);
+                        return (
+                          <Link key={review.id} href={buildLogUrl(review)} className="flex min-h-36 flex-col rounded-2xl bg-[#151515] p-4 transition hover:bg-[#1b1b1b]">
+                            <div className="flex min-w-0 items-center gap-2">
+                              <span className="flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-[#f5f0de] text-xs font-black text-black">
+                                {review.user.avatar_url ? <img src={review.user.avatar_url} alt="" className="h-full w-full object-cover" loading="lazy" /> : getDisplayUserLabel(review.user).charAt(0).toUpperCase()}
+                              </span>
+                              <span className="min-w-0 flex-1 truncate text-xs font-bold text-[#f5f0de]">{getDisplayUserLabel(review.user)}</span>
+                              <span className={`shrink-0 rounded-full px-2 py-1 text-[9px] font-black ${getReactionBadgeClassFromLabel(reaction)}`}>{reaction}</span>
+                            </div>
+                            <p className="mt-3 line-clamp-3 flex-1 text-sm leading-5 text-white/70">
+                              {review.contains_spoiler ? "Spoiler marked · open to read" : review.notes?.trim() || "A watch diary entry, shared with Canisterr."}
+                            </p>
+                            <span className="mt-3 text-[10px] font-medium text-white/35">{formatLogDate(review.watched_date)}</span>
+                          </Link>
+                        );
+                      })}
+                    </div>
+                  </section>
                 )}
 
-                <div className="mt-8 w-full text-center">
-                  <div className="mb-2 flex items-center justify-between gap-3 text-xs uppercase tracking-[0.22em] text-white/45">
+                <div className="mt-7 w-full text-center">
+                  <div className="mb-2 flex items-center justify-between gap-3 text-[10px] uppercase tracking-[0.16em] text-white/45 sm:text-[11px]">
                     <span>Rating distribution</span>
                     <span>{reactionBreakdown.total} rating{reactionBreakdown.total === 1 ? "" : "s"}</span>
                   </div>
                   <div className="grid gap-1.5 sm:gap-2" style={{ gridTemplateColumns: `repeat(${ratingSegmentCount}, minmax(0, 1fr))` }} role="img" aria-label={`Rating distribution across ${ratedCount} ratings`}>
                     {ratedCount > 0
-                      ? ratingSegments.flatMap((category) => Array.from({ length: category.segments }, (_, index) => <span key={`${category.key}-${index}`} className="h-10 rounded-[2px] sm:h-14" style={{ backgroundColor: category.color }} />))
-                      : Array.from({ length: ratingSegmentCount }, (_, index) => <span key={index} className="h-10 rounded-[2px] bg-white/10 sm:h-14" />)}
+                      ? ratingSegments.flatMap((category) => Array.from({ length: category.segments }, (_, index) => <span key={`${category.key}-${index}`} className="h-8 rounded-[2px] sm:h-10" style={{ backgroundColor: category.color }} />))
+                      : Array.from({ length: ratingSegmentCount }, (_, index) => <span key={index} className="h-8 rounded-[2px] bg-white/10 sm:h-10" />)}
                   </div>
                   <div className="mt-5 grid grid-cols-4 gap-2 text-center sm:mt-6 sm:gap-4">
                     {ratingSegments.map((category) => <button key={category.key} type="button" onClick={() => setBannerMessage(`${category.count} ${category.label.toLowerCase()} rating${category.count === 1 ? "" : "s"}`)} className="min-w-0 text-center focus-visible:outline-2 focus-visible:outline-[#ff7a1a]">
-                      <span className={`block text-xl font-black tabular-nums sm:text-3xl ${category.text}`}>{category.percentage}%</span>
-                      <span className="mt-1 block truncate text-xs text-white/55 sm:mt-2 sm:text-base">{category.label}</span>
+                      <span className={`block text-base font-black tabular-nums sm:text-2xl ${category.text}`}>{category.percentage}%</span>
+                      <span className="mt-1 block truncate text-[10px] text-white/55 sm:mt-2 sm:text-xs">{category.label}</span>
                     </button>)}
                   </div>
                   <DivideScoreDisplay counts={reactionBreakdown} />
@@ -830,24 +842,43 @@ export default function MoviePage({ initialResolved }: {
                             const label = getReactionLabelFromLogReaction(log.reaction);
                             const isLatest = log.id === myReviewLog?.id;
                             return (
-                              <div key={log.id} className={`flex items-center gap-3 rounded-lg border px-3 py-3 sm:gap-4 ${isLatest ? "border-[#ff7a1a]/45 bg-[#ff7a1a]/[0.07]" : "border-white/[0.07] bg-white/[0.02]"}`}>
+                              <div
+                                key={log.id}
+                                role="link"
+                                tabIndex={0}
+                                aria-label={`Open your ${formatLogDate(log.watched_date)} log`}
+                                onClick={() => {
+                                  setPendingLoadingTitle(movie?.title || log.content?.title);
+                                  router.push(buildLogUrl(log));
+                                }}
+                                onKeyDown={(event) => {
+                                  if (event.key === "Enter" || event.key === " ") {
+                                    event.preventDefault();
+                                    setPendingLoadingTitle(movie?.title || log.content?.title);
+                                    router.push(buildLogUrl(log));
+                                  }
+                                }}
+                                className={`flex cursor-pointer items-center gap-3 rounded-lg border px-3 py-3 transition hover:border-[#ff7a1a]/45 sm:gap-4 ${isLatest ? "border-[#ff7a1a]/45 bg-[#ff7a1a]/[0.07]" : "border-white/[0.07] bg-white/[0.02]"}`}
+                              >
                                 <span className="w-8 shrink-0 text-[10px] font-bold uppercase tracking-wide text-white/35">{isLatest ? "Latest" : `#${allLogs.length - index}`}</span>
                                 <div className="min-w-0 flex-1">
                                   <p className="text-sm font-semibold text-[#f5f0de]">{formatLogDate(log.watched_date)}</p>
                                   {log.notes?.trim() && <p className="mt-1 line-clamp-2 text-xs leading-5 text-white/55">{log.notes}</p>}
                                 </div>
-                                <span className={`shrink-0 rounded-full border px-2.5 py-1 text-[10px] font-bold ${getReactionBadgeClassFromLabel(label)}`}>{label}</span>
-                                <button
-                                  type="button"
-                                  disabled={isLatest}
-                                  className="shrink-0 text-xs font-bold text-[#ff9b52] transition hover:text-[#ffd0a6] disabled:cursor-default disabled:text-white/35"
-                                  onClick={() => {
-                                    setPendingLoadingTitle(movie?.title || log.content?.title);
-                                    router.push(buildLogUrl(log));
-                                  }}
-                                >
-                                  {isLatest ? "Here" : "Open →"}
-                                </button>
+                                <span className="shrink-0 rounded-full border border-white/10 px-2.5 py-1 text-[10px] font-bold text-white/65">{label}</span>
+                                {!isLatest && (
+                                  <button
+                                    type="button"
+                                    className="shrink-0 text-xs font-bold text-[#ff9b52] transition hover:text-[#ffd0a6]"
+                                    onClick={(event) => {
+                                      event.stopPropagation();
+                                      setPendingLoadingTitle(movie?.title || log.content?.title);
+                                      router.push(buildLogUrl(log));
+                                    }}
+                                  >
+                                    Open →
+                                  </button>
+                                )}
                               </div>
                             );
                           })}
@@ -856,19 +887,19 @@ export default function MoviePage({ initialResolved }: {
                     </div>
                   )}
                   <div className="mt-6">
-                    <div className="grid grid-cols-3 gap-4 text-center">
+                    <div className="grid grid-cols-3 gap-2 text-center">
                       <Link
                         href={movieReviewsHref}
-                        className="flex min-w-0 flex-col items-center text-center transition-colors hover:text-[#ffb36b]"
+                        className="flex min-w-0 flex-col items-center rounded-xl border border-white/10 bg-white/[0.035] px-2 py-3 text-center transition-colors hover:border-[#ff9b52]/35 hover:bg-white/[0.055] hover:text-[#ffb36b]"
                       >
                         <span className="text-xs text-white/45">Reviews</span>
                         <span className="mt-1 text-lg font-black">{reviews.length}</span>
                       </Link>
-                      <div className="flex min-w-0 flex-col items-center text-center">
+                      <div className="flex min-w-0 flex-col items-center rounded-xl border border-white/10 bg-white/[0.035] px-2 py-3 text-center">
                         <span className="text-xs text-white/45">Logs</span>
                         <span className="mt-1 text-lg font-black text-[#f5f0de]">{movieStats.totalLogs}</span>
                       </div>
-                      <div className="flex min-w-0 flex-col items-center text-center">
+                      <div className="flex min-w-0 flex-col items-center rounded-xl border border-white/10 bg-white/[0.035] px-2 py-3 text-center">
                         <span className="text-xs text-white/45">Viewers</span>
                         <span className="mt-1 text-lg font-black text-[#f5f0de]">{movieStats.totalWatched}</span>
                       </div>

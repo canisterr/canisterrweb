@@ -19,6 +19,7 @@ import {
   Heart,
   Sparkles,
   CalendarDays,
+  ChevronRight,
   Send,
   Share2,
 } from "lucide-react";
@@ -724,7 +725,7 @@ export default function LogDetailPage() {
   return (
     <PageLayout user={user} onSignOut={() => router.push("/auth/login")} theme="brutalist">
       <div className="min-h-screen bg-[#0b0b0b] text-[#f5f0de]">
-        <div className="mx-auto max-w-5xl space-y-6 px-4 py-5 sm:px-6 sm:py-8 lg:px-8">
+        <div className="mx-auto w-full max-w-[768px] space-y-6 px-4 py-5 sm:px-6 sm:py-8 lg:px-8">
           <div className="flex items-center justify-between">
             <button
               onClick={() => router.back()}
@@ -842,12 +843,12 @@ export default function LogDetailPage() {
           </section>
 
           {/* Review */}
-          <section className="rounded-2xl border border-white/10 bg-[#151515] p-4 sm:p-6">
+          <section className="rounded-2xl bg-[#151515]/55 p-4 sm:p-6">
             <div className="flex items-start justify-between gap-3 sm:gap-5">
               <div className="flex min-w-0 items-center gap-3 sm:gap-4">
                 <Link
                   href={profileHref(log.user)}
-                  className="h-12 w-12 flex-shrink-0 overflow-hidden rounded-full border border-white/10 bg-[#f5f0de] sm:h-14 sm:w-14"
+                  className="h-12 w-12 flex-shrink-0 overflow-hidden rounded-lg bg-[#f5f0de] shadow-md sm:h-14 sm:w-14"
                   aria-label={`Open ${log.user.name}'s profile`}
                 >
                   {log.user.avatar_url ? (
@@ -879,7 +880,7 @@ export default function LogDetailPage() {
               {(() => {
                 const reaction = getReactionDisplay(log.reaction);
                 return (
-                  <span className={`flex-shrink-0 rounded-full border border-[#ff7a1a]/20 bg-[#ff7a1a]/10 px-3 py-1.5 text-xs font-bold sm:text-sm ${reaction.textClass}`}>
+                  <span className={`flex-shrink-0 rounded-full bg-[#ff7a1a]/10 px-3 py-1.5 text-xs font-bold sm:text-sm ${reaction.textClass}`}>
                     {reaction.label}
                   </span>
                 );
@@ -892,7 +893,7 @@ export default function LogDetailPage() {
               </div>
             ) : null}
 
-            <div className="mt-5 flex items-center border-t border-white/10 pt-4">
+            <div className="mt-5 flex items-center pt-4">
               <button
                 onClick={handleLike}
                 disabled={likeLoading}
@@ -917,33 +918,37 @@ export default function LogDetailPage() {
           </section>
 
         {/* Context Log */}
-        {log.context_log && (
-          <div className="mb-8 border-t border-white/10 pt-6">
-            <h3 className="mb-4 text-lg font-semibold text-[#f5f0de]">Context log</h3>
-            <div className="space-y-3 text-white/75">
-              {log.context_log.location && (
+          <details className="group mb-8 border-t border-white/10 pt-6">
+            <summary className="flex cursor-pointer list-none items-center justify-between gap-3 text-lg font-semibold text-[#f5f0de] [&::-webkit-details-marker]:hidden">
+              <span>Context log</span>
+              <ChevronRight className="h-5 w-5 shrink-0 text-white/50 transition-transform group-open:rotate-90" />
+            </summary>
+            <div className="mt-4 space-y-3 text-white/75">
+              {log.context_log?.location && (
                 <div>
                   <p className="text-xs font-semibold uppercase tracking-[0.16em] text-[#ffb36b]/80">Where</p>
                   <p>{log.context_log.location}</p>
                 </div>
               )}
 
-              {log.context_log.watched_with && (
+              {log.context_log?.watched_with && (
                 <div>
                   <p className="text-xs font-semibold uppercase tracking-[0.16em] text-[#ffb36b]/80">With whom</p>
                   <p>{log.context_log.watched_with}</p>
                 </div>
               )}
 
-              {log.context_log.mood && (
+              {log.context_log?.mood && (
                 <div>
                   <p className="text-xs font-semibold uppercase tracking-[0.16em] text-[#ffb36b]/80">Mood</p>
                   <p>{log.context_log.mood}</p>
                 </div>
               )}
+              {!log.context_log?.location && !log.context_log?.watched_with && !log.context_log?.mood && (
+                <p className="text-sm text-white/45">No context log added.</p>
+              )}
             </div>
-          </div>
-        )}
+          </details>
 
         {/* Log History for this user and movie/show */}
         {userLogs.length > 1 && (

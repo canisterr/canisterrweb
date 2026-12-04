@@ -895,7 +895,7 @@ export default function LogsPage() {
   return (
     <PageLayout user={user} onSignOut={handleSignOut} theme="brutalist">
       <TopActionBanner message={bannerMessage} />
-      <div className="brutalist mx-auto max-w-6xl space-y-5 px-1 pb-[calc(9rem+env(safe-area-inset-bottom))] sm:space-y-6 sm:p-8 sm:pb-[calc(10rem+env(safe-area-inset-bottom))]">
+      <div className="brutalist mx-auto max-w-6xl space-y-5 px-1 pb-[calc(9rem+env(safe-area-inset-bottom))] sm:space-y-6 sm:px-6 sm:py-6 sm:pb-[calc(10rem+env(safe-area-inset-bottom))]">
         <div className="flex items-center gap-2 sm:gap-3">
           <div className="relative min-w-0 flex-1">
             <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-white/35" />
@@ -954,8 +954,8 @@ export default function LogsPage() {
           </div>
         </div>
 
-        <div className="space-y-5 lg:grid lg:grid-cols-[minmax(0,1.12fr)_minmax(22rem,0.88fr)] lg:items-start lg:gap-5 lg:space-y-0">
-          <div className="space-y-4 lg:col-span-2">
+        <div className="space-y-5 xl:grid xl:grid-cols-[minmax(0,1.12fr)_minmax(22rem,0.88fr)] xl:items-start xl:gap-5 xl:space-y-0">
+          <div className="space-y-4 xl:col-span-2">
             <div className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-2 px-1 py-2 sm:gap-x-4 sm:px-2">
               <div className="col-start-1 row-start-1 flex items-center gap-1.5 sm:gap-2">
                 <button
@@ -975,7 +975,7 @@ export default function LogsPage() {
               </div>
 
               <div className="col-start-2 row-start-1 min-w-0 text-center">
-                <h2 className="text-[clamp(1.5rem,7vw,2.5rem)] font-black uppercase leading-none tracking-[-0.025em] text-[#f5f0de] sm:text-4xl sm:tracking-normal lg:text-5xl">
+                <h2 className="text-[clamp(1.5rem,7vw,2.5rem)] font-black uppercase leading-none tracking-[-0.025em] text-[#f5f0de] sm:text-4xl sm:tracking-normal xl:text-5xl">
                   {formatMonthName(currentMonth)}
                 </h2>
                 <p className="mt-1 text-[10px] font-bold uppercase tracking-[0.28em] text-[#ffb36b] sm:text-xs">
@@ -1012,7 +1012,7 @@ export default function LogsPage() {
             </div>
 
             {viewMode === "diary" ? (
-              <div className="space-y-5 lg:grid lg:grid-cols-[minmax(0,1.12fr)_minmax(22rem,0.88fr)] lg:items-start lg:gap-5 lg:space-y-0">
+              <div className="space-y-5 xl:grid xl:grid-cols-[minmax(0,1.12fr)_minmax(22rem,0.88fr)] xl:items-start xl:gap-5 xl:space-y-0">
                 <div className="space-y-0 overflow-hidden rounded-[1.5rem] border border-white/10 bg-[#111111]">
                   <div className="grid grid-cols-7 border-b border-white/10 bg-white/[0.02]">
                     {WEEKDAYS.map((day) => (
@@ -1108,7 +1108,7 @@ export default function LogsPage() {
 
                 <div
                   ref={listSectionRef}
-                  className="relative -mx-1 scroll-mt-24 overflow-hidden rounded-t-[1.5rem] border border-white/10 bg-gradient-to-b from-[#2a2a2a]/95 via-[#1f1f1f]/95 to-[#141414]/95 p-2.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.05),0_20px_50px_rgba(0,0,0,0.24)] sm:-mx-2 sm:p-4 lg:mx-0 lg:max-h-[calc(100vh-8rem)] lg:overflow-y-auto"
+                  className="relative -mx-1 scroll-mt-24 overflow-hidden rounded-t-[1.5rem] border border-white/10 bg-gradient-to-b from-[#2a2a2a]/95 via-[#1f1f1f]/95 to-[#141414]/95 p-2.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.05),0_20px_50px_rgba(0,0,0,0.24)] sm:-mx-2 sm:p-4 xl:mx-0 xl:max-h-[calc(100vh-8rem)] xl:overflow-y-auto"
                 >
           <div className="pointer-events-none absolute -left-12 top-8 h-40 w-40 rounded-full bg-white/5 blur-3xl" />
           <div className="pointer-events-none absolute -right-16 top-56 h-48 w-48 rounded-full bg-white/4 blur-3xl" />

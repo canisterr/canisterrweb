@@ -1706,7 +1706,7 @@ function ProfilePageInner() {
           {displayListError}
         </div>
       )}
-      <div className="relative z-10 mx-auto w-full max-w-7xl px-4 py-6 pb-[calc(8rem+env(safe-area-inset-bottom))] sm:px-6 sm:pb-12 lg:px-8">
+      <div className="relative z-10 mx-auto w-full max-w-[768px] px-4 py-6 pb-[calc(8rem+env(safe-area-inset-bottom))] sm:px-6 sm:pb-12 lg:px-8">
         <div className="mb-5 flex items-center justify-between gap-3">
           <button
             onClick={() => router.push("/dashboard")}

@@ -21,6 +21,11 @@ const nextConfig = {
       },
       {
         protocol: 'https',
+        hostname: 'upload.wikimedia.org',
+        pathname: '/**',
+      },
+      {
+        protocol: 'https',
         hostname: 'static.tvmaze.com',
         pathname: '/**',
       },

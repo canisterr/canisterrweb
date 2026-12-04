@@ -11,7 +11,8 @@
     "start": "next start",
     "lint": "eslint",
     "test:tmdb": "node --test scripts/test-tmdb-transport.js",
-    "test:honours": "node --test scripts/test-honours.js"
+    "test:honours": "node --test scripts/test-honours.js",
+    "test:daily-cut": "node --test scripts/test-daily-cut.mjs"
   },
   "dependencies": {
     "@supabase/ssr": "^0.12.7",

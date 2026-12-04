@@ -3,11 +3,12 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Image from "@/components/AppImage";
 import Link from "next/link";
-import { Activity, BarChart3, Check, Clapperboard, Film, Images, ListPlus, LoaderCircle, Plus, RefreshCw, Search, ShieldAlert, Trash2, Tv, Users, X } from "lucide-react";
+import { Activity, BarChart3, Check, Clapperboard, Film, Images, ListPlus, LoaderCircle, Newspaper, Plus, RefreshCw, Search, ShieldAlert, Trash2, Tv, Users, X } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { useCurrentUser } from "@/components/CurrentUserProvider";
 import AdminDailyGames from "@/components/admin/AdminDailyGames";
 import AdminReports from "@/components/admin/AdminReports";
+import AdminDailyCut from "@/components/admin/AdminDailyCut";
 import AdminLoginPosters from "@/components/admin/AdminLoginPosters";
 import { searchMulti } from "@/lib/search-multi";
 import { searchTVMazeShowsOnly, type ShowDetails } from "@/lib/tvmaze";
@@ -50,7 +51,7 @@ function asFeaturedTitle(candidate: Candidate): FeaturedTitle {
 
 export default function AdminPage() {
   const { user, loading: sessionLoading } = useCurrentUser();
-  const [tab, setTab] = useState<"lists" | "login-posters" | "games" | "analytics" | "health" | "reports">("lists");
+  const [tab, setTab] = useState<"lists" | "login-posters" | "games" | "analytics" | "health" | "reports" | "daily-cut">("lists");
   const [lists, setLists] = useState<FeaturedList[]>([]);
   const [loading, setLoading] = useState(true);
   const [denied, setDenied] = useState(false);
@@ -235,7 +236,7 @@ export default function AdminPage() {
     finally { setHealthLoading(false); }
   };
 
-  const tabChange = (value: "lists" | "login-posters" | "games" | "analytics" | "health" | "reports") => { setTab(value); setError(""); setNotice(""); if (value === "analytics" && !analytics) void loadAnalytics(); };
+  const tabChange = (value: "lists" | "login-posters" | "games" | "analytics" | "health" | "reports" | "daily-cut") => { setTab(value); setError(""); setNotice(""); if (value === "analytics" && !analytics) void loadAnalytics(); };
   const selectedKeys = useMemo(() => new Set(selected.map((item) => `${item.media_type}:${item.media_id}`)), [selected]);
   if (sessionLoading || loading) return null;
   if (!user) return <main className="min-h-screen bg-[#090909] p-6 text-[#f4efdf]"><div className="mx-auto mt-20 max-w-md border border-white/10 bg-[#111] p-8"><h1 className="font-serif text-3xl">Canisterr Studio</h1><p className="mt-3 text-sm text-white/50">Sign in with an authorized Canisterr account.</p><Link href="/auth/login?redirect=/admin" className="mt-6 inline-flex rounded-full bg-[#ff7a1a] px-5 py-3 font-bold text-black">Sign in</Link></div></main>;
@@ -244,10 +245,12 @@ export default function AdminPage() {
   return <main className="min-h-screen bg-[#090909] px-4 py-6 text-[#f4efdf] sm:px-8 sm:py-10"><div className="mx-auto max-w-7xl">
     <header className="flex flex-wrap items-end justify-between gap-4 border-b border-white/10 pb-5"><div><p className="text-[11px] font-bold uppercase tracking-[.2em] text-[#ff9b52]">Canisterr · Studio</p><h1 className="mt-2 font-serif text-3xl sm:text-4xl">Collection Studio</h1><p className="mt-2 text-sm text-white/45">Home picks, audience activity and provider health.</p></div><Link href="/dashboard" className="text-sm text-white/50 hover:text-white">← Home</Link></header>
     <nav aria-label="Admin sections" className="mt-5 flex flex-wrap gap-2 border-b border-white/10"><button onClick={() => tabChange("lists")} className={tabClass(tab === "lists")}><ListPlus size={16}/> Featured lists</button><button onClick={() => tabChange("login-posters")} className={tabClass(tab === "login-posters")}><Images size={16}/> Login posters</button><button onClick={() => tabChange("games")} className={tabClass(tab === "games")}><Clapperboard size={16}/> Games</button><button onClick={() => tabChange("reports")} className={tabClass(tab === "reports")}><ShieldAlert size={16}/> Reports</button><button onClick={() => tabChange("analytics")} className={tabClass(tab === "analytics")}><BarChart3 size={16}/> Analytics</button><button onClick={() => tabChange("health")} className={tabClass(tab === "health")}><Activity size={16}/> API health</button></nav>
+    <nav aria-label="Editorial tools" className="mt-3 flex gap-2 border-b border-white/10"><button onClick={() => tabChange("daily-cut")} className={tabClass(tab === "daily-cut")}><Newspaper size={16}/> Daily Cut</button></nav>
     {error && <p role="alert" className="mt-4 border border-red-400/20 bg-red-400/5 px-4 py-3 text-sm text-red-200">{error}</p>}
     {notice && <p role="status" className="mt-4 text-sm text-[#ffb36b]">{notice}</p>}
 
     {tab === "games" && <AdminDailyGames requestHeaders={requestHeaders} />}
+    {tab === "daily-cut" && <AdminDailyCut requestHeaders={requestHeaders} />}
     <div className={tab === "login-posters" ? "" : "hidden"}><AdminLoginPosters requestHeaders={requestHeaders} onNotice={setNotice} onError={setError} /></div>
     {tab === "reports" && <AdminReports requestHeaders={requestHeaders} />}
 

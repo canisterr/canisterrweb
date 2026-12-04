@@ -1,5 +1,9 @@
 project_id = "nnujqzfhzzfusauvzadw"
 
+[functions.generate-daily-cut]
+# The function enforces its own CRON_SECRET before any database or network call.
+verify_jwt = false
+
 [api]
 enabled = true
 schemas = ["public", "graphql_public"]

@@ -579,7 +579,7 @@ export default function DashboardPage() {
 
   return (
     <PageLayout user={user} onSignOut={handleSignOut} theme="brutalist">
-      <main className="mx-auto min-h-screen w-full max-w-[860px] bg-black px-1 pb-8 pt-2 text-[#f5f0de] sm:px-4 sm:pt-4">
+      <main className="mx-auto min-h-screen w-full max-w-[768px] bg-black px-1 pb-8 pt-2 text-[#f5f0de] sm:px-4 sm:pt-4 min-[769px]:min-h-[1050px]">
         {/* Search Bar */}
         <div className={`${hasCountdown ? "mb-3" : "mb-7 sm:mb-8"}`}>
           <div className="relative z-20 w-full">
