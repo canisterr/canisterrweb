@@ -734,7 +734,7 @@ export default function MoviePage({ initialResolved }: {
                 </p>
                 {movieTitleHeading}
                 {backdropImageUrl && (
-                  <div className="relative mx-auto mt-6 h-[clamp(13rem,54vw,30rem)] w-screen max-w-none sm:mt-8 sm:h-[clamp(18rem,42vw,32rem)] max-[768px]:left-1/2 max-[768px]:-translate-x-1/2 min-[769px]:w-full min-[769px]:max-w-3xl">
+                  <div className="relative mx-auto mt-2 h-[clamp(14rem,56vw,31rem)] w-screen max-w-none sm:mt-3 sm:h-[clamp(19rem,44vw,33rem)] max-[768px]:left-1/2 max-[768px]:-translate-x-1/2 min-[769px]:w-full min-[769px]:max-w-3xl">
                 <div className="absolute inset-x-0 inset-y-[5%] overflow-hidden bg-[#171717] shadow-[0_24px_70px_rgba(0,0,0,0.45)]">
                   <img
                     src={backdropImageUrl}
