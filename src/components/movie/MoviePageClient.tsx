@@ -705,7 +705,7 @@ export default function MoviePage({ initialResolved }: {
   );
 
   return (
-    <PageLayout user={user} onSignOut={handleSignOut} fullWidth>
+    <PageLayout user={user} onSignOut={handleSignOut} fullWidth sidebarStartsAtXl>
       <TopActionBanner message={bannerMessage} />
       <div className="min-h-screen bg-black text-white">
         <section className="bg-[#0b0b0b]">
@@ -950,7 +950,7 @@ export default function MoviePage({ initialResolved }: {
                     <h2 className="text-2xl font-bold">Cast</h2>
                     {castPeople.length > 0 ? (
                       <div className="space-y-3">
-                        <div className="grid grid-cols-2 gap-x-3 gap-y-6 md:grid-cols-5 lg:grid-cols-6 sm:gap-x-5 sm:gap-y-8">
+                        <div className="grid grid-cols-2 gap-x-3 gap-y-6 md:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6 sm:gap-x-5 sm:gap-y-8">
                           {visibleCastPeople.map(renderCastRow)}
                         </div>
                         {castPeople.length > 10 && (
@@ -983,7 +983,7 @@ export default function MoviePage({ initialResolved }: {
                         {crewBuckets.map(([group, people]) => (
                           <div key={group} className="space-y-3">
                             <p className="text-[11px] font-black uppercase tracking-[0.28em] text-white/45">{group}</p>
-                            <div className="grid grid-cols-2 gap-x-3 gap-y-6 md:grid-cols-5 lg:grid-cols-6 sm:gap-x-5 sm:gap-y-8">
+                            <div className="grid grid-cols-2 gap-x-3 gap-y-6 md:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6 sm:gap-x-5 sm:gap-y-8">
                               {people.map((person) => renderCrewRow(person, group))}
                             </div>
                           </div>

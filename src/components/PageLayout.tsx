@@ -20,6 +20,7 @@ interface PageLayoutProps {
   children: ReactNode;
   onSignOut?: () => void;
   fullWidth?: boolean;
+  sidebarStartsAtXl?: boolean;
   theme?: "default" | "brutalist";
   headerAction?: "notifications" | "settings";
 }
@@ -29,6 +30,7 @@ export default function PageLayout({
   children,
   onSignOut,
   fullWidth = false,
+  sidebarStartsAtXl = false,
   theme = "brutalist",
   headerAction = "notifications",
 }: PageLayoutProps) {
@@ -63,7 +65,7 @@ export default function PageLayout({
   return (
     <div className={`${isBrutalist ? "brutalist bg-[#0a0a0a]" : "app-shell"} flex min-h-dvh overflow-x-hidden`}>
       <header
-        className={`fixed inset-x-0 top-0 z-30 flex h-16 items-center justify-center backdrop-blur-md lg:left-72 ${
+        className={`fixed inset-x-0 top-0 z-30 flex h-16 items-center justify-center backdrop-blur-md ${sidebarStartsAtXl ? "xl:left-72" : "lg:left-72"} ${
           isBrutalist ? "bg-[#0a0a0a]/95" : "bg-white/95"
         }`}
       >
@@ -71,7 +73,7 @@ export default function PageLayout({
           <button
             type="button"
             onClick={() => setSidebarOpen(true)}
-            className={`absolute left-4 top-1/2 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-2xl border border-transparent bg-transparent transition lg:hidden ${
+            className={`absolute left-4 top-1/2 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-2xl border border-transparent bg-transparent transition ${sidebarStartsAtXl ? "xl:hidden" : "lg:hidden"} ${
               isBrutalist
                 ? "text-[#f5f0de] hover:bg-white/5 hover:border-white/10"
                 : "text-slate-900 hover:bg-slate-100 hover:border-slate-200"
@@ -106,7 +108,7 @@ export default function PageLayout({
           <button
             type="button"
             onClick={() => setSidebarOpen(true)}
-            className={`absolute left-4 top-1/2 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-2xl border border-transparent bg-transparent transition lg:hidden ${
+            className={`absolute left-4 top-1/2 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-2xl border border-transparent bg-transparent transition ${sidebarStartsAtXl ? "xl:hidden" : "lg:hidden"} ${
               isBrutalist
                 ? "text-[#f5f0de] hover:bg-white/5 hover:border-white/10"
                 : "text-slate-900 hover:bg-slate-100 hover:border-slate-200"
@@ -187,13 +189,14 @@ export default function PageLayout({
             onSignOut={onSignOut}
             mobileOpen={sidebarOpen}
             onCloseMobile={() => setSidebarOpen(false)}
+            sidebarStartsAtXl={sidebarStartsAtXl}
             theme={theme}
           />
 
           {/* Overlay for mobile sidebar */}
           {sidebarOpen && (
             <div
-              className={`fixed inset-0 z-40 lg:hidden ${isBrutalist ? "bg-black/70" : "bg-black/30"}`}
+              className={`fixed inset-0 z-40 ${sidebarStartsAtXl ? "xl:hidden" : "lg:hidden"} ${isBrutalist ? "bg-black/70" : "bg-black/30"}`}
               onClick={() => setSidebarOpen(false)}
             />
           )}
@@ -201,7 +204,7 @@ export default function PageLayout({
       )}
 
       <div
-        className={`min-w-0 flex-1 overflow-auto pt-16 ${!isPwa ? "lg:pl-72" : ""} ${isBrutalist ? "bg-[#0a0a0a]" : ""} ${
+        className={`min-w-0 flex-1 overflow-auto pt-16 ${!isPwa ? (sidebarStartsAtXl ? "xl:pl-72" : "lg:pl-72") : ""} ${isBrutalist ? "bg-[#0a0a0a]" : ""} ${
           reserveBottomNavSpace ? "pb-[calc(6rem+env(safe-area-inset-bottom))] lg:pb-0" : ""
         }`}
       >

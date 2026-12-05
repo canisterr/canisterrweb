@@ -13,6 +13,7 @@ interface SidebarProps {
   onSignOut?: () => void;
   mobileOpen?: boolean;
   onCloseMobile?: () => void;
+  sidebarStartsAtXl?: boolean;
   theme?: "default" | "brutalist";
 }
 
@@ -21,6 +22,7 @@ export default function Sidebar({
   onSignOut,
   mobileOpen = false,
   onCloseMobile,
+  sidebarStartsAtXl = false,
   theme = "default",
 }: SidebarProps) {
   const pathname = usePathname();
@@ -70,11 +72,11 @@ export default function Sidebar({
 
   // Sidebar classes for mobile/desktop
   const sidebarBase = isBrutalist
-    ? "flex h-dvh w-[min(18rem,85vw)] flex-col border-r border-white/10 bg-[#0a0a0a]/95 text-[#f5f0de] backdrop-blur z-50 transition-transform duration-300 lg:fixed lg:left-0 lg:top-0 lg:h-dvh lg:w-72"
-    : "flex h-dvh w-[min(18rem,85vw)] flex-col border-r border-slate-200/80 bg-white/95 backdrop-blur z-50 transition-transform duration-300 lg:fixed lg:left-0 lg:top-0 lg:h-dvh lg:w-72";
+    ? `flex h-dvh w-[min(18rem,85vw)] flex-col border-r border-white/10 bg-[#0a0a0a]/95 text-[#f5f0de] backdrop-blur z-50 transition-transform duration-300 ${sidebarStartsAtXl ? "xl:fixed xl:left-0 xl:top-0 xl:h-dvh xl:w-72" : "lg:fixed lg:left-0 lg:top-0 lg:h-dvh lg:w-72"}`
+    : `flex h-dvh w-[min(18rem,85vw)] flex-col border-r border-slate-200/80 bg-white/95 backdrop-blur z-50 transition-transform duration-300 ${sidebarStartsAtXl ? "xl:fixed xl:left-0 xl:top-0 xl:h-dvh xl:w-72" : "lg:fixed lg:left-0 lg:top-0 lg:h-dvh lg:w-72"}`;
   const sidebarMobile = mobileOpen
-    ? "fixed left-0 top-0 translate-x-0 lg:translate-x-0 lg:pointer-events-auto"
-    : "fixed left-0 top-0 -translate-x-full pointer-events-none lg:translate-x-0 lg:pointer-events-auto";
+    ? `fixed left-0 top-0 translate-x-0 ${sidebarStartsAtXl ? "xl:translate-x-0 xl:pointer-events-auto" : "lg:translate-x-0 lg:pointer-events-auto"}`
+    : `fixed left-0 top-0 -translate-x-full pointer-events-none ${sidebarStartsAtXl ? "xl:translate-x-0 xl:pointer-events-auto" : "lg:translate-x-0 lg:pointer-events-auto"}`;
 
   return (
     <div className={`${sidebarBase} ${sidebarMobile} min-w-0`}>
