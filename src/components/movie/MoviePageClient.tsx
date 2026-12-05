@@ -506,7 +506,12 @@ export default function MoviePage({ initialResolved }: {
     }
   };
 
-  const backdropImageUrl = movie?.backdrop_gallery_urls?.[0] || movie?.backdrop_url || null;
+  const preferredBackdropIndex = movie?.id === 402900 ? 3 : 0; // Ocean's 8 uses its fourth TMDB backdrop.
+  const backdropImageUrl =
+    movie?.backdrop_gallery_urls?.[preferredBackdropIndex] ||
+    movie?.backdrop_gallery_urls?.[0] ||
+    movie?.backdrop_url ||
+    null;
   const heroImageUrl = backdropImageUrl || movie?.poster_url || null;
   const movieGenres = movie?.genres || [];
   const movieCountries = movie?.countries?.length ? movie.countries : movie?.country ? [movie.country] : [];
