@@ -950,7 +950,7 @@ export default function MoviePage({ initialResolved }: {
                     <h2 className="text-2xl font-bold">Cast</h2>
                     {castPeople.length > 0 ? (
                       <div className="space-y-3">
-                        <div className="grid grid-cols-2 gap-x-3 gap-y-6 md:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6 sm:gap-x-5 sm:gap-y-8">
+                        <div className="grid grid-cols-3 gap-x-3 gap-y-6 md:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6 sm:gap-x-5 sm:gap-y-8">
                           {visibleCastPeople.map(renderCastRow)}
                         </div>
                         {castPeople.length > 10 && (
