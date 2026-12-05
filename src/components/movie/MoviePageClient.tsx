@@ -720,7 +720,7 @@ export default function MoviePage({ initialResolved }: {
 
             {posterOnly ? (
               <>
-                <div className="mx-auto mt-6 grid max-w-4xl grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)] items-start gap-2 sm:mt-8 sm:grid-cols-[12rem_minmax(0,1fr)] sm:gap-3">
+                <div className="mx-auto mt-6 grid max-w-4xl grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)] items-start gap-1 sm:mt-8 sm:grid-cols-[12rem_minmax(0,1fr)] sm:gap-2">
                   <div className="aspect-[2/3] w-full max-w-[12rem] justify-self-start overflow-hidden bg-white/[0.04]">
                     <img src={movie.poster_url!} alt={`${movie.title} poster`} className="h-full w-full object-cover" loading="eager" />
                   </div>
