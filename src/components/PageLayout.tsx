@@ -63,9 +63,9 @@ export default function PageLayout({
   }, [effectiveUser, settings]);
 
   return (
-    <div className={`${isBrutalist ? "brutalist bg-[#0a0a0a]" : "app-shell"} flex min-h-dvh overflow-x-hidden`}>
+    <div className={`${isBrutalist ? "brutalist bg-[#0a0a0a]" : "app-shell"} flex h-dvh overflow-hidden`}>
       <header
-        className={`fixed inset-x-0 top-0 z-30 flex h-16 items-center justify-center backdrop-blur-md ${sidebarStartsAtXl ? "xl:left-72" : "lg:left-72"} ${
+        className={`fixed inset-x-0 top-0 z-30 flex h-[calc(4rem+env(safe-area-inset-top))] items-center justify-center pt-[env(safe-area-inset-top)] backdrop-blur-md ${sidebarStartsAtXl ? "xl:left-72" : "lg:left-72"} ${
           isBrutalist ? "bg-[#0a0a0a]/95" : "bg-white/95"
         }`}
       >
@@ -204,7 +204,7 @@ export default function PageLayout({
       )}
 
       <div
-        className={`min-w-0 flex-1 overflow-auto pt-16 ${!isPwa ? (sidebarStartsAtXl ? "xl:pl-72" : "lg:pl-72") : ""} ${isBrutalist ? "bg-[#0a0a0a]" : ""} ${
+        className={`min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain pt-[calc(4rem+env(safe-area-inset-top))] ${!isPwa ? (sidebarStartsAtXl ? "xl:pl-72" : "lg:pl-72") : ""} ${isBrutalist ? "bg-[#0a0a0a]" : ""} ${
           reserveBottomNavSpace ? "pb-[calc(6rem+env(safe-area-inset-bottom))] lg:pb-0" : ""
         }`}
       >
