@@ -588,20 +588,22 @@ export default function MoviePage({ initialResolved }: {
     <Link
       key={person.id}
       href={buildCrewPath({ id: person.id, name: person.name })}
-      className="flex min-w-0 items-center gap-3 py-2 text-left transition-colors hover:opacity-75"
+      className="group flex min-w-0 flex-col text-left transition-opacity hover:opacity-85"
     >
-      <div className="h-16 w-12 flex-shrink-0 overflow-hidden bg-white/10">
+      <div className="relative aspect-[4/5] w-full overflow-hidden border-4 border-[#ff9858] bg-white/10 sm:border-[5px]">
+        <div className="relative h-full w-full overflow-hidden">
         {person.profile_url ? (
-          <img loading="lazy" src={person.profile_url} alt={person.name} className="h-full w-full object-cover" />
+          <img loading="lazy" src={person.profile_url} alt={person.name} className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]" />
         ) : (
           <div className="flex h-full w-full items-center justify-center text-base font-black text-white/35">
             {person.name.charAt(0).toUpperCase()}
           </div>
         )}
+        </div>
       </div>
-      <div className="min-w-0 flex-1">
-        <p className="truncate text-sm font-semibold text-[#f5f0de] sm:text-base">{person.name}</p>
-        <p className="mt-1 line-clamp-2 text-xs leading-5 text-white/55 sm:text-sm">
+      <div className="min-w-0 px-2 pt-3 sm:px-3">
+        <p className="line-clamp-2 text-base font-semibold leading-tight text-[#f5f0de] sm:text-lg">{person.name}</p>
+        <p className="mt-1 line-clamp-2 text-sm leading-5 text-white/55 sm:text-base">
           {person.character || "Character unavailable"}
         </p>
       </div>
@@ -612,20 +614,22 @@ export default function MoviePage({ initialResolved }: {
     <Link
       key={`${group}-${person.id}-${person.name}`}
       href={buildCrewPath({ id: person.id, name: person.name })}
-      className="flex min-w-0 items-center gap-3 py-2 text-left transition-colors hover:opacity-75"
+      className="group flex min-w-0 flex-col text-left transition-opacity hover:opacity-85"
     >
-      <div className="h-16 w-12 flex-shrink-0 overflow-hidden bg-white/10">
+      <div className="relative aspect-[4/5] w-full overflow-hidden border-4 border-[#ff9858] bg-white/10 sm:border-[5px]">
+        <div className="relative h-full w-full overflow-hidden">
         {person.profile_url ? (
-          <img loading="lazy" src={person.profile_url} alt={person.name} className="h-full w-full object-cover" />
+          <img loading="lazy" src={person.profile_url} alt={person.name} className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]" />
         ) : (
           <div className="flex h-full w-full items-center justify-center text-base font-black text-white/35">
             {person.name.charAt(0).toUpperCase()}
           </div>
         )}
+        </div>
       </div>
-      <div className="min-w-0 flex-1">
-        <p className="truncate text-sm font-semibold text-[#f5f0de] sm:text-base">{person.name}</p>
-        <p className="mt-1 line-clamp-2 text-xs leading-5 text-white/55 sm:text-sm">
+      <div className="min-w-0 px-2 pt-3 sm:px-3">
+        <p className="line-clamp-2 text-base font-semibold leading-tight text-[#f5f0de] sm:text-lg">{person.name}</p>
+        <p className="mt-1 line-clamp-2 text-sm leading-5 text-white/55 sm:text-base">
           {person.job || person.department || group}
         </p>
       </div>
@@ -794,8 +798,8 @@ export default function MoviePage({ initialResolved }: {
                   </button>
                 </div>
                 {isUpcomingMovie ? (
-                  <p className="mt-2 text-xs text-white/55">
-                    {countryCode ? `Releases in ${selectedCountryName} on ${formatReleaseDate(displayReleaseDate)}.` : `Releases on ${formatReleaseDate(displayReleaseDate)}.`} Track it for a reminder and save it to your Watchlist.
+                  <p className="mt-1 text-[10px] leading-4 text-white/40">
+                    {countryCode ? `Releases in ${selectedCountryName} · ${formatReleaseDate(displayReleaseDate)}` : `Releases ${formatReleaseDate(displayReleaseDate)}`}
                   </p>
                 ) : null}
                 {isUpcomingMovie && watchlistState === "saved" && watchlistLogId ? (
@@ -856,56 +860,6 @@ export default function MoviePage({ initialResolved }: {
                     </button>)}
                   </div>
                   <DivideScoreDisplay counts={reactionBreakdown} />
-                  {allLogs.length > 0 && (
-                    <div className="mt-5 border-t border-white/10 pt-4">
-                      <div className="space-y-2">
-                          {allLogs.map((log, index) => {
-                            const label = getReactionLabelFromLogReaction(log.reaction);
-                            const isLatest = log.id === myReviewLog?.id;
-                            return (
-                              <div
-                                key={log.id}
-                                role="link"
-                                tabIndex={0}
-                                aria-label={`Open your ${formatLogDate(log.watched_date)} log`}
-                                onClick={() => {
-                                  setPendingLoadingTitle(movie?.title || log.content?.title);
-                                  router.push(buildLogUrl(log));
-                                }}
-                                onKeyDown={(event) => {
-                                  if (event.key === "Enter" || event.key === " ") {
-                                    event.preventDefault();
-                                    setPendingLoadingTitle(movie?.title || log.content?.title);
-                                    router.push(buildLogUrl(log));
-                                  }
-                                }}
-                                className={`grid cursor-pointer grid-cols-[1fr_auto_1fr] items-center gap-2 rounded-lg border px-3 py-3 transition hover:border-[#ff7a1a]/45 sm:gap-4 ${isLatest ? "border-[#ff7a1a] bg-[#ff7a1a]" : "border-white/[0.07] bg-white/[0.02]"}`}
-                              >
-                                <span className={`justify-self-start text-left text-[10px] font-bold uppercase tracking-wide ${isLatest ? "text-black/60" : "text-white/35"}`}>{isLatest ? "Your log" : `#${allLogs.length - index}`}</span>
-                                <span className={`justify-self-center rounded-full border px-3 py-1 text-[11px] font-black ${isLatest ? "border-black/40 text-black" : "border-white/10 text-white/65"}`}>{label}</span>
-                                <div className="min-w-0 text-right">
-                                  <p className={`text-xs font-semibold sm:text-sm ${isLatest ? "text-black" : "text-[#f5f0de]"}`}>{formatLogDate(log.watched_date)}</p>
-                                  {log.notes?.trim() && <p className={`mt-1 line-clamp-2 text-xs leading-5 ${isLatest ? "text-black/70" : "text-white/55"}`}>{log.notes}</p>}
-                                </div>
-                                {!isLatest && (
-                                  <button
-                                    type="button"
-                                    className="shrink-0 text-xs font-bold text-[#ff9b52] transition hover:text-[#ffd0a6]"
-                                    onClick={(event) => {
-                                      event.stopPropagation();
-                                      setPendingLoadingTitle(movie?.title || log.content?.title);
-                                      router.push(buildLogUrl(log));
-                                    }}
-                                  >
-                                    Open →
-                                  </button>
-                                )}
-                              </div>
-                            );
-                          })}
-                      </div>
-                    </div>
-                  )}
                   <div className="mt-6">
                     <div className="grid grid-cols-3 gap-2 text-center">
                       <Link
@@ -934,13 +888,40 @@ export default function MoviePage({ initialResolved }: {
         <div className="bg-black">
           <div className="max-w-7xl mx-auto px-4 py-5 sm:px-6 lg:px-8 space-y-6">
             {/* Logs from accounts you follow */}
-            {seenByCircleLogs.length > 0 && (
+            {(myReviewLog || seenByCircleLogs.length > 0) && (
               <section className="mx-auto w-full max-w-4xl">
                 <div className="flex items-baseline justify-between gap-4">
                   <h3 className="text-base font-semibold text-[#f5f0de]">Watched by</h3>
-                  <span className="text-xs text-white/40">{seenByCircleLogs.length} watched</span>
+                  <span className="text-xs text-white/40">{seenByCircleLogs.length + (myReviewLog ? 1 : 0)} watched</span>
                 </div>
                 <div className="-mx-4 mt-4 grid auto-cols-[calc(25%_-_6px)] grid-flow-col snap-x snap-mandatory gap-2 overflow-x-auto px-4 pb-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:mx-0 sm:auto-cols-auto sm:grid-flow-row sm:grid-cols-2 sm:gap-3 sm:overflow-visible sm:px-0 sm:pb-0">
+                  {myReviewLog && (
+                    <button
+                      type="button"
+                      className="group flex h-[112px] w-full min-w-0 snap-start flex-col items-center rounded-lg border border-[#ff7a1a] bg-[#ff7a1a] p-2.5 text-center text-black shadow-[0_10px_30px_rgba(255,122,26,0.12)] transition hover:bg-[#ff9847] sm:h-40 sm:items-stretch sm:rounded-2xl sm:p-4 sm:text-left sm:hover:-translate-y-1"
+                      onClick={() => {
+                        setPendingLoadingTitle(movie?.title || myReviewLog.content?.title);
+                        router.push(buildLogUrl(myReviewLog));
+                      }}
+                      aria-label={`Open your ${formatLogDate(myReviewLog.watched_date)} log`}
+                    >
+                      <span className="flex min-w-0 flex-col items-center gap-1 sm:flex-row sm:gap-3">
+                        <span className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-md bg-black/15 text-sm text-black sm:h-14 sm:w-14 sm:text-lg">
+                          {(user?.avatar_url || myReviewLog.user?.avatar_url) ? (
+                            <img loading="lazy" src={user?.avatar_url || myReviewLog.user?.avatar_url || ""} alt="" className="h-full w-full object-cover" />
+                          ) : (
+                            getDisplayUserLabel(user || myReviewLog.user).charAt(0).toUpperCase()
+                          )}
+                        </span>
+                        <span className="w-full truncate text-[11px] font-semibold leading-tight sm:text-base">
+                          {getDisplayUserLabel(user || myReviewLog.user)}
+                        </span>
+                      </span>
+                      <span className="mt-3 break-words text-[10px] font-bold leading-tight sm:mt-5 sm:text-sm">
+                        {getReactionLabelFromLogReaction(myReviewLog.reaction)}
+                      </span>
+                    </button>
+                  )}
                   {seenByCircleLogs.slice(0, 10).map((log) => {
                     const label = getReactionLabelFromLogReaction(log.reaction);
                     const isYou = log.user_id === user?.id;
@@ -949,7 +930,7 @@ export default function MoviePage({ initialResolved }: {
                       <button
                         key={log.id}
                         type="button"
-                        className={`group flex min-h-[112px] min-w-0 snap-start flex-col items-center rounded-lg border p-2.5 text-center transition duration-200 sm:min-h-40 sm:items-stretch sm:rounded-2xl sm:p-4 sm:text-left sm:hover:-translate-y-1 ${isYou ? "border-[#ff7a1a] bg-[#ff7a1a] text-black shadow-[0_10px_30px_rgba(255,122,26,0.12)]" : "border-white/10 bg-[#151515] text-[#f5f0de] hover:border-[#ff7a1a]/55"}`}
+                        className={`group flex h-[112px] w-full min-w-0 snap-start flex-col items-center rounded-lg border p-2.5 text-center transition duration-200 sm:h-40 sm:items-stretch sm:rounded-2xl sm:p-4 sm:text-left sm:hover:-translate-y-1 ${isYou ? "border-[#ff7a1a] bg-[#ff7a1a] text-black shadow-[0_10px_30px_rgba(255,122,26,0.12)]" : "border-white/10 bg-[#151515] text-[#f5f0de] hover:border-[#ff7a1a]/55"}`}
                         onClick={() => {
                           setPendingLoadingTitle(movie?.title || log.content?.title);
                           router.push(buildLogUrl(log));
@@ -957,7 +938,7 @@ export default function MoviePage({ initialResolved }: {
                         title={`View ${userLabel}'s log`}
                       >
                         <span className="flex min-w-0 flex-col items-center gap-1 sm:flex-row sm:gap-3">
-                          <span className={`flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-md text-xs sm:h-10 sm:w-10 sm:text-base ${isYou ? "bg-black/15 text-black" : "bg-[#f5f0de] text-black"}`}>
+                          <span className={`flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-md text-sm sm:h-14 sm:w-14 sm:text-lg ${isYou ? "bg-black/15 text-black" : "bg-[#f5f0de] text-black"}`}>
                             {log.user.avatar_url ? (
                               <img loading="lazy"
                                 src={log.user.avatar_url}
@@ -1003,7 +984,7 @@ export default function MoviePage({ initialResolved }: {
                     <h2 className="text-2xl font-bold">Cast</h2>
                     {castPeople.length > 0 ? (
                       <div className="space-y-3">
-                        <div className="grid gap-x-8 gap-y-1 sm:grid-cols-2 lg:grid-cols-3">
+                        <div className="grid grid-cols-2 gap-x-3 gap-y-6 sm:gap-x-5 sm:gap-y-8">
                           {visibleCastPeople.map(renderCastRow)}
                         </div>
                         {castPeople.length > 10 && (
@@ -1036,7 +1017,7 @@ export default function MoviePage({ initialResolved }: {
                         {crewBuckets.map(([group, people]) => (
                           <div key={group} className="space-y-3">
                             <p className="text-[11px] font-black uppercase tracking-[0.28em] text-white/45">{group}</p>
-                            <div className="grid gap-x-8 gap-y-1 sm:grid-cols-2 lg:grid-cols-3">
+                            <div className="grid grid-cols-2 gap-x-3 gap-y-6 sm:gap-x-5 sm:gap-y-8">
                               {people.map((person) => renderCrewRow(person, group))}
                             </div>
                           </div>

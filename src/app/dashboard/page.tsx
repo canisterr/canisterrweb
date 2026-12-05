@@ -564,6 +564,15 @@ export default function DashboardPage() {
     if (searchFilter === "tv") return result.type === "tv";
     return false;
   });
+  const normalizedTitleQuery = normalizeSearchText(searchQuery).replace(/\b(19\d{2}|20\d{2})\b/g, " ").replace(/\s+/g, " ").trim();
+  const titleQueryTerms = normalizedTitleQuery.split(" ").filter(Boolean);
+  const titleMatchedContentResults = visibleContentResults.filter((result) => {
+    const normalizedTitle = normalizeSearchText(result.title);
+    return normalizedTitle.includes(normalizedTitleQuery) || titleQueryTerms.every((term) => normalizedTitle.includes(term));
+  });
+  const displayContentResults = normalizedTitleQuery && titleMatchedContentResults.length > 0
+    ? titleMatchedContentResults
+    : visibleContentResults;
   const totalSearchResults = contentSearchResults.length + crewSearchResults.length + accountResults.length;
   const visibleSearchHistory = sessionUser?.id && searchHistoryUserId === sessionUser.id ? searchHistory : [];
   const hasSearchPanel =
@@ -732,40 +741,40 @@ export default function DashboardPage() {
 
                 {/* List Results */}
                 <div className="px-3 pb-3">
-                  {visibleContentResults.map((result) => (
+                  {displayContentResults.map((result) => (
                     <Link
                       key={`${result.type}-${result.id}`}
                       href={result.type === "tv" ? `/tv/${result.id}` : `/movie/${result.id}`}
                       prefetch={false}
                       onClick={() => setShowSearchModal(false)}
-                      className="group flex min-w-0 items-center gap-4 border-b border-white/[0.07] px-1 py-3 transition-colors last:border-b-0 hover:bg-white/[0.035] sm:px-2"
+                      className="group flex min-w-0 items-center gap-4 border-b border-white/[0.08] px-1 py-4 transition-colors last:border-b-0 hover:bg-white/[0.025] sm:px-2"
                     >
-                        <div className="relative h-20 w-14 flex-shrink-0 overflow-hidden rounded-lg border border-white/10 bg-[#1a1a1a] shadow-[0_8px_22px_rgba(0,0,0,0.35)] sm:h-24 sm:w-16">
-                            {result.poster_url ? (
-                              <Image
-                                src={result.poster_url}
-                                alt={result.title}
-                                fill
-                                sizes="(min-width: 640px) 64px, 56px"
-                                className="object-cover"
-                                placeholder="blur"
-                                blurDataURL={getBlurDataUrl()}
-                              />
-                            ) : (
-                              <div className="flex h-full w-full items-center justify-center bg-[#1a1a1a] text-white/30">
-                                <Film className="h-4 w-4" />
-                              </div>
-                            )}
-                        </div>
+                      <div className="relative h-20 w-14 flex-shrink-0 overflow-hidden rounded-md border border-white/10 bg-[#171717] sm:h-24 sm:w-16">
+                        {result.poster_url ? (
+                          <Image
+                            src={result.poster_url}
+                            alt={result.title}
+                            fill
+                            sizes="(min-width: 640px) 64px, 56px"
+                            className="object-cover"
+                            placeholder="blur"
+                            blurDataURL={getBlurDataUrl()}
+                          />
+                        ) : (
+                          <div className="flex h-full w-full items-center justify-center bg-[#171717] text-white/30">
+                            <Film className="h-4 w-4" />
+                          </div>
+                        )}
+                      </div>
 
-                        <div className="min-w-0 flex-1 py-0.5">
-                          <p className="truncate text-base font-bold text-[#f5f0de] transition group-hover:text-white">{result.title}</p>
-                          <p className="mt-1.5 flex items-center gap-1.5 truncate text-xs text-white/40">
-                            <span className="font-semibold uppercase tracking-[0.12em] text-[#ff9a52]">{result.type === "tv" ? "TV show" : "Movie"}</span>
-                            <span className="h-1 w-1 rounded-full bg-white/20" />
-                            {result.release_date ? result.release_date.split("-")[0] : "N/A"}
-                          </p>
-                        </div>
+                      <div className="min-w-0 flex-1 py-0.5">
+                        <p className="truncate text-[15px] font-semibold text-[#f5f0de] transition group-hover:text-white sm:text-base">{result.title}</p>
+                        <p className="mt-1 text-xs text-white/45">
+                          {result.release_date ? result.release_date.split("-")[0] : "Year unknown"}
+                          <span className="mx-1.5 text-white/20">·</span>
+                          {result.type === "tv" ? "TV series" : "Film"}
+                        </p>
+                      </div>
                     </Link>
                     ))}
 
@@ -784,9 +793,9 @@ export default function DashboardPage() {
                           onClick={() => setShowSearchModal(false)}
                           className="group flex items-center gap-3 border-b border-white/[0.07] px-1 py-3 transition-colors last:border-b-0 hover:bg-white/[0.035] sm:px-2"
                         >
-                          <div className="relative h-11 w-11 flex-shrink-0 overflow-hidden rounded-full border border-white/10 bg-[#1a1a1a]">
+                          <div className="relative h-20 w-14 flex-shrink-0 overflow-hidden rounded-md border border-white/10 bg-[#171717] sm:h-24 sm:w-16">
                             {profileImage ? (
-                              <Image src={profileImage} alt={result.name} fill sizes="44px" className="object-cover" />
+                              <Image src={profileImage} alt={result.name} fill sizes="(min-width: 640px) 64px, 56px" className="object-cover" />
                             ) : (
                               <div className="flex h-full w-full items-center justify-center font-bold text-white/45">
                                 {result.name.charAt(0).toUpperCase()}
