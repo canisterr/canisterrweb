@@ -23,6 +23,7 @@ import { resolveMovieRouteParam } from "@/lib/content-slugs";
 import { useCurrentUser } from "@/components/CurrentUserProvider";
 import { DISCOVERY_COUNTRIES } from "@/lib/passport-discovery";
 import { getMovieReleaseDateForRegion } from "@/lib/tmdb-release-dates";
+import { resizeTmdbCdnUrl } from "@/lib/performance";
 import {
   ArrowLeft,
   LogsIcon,
@@ -507,11 +508,12 @@ export default function MoviePage({ initialResolved }: {
   };
 
   const preferredBackdropIndex = movie?.id === 402900 ? 3 : 0; // Ocean's 8 uses its fourth TMDB backdrop.
-  const backdropImageUrl =
+  const selectedBackdropUrl =
     movie?.backdrop_gallery_urls?.[preferredBackdropIndex] ||
     movie?.backdrop_gallery_urls?.[0] ||
     movie?.backdrop_url ||
     null;
+  const backdropImageUrl = selectedBackdropUrl ? resizeTmdbCdnUrl(selectedBackdropUrl, "original") : null;
   const heroImageUrl = backdropImageUrl || movie?.poster_url || null;
   const movieGenres = movie?.genres || [];
   const movieCountries = movie?.countries?.length ? movie.countries : movie?.country ? [movie.country] : [];
@@ -739,12 +741,12 @@ export default function MoviePage({ initialResolved }: {
                 </p>
                 {movieTitleHeading}
                 {backdropImageUrl && (
-                  <div className="relative mx-auto mt-2 h-[clamp(14rem,56vw,31rem)] w-screen max-w-none sm:mt-3 sm:h-[clamp(19rem,44vw,33rem)] max-[768px]:left-1/2 max-[768px]:-translate-x-1/2 min-[769px]:w-full min-[769px]:max-w-3xl">
-                <div className="absolute inset-x-0 inset-y-[5%] overflow-hidden bg-[#171717] shadow-[0_24px_70px_rgba(0,0,0,0.45)]">
+                  <div className="relative mx-auto mt-2 w-screen max-w-none max-[768px]:left-1/2 max-[768px]:-translate-x-1/2 min-[769px]:w-full min-[769px]:max-w-3xl">
+                <div className="overflow-hidden bg-[#171717] shadow-[0_24px_70px_rgba(0,0,0,0.45)]">
                   <img
                     src={backdropImageUrl}
                     alt={`${movie.title} selected frame`}
-                    className="h-full w-full object-cover object-center"
+                    className="block h-auto w-full object-contain"
                     loading="eager"
                   />
                 </div>
