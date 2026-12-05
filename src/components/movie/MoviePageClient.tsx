@@ -705,7 +705,7 @@ export default function MoviePage({ initialResolved }: {
   );
 
   return (
-    <PageLayout user={user} onSignOut={handleSignOut} fullWidth sidebarStartsAtXl>
+    <PageLayout user={user} onSignOut={handleSignOut} fullWidth>
       <TopActionBanner message={bannerMessage} />
       <div className="min-h-screen bg-black text-white">
         <section className="bg-[#0b0b0b]">
