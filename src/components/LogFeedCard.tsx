@@ -36,6 +36,8 @@ interface LogFeedCardProps {
   onEngagementChange?: (logId: string, next: Partial<LogEngagementSnapshot>) => void;
   onDeleted?: (logId: string) => void;
   onUpdated?: (log: MovieLogWithContent) => void;
+  showImages?: boolean;
+  showStarRating?: boolean;
 }
 
 export default function LogFeedCard({
@@ -45,6 +47,8 @@ export default function LogFeedCard({
   onEngagementChange,
   onDeleted,
   onUpdated,
+  showImages = true,
+  showStarRating = true,
 }: LogFeedCardProps) {
   const [localLog, setLocalLog] = useState(log);
   const [syncedLog, setSyncedLog] = useState(log);
@@ -208,7 +212,7 @@ export default function LogFeedCard({
     <div className="overflow-hidden rounded-2xl border border-white/10 bg-black">
       <div className="flex items-center justify-between p-4 pb-3">
         <Link href={`/profile/${localLog.user.username || localLog.user_id}`} className="flex min-w-0 items-center gap-3">
-          <Avatar user={localLog.user} />
+          {showImages && <Avatar user={localLog.user} />}
           <div className="min-w-0">
             <p className="truncate text-sm font-bold text-[#f5f0de]">{localLog.user.username || localLog.user.name}</p>
             <p className="text-xs">
@@ -289,18 +293,20 @@ export default function LogFeedCard({
         </Link>
       </div>
 
-      <div className="relative">
-        <ContentImageRow
-          primaryUrl={localLog.content?.poster_url || null}
-          primaryAlt={localLog.content?.title || ""}
-          secondaryUrls={localLog.content?.backdrop_gallery_urls || []}
-        />
-        {episodeBadge && (
-          <div className="pointer-events-none absolute left-3 top-3 rounded-full border border-[#ffb36b]/40 bg-[#140c04]/90 px-3 py-1 text-[11px] font-black uppercase tracking-[0.18em] text-[#ffd6a3] shadow-[0_10px_25px_rgba(0,0,0,0.35)]">
-            {episodeBadge}
-          </div>
-        )}
-      </div>
+      {showImages && (
+        <div className="relative">
+          <ContentImageRow
+            primaryUrl={localLog.content?.poster_url || null}
+            primaryAlt={localLog.content?.title || ""}
+            secondaryUrls={localLog.content?.backdrop_gallery_urls || []}
+          />
+          {episodeBadge && (
+            <div className="pointer-events-none absolute left-3 top-3 rounded-full border border-[#ffb36b]/40 bg-[#140c04]/90 px-3 py-1 text-[11px] font-black uppercase tracking-[0.18em] text-[#ffd6a3] shadow-[0_10px_25px_rgba(0,0,0,0.35)]">
+              {episodeBadge}
+            </div>
+          )}
+        </div>
+      )}
 
       <div className="p-4">
         <div className="flex flex-wrap items-center gap-2">
@@ -320,15 +326,17 @@ export default function LogFeedCard({
           </p>
         )}
 
-        <div className="mt-2 flex items-center gap-1">
-          {[1, 2, 3, 4, 5].map((position) => (
-            <Star
-              key={position}
-              className={`h-4 w-4 ${position <= stars ? "fill-[#ff8a1e] text-[#ff8a1e]" : "text-white/15"}`}
-            />
-          ))}
-          <span className="ml-1 text-sm font-semibold text-white/60">{stars}</span>
-        </div>
+        {showStarRating && (
+          <div className="mt-2 flex items-center gap-1">
+            {[1, 2, 3, 4, 5].map((position) => (
+              <Star
+                key={position}
+                className={`h-4 w-4 ${position <= stars ? "fill-[#ff8a1e] text-[#ff8a1e]" : "text-white/15"}`}
+              />
+            ))}
+            <span className="ml-1 text-sm font-semibold text-white/60">{stars}</span>
+          </div>
+        )}
 
         <div className="relative mt-3 border-l-2 border-[#ff7a1a]/50 pl-3">
           {localLog.contains_spoiler && !spoilerRevealed ? (

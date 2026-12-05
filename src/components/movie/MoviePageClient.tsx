@@ -97,15 +97,6 @@ function getReactionLabelFromLogReaction(reaction: 0 | 1 | 1.5 | 2 | null | unde
   return "Bad";
 }
 
-function getReactionBadgeClassFromLabel(label: "Unrated" | "Bad" | "Average" | "Good" | "Masterpiece"): string {
-  if (label === "Unrated") return "bg-slate-500/20 text-slate-300 border-slate-400/30";
-  if (label === "Masterpiece") return "bg-orange-500/20 text-orange-300 border-orange-400/30";
-  if (label === "Average") return "bg-amber-500/20 text-amber-300 border-amber-400/30";
-  if (label === "Good") return "bg-emerald-500/20 text-emerald-300 border-emerald-400/30";
-  return "bg-rose-500/20 text-rose-300 border-rose-400/30";
-}
-
-
 function getCrewBuckets(crew: MovieCreditPerson[]) {
   const buckets = {
     Directors: crew.filter((person) => person.job === "Director"),
@@ -515,7 +506,7 @@ export default function MoviePage({ initialResolved }: {
     }
   };
 
-  const backdropImageUrl = movie?.backdrop_url || movie?.backdrop_gallery_urls?.[0] || null;
+  const backdropImageUrl = movie?.backdrop_gallery_urls?.[0] || movie?.backdrop_url || null;
   const heroImageUrl = backdropImageUrl || movie?.poster_url || null;
   const movieGenres = movie?.genres || [];
   const movieCountries = movie?.countries?.length ? movie.countries : movie?.country ? [movie.country] : [];
@@ -722,7 +713,7 @@ export default function MoviePage({ initialResolved }: {
 
             {posterOnly ? (
               <>
-                <div className="mx-auto mt-6 grid max-w-4xl grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)] items-start gap-4 sm:mt-8 sm:gap-8">
+                <div className="mx-auto mt-6 grid max-w-4xl grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)] items-start gap-3 sm:mt-8 sm:grid-cols-[12rem_minmax(0,1fr)] sm:gap-5">
                   <div className="aspect-[2/3] w-full max-w-[12rem] justify-self-start overflow-hidden bg-white/[0.04]">
                     <img src={movie.poster_url!} alt={`${movie.title} poster`} className="h-full w-full object-cover" loading="eager" />
                   </div>
@@ -810,38 +801,6 @@ export default function MoviePage({ initialResolved }: {
                     </button>
                   </div>
                 ) : null}
-
-                {reviews.length > 0 && (
-                  <section className="mt-7">
-                    <div className="flex items-end justify-between gap-3">
-                      <div>
-                        <p className="text-[10px] font-black uppercase tracking-[0.22em] text-[#ff9b52]">From the watch diaries</p>
-                        <h2 className="mt-1 text-lg font-black text-[#f5f0de] sm:text-xl">Recent reviews</h2>
-                      </div>
-                      <Link href={movieReviewsHref} className="shrink-0 text-xs font-bold text-white/55 transition hover:text-[#ffb36b]">All reviews →</Link>
-                    </div>
-                    <div className="-mx-4 mt-3 grid auto-cols-[minmax(16rem,80%)] grid-flow-col gap-3 overflow-x-auto px-4 pb-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:mx-0 sm:grid-flow-row sm:grid-cols-2 sm:overflow-visible sm:px-0 sm:pb-0 lg:grid-cols-3">
-                      {reviews.slice(0, 3).map((review) => {
-                        const reaction = getReactionLabelFromLogReaction(review.reaction);
-                        return (
-                          <Link key={review.id} href={buildLogUrl(review)} className="flex min-h-36 flex-col rounded-2xl bg-[#151515] p-4 transition hover:bg-[#1b1b1b]">
-                            <div className="flex min-w-0 items-center gap-2">
-                              <span className="flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-[#f5f0de] text-xs font-black text-black">
-                                {review.user.avatar_url ? <img src={review.user.avatar_url} alt="" className="h-full w-full object-cover" loading="lazy" /> : getDisplayUserLabel(review.user).charAt(0).toUpperCase()}
-                              </span>
-                              <span className="min-w-0 flex-1 truncate text-xs font-bold text-[#f5f0de]">{getDisplayUserLabel(review.user)}</span>
-                              <span className={`shrink-0 rounded-full px-2 py-1 text-[9px] font-black ${getReactionBadgeClassFromLabel(reaction)}`}>{reaction}</span>
-                            </div>
-                            <p className="mt-3 line-clamp-3 flex-1 text-sm leading-5 text-white/70">
-                              {review.contains_spoiler ? "Spoiler marked · open to read" : review.notes?.trim() || "A watch diary entry, shared with Canisterr."}
-                            </p>
-                            <span className="mt-3 text-[10px] font-medium text-white/35">{formatLogDate(review.watched_date)}</span>
-                          </Link>
-                        );
-                      })}
-                    </div>
-                  </section>
-                )}
 
                 <div className="mt-7 w-full text-center">
                   <div className="mb-2 flex items-center justify-between gap-3 text-[10px] uppercase tracking-[0.16em] text-white/45 sm:text-[11px]">
@@ -984,7 +943,7 @@ export default function MoviePage({ initialResolved }: {
                     <h2 className="text-2xl font-bold">Cast</h2>
                     {castPeople.length > 0 ? (
                       <div className="space-y-3">
-                        <div className="grid grid-cols-2 gap-x-3 gap-y-6 sm:gap-x-5 sm:gap-y-8">
+                        <div className="grid grid-cols-2 gap-x-3 gap-y-6 md:grid-cols-5 lg:grid-cols-6 sm:gap-x-5 sm:gap-y-8">
                           {visibleCastPeople.map(renderCastRow)}
                         </div>
                         {castPeople.length > 10 && (
@@ -1017,7 +976,7 @@ export default function MoviePage({ initialResolved }: {
                         {crewBuckets.map(([group, people]) => (
                           <div key={group} className="space-y-3">
                             <p className="text-[11px] font-black uppercase tracking-[0.28em] text-white/45">{group}</p>
-                            <div className="grid grid-cols-2 gap-x-3 gap-y-6 sm:gap-x-5 sm:gap-y-8">
+                            <div className="grid grid-cols-2 gap-x-3 gap-y-6 md:grid-cols-5 lg:grid-cols-6 sm:gap-x-5 sm:gap-y-8">
                               {people.map((person) => renderCrewRow(person, group))}
                             </div>
                           </div>
@@ -1106,6 +1065,8 @@ export default function MoviePage({ initialResolved }: {
                             log={review}
                             currentUser={user}
                             engagement={reviewsEngagement[review.id]}
+                            showImages={false}
+                            showStarRating={false}
                             onEngagementChange={(logId, patch) =>
                               setReviewsEngagement((current) => ({
                                 ...current,
