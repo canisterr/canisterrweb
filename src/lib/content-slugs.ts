@@ -88,7 +88,8 @@ function isNumericRouteParam(param: string): boolean {
 function parseSlugCore(slug: string): { titleHint: string; year: string | null } {
   const [titleSegment] = decodeURIComponent(slug).split(SLUG_SEPARATOR);
   const parts = titleSegment.split("-").filter(Boolean);
-  const yearIndex = parts.findIndex((part) => /^\d{4}$/.test(part));
+  const finalPartIndex = parts.length - 1;
+  const yearIndex = finalPartIndex >= 0 && /^\d{4}$/.test(parts[finalPartIndex]) ? finalPartIndex : -1;
   const year = yearIndex >= 0 ? parts[yearIndex] : null;
   const titleHint = (yearIndex >= 0 ? parts.slice(0, yearIndex) : parts).join(" ").trim();
   return { titleHint, year };
