@@ -590,7 +590,7 @@ export default function ListsPage() {
   return (
     <PageLayout user={user} onSignOut={handleSignOut} theme="brutalist">
       <div className="mx-auto min-h-screen w-full max-w-[860px] space-y-5 bg-black px-1 py-4 sm:px-4 sm:py-6">
-        <div className="sticky top-[calc(4rem+env(safe-area-inset-top))] z-20 -mx-1 space-y-3 border-b border-white/5 bg-black/95 px-1 pb-3 pt-1 backdrop-blur-xl sm:-mx-4 sm:px-4">
+        <div className="sticky top-[calc(4rem+env(safe-area-inset-top))] z-20 -mx-1 space-y-3 border-b border-white/10 bg-black px-1 pb-3 pt-1 sm:-mx-4 sm:px-4">
           <div className="rounded-[14px] border border-white/10 bg-[#111111] p-[3px]">
             <AnimatedBackground
               defaultValue={activeSection}
