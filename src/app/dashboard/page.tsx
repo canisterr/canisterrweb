@@ -992,9 +992,9 @@ export default function DashboardPage() {
         <AdminFeaturedLists />
         <HomeGamesStrip />
         {!user || showNewUserPreview || (ownLogs !== null && !ownLogs.some((log) => !log.watch_later && Boolean(log.watched_date))) ? <NewUserGuide /> : null}
+        {user && ownLogs !== null ? <OnThisDay user={user} logs={ownLogs} /> : null}
         {user && ownLogs?.some((log) => !log.watch_later && Boolean(log.watched_date)) ? <HomeStatsBento user={user} logs={ownLogs} /> : null}
 
-        {user && ownLogs !== null ? <OnThisDay user={user} logs={ownLogs} /> : null}
         {ownLogs !== null ? <ReleaseDay logs={ownLogs} /> : null}
 
         {showQuickLogSearch && (

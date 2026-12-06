@@ -341,7 +341,7 @@ function ListCard({
   );
 
   return (
-    <div className="relative">
+    <div className="relative isolate">
       <Link href={href || `/lists/${list.id}`}>{content}</Link>
       {canScrollPosters ? (
         <div className="pointer-events-none absolute inset-x-1 bottom-[5.5rem] z-50 flex justify-between lg:bottom-[7rem]">
@@ -589,8 +589,8 @@ export default function ListsPage() {
 
   return (
     <PageLayout user={user} onSignOut={handleSignOut} theme="brutalist">
-      <div className="mx-auto min-h-screen w-full max-w-[860px] space-y-5 bg-black px-1 py-4 sm:px-4 sm:py-6">
-        <div className="sticky top-[calc(4rem+env(safe-area-inset-top))] z-20 -mx-1 space-y-3 border-b border-white/10 bg-black px-1 pb-3 pt-1 sm:-mx-4 sm:px-4">
+      <div className="mx-auto min-h-screen w-full max-w-[860px] space-y-5 bg-black px-1 pb-4 pt-0 sm:px-4 sm:pb-6 sm:pt-0">
+        <div className="fixed left-3 right-3 top-[calc(4rem+env(safe-area-inset-top))] z-20 mx-auto max-w-[860px] space-y-3 border-b border-white/10 bg-black px-1 pb-3 pt-1 sm:left-4 sm:right-4 sm:px-4 lg:left-[calc(18rem+1rem)]">
           <div className="rounded-[14px] border border-white/10 bg-[#111111] p-[3px]">
             <AnimatedBackground
               defaultValue={activeSection}
@@ -649,6 +649,8 @@ export default function ListsPage() {
               </div>
             </div>
         </div>
+
+        <div aria-hidden="true" className="h-28 sm:h-32" />
 
         {activeSection === "global" && (
           <section className="scroll-mt-28 pt-8">

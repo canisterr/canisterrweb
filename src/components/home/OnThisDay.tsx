@@ -8,7 +8,7 @@ import type { MovieLog, MovieLogWithContent, User } from "@/types";
 import { getOnThisDayMemories } from "@/lib/logs";
 import { buildLogUrl } from "@/lib/log-url";
 import { getBlurDataUrl, getTmdbPosterUrl } from "@/lib/performance";
-import { formatYearsAgo, type OnThisDayMemory } from "@/lib/on-this-day";
+import type { OnThisDayMemory } from "@/lib/on-this-day";
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
@@ -41,7 +41,7 @@ export default function OnThisDay({ user, logs }: { user: User; logs: MovieLog[]
   }, [user, logs]);
 
   if (!memories?.length) return null;
-  const { log, yearsAgo } = memories[0];
+  const { log } = memories[0];
   const [, month, day] = log.watched_date.split("-").map(Number);
   const posterUrl = getTmdbPosterUrl(log.content.poster_url, "w185");
   const reaction = reactionLabel(log);
@@ -56,7 +56,6 @@ export default function OnThisDay({ user, logs }: { user: User; logs: MovieLog[]
         </span>
         <span className="min-w-0 flex-1">
           <h2 id="on-this-day-heading" className="text-[10px] font-black uppercase tracking-[0.18em] text-[#d8c3a8]">On this day <span className="text-white/45">· {MONTHS[month - 1]} {day}</span></h2>
-          <span className="mt-1 block text-xs font-semibold text-white/55">{formatYearsAgo(yearsAgo)}, you watched</span>
           <span className="mt-0.5 block break-words text-lg font-black leading-tight text-[#f5f0de] sm:text-xl">{log.content.title}</span>
           {reaction ? <span className="mt-1 block text-[10px] font-bold uppercase tracking-[0.12em] text-white/45">You called it {reaction}</span> : null}
         </span>

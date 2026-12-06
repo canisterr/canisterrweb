@@ -501,11 +501,11 @@ export default function HomeStatsBento({ user, logs }: { user: User; logs: Movie
       </div>
 
       <div className="grid grid-cols-3 gap-2 sm:gap-4">
-        <Link href={recent ? `/logs/${recent.log.id}` : "/logs"} className={`${CARD} group relative col-span-3 flex min-h-44 items-center gap-1 border-white/15 transition duration-300 hover:border-white/35 sm:min-h-64 sm:gap-0`} style={{ backgroundColor: recentPosterAccent.background }}>
-          <div className="relative m-4 aspect-[2/3] w-24 shrink-0 overflow-hidden rounded-xl border border-white/15 bg-white/5 shadow-2xl sm:m-5 sm:w-36">
-            {recent?.posterUrl ? <Image src={recent.posterUrl} alt="" fill sizes="128px" className="object-cover" placeholder="blur" blurDataURL={getBlurDataUrl()} /> : <span className="absolute inset-0 flex items-center justify-center text-[10px] font-bold uppercase tracking-widest text-white">No poster</span>}
+        <Link href={recent ? `/logs/${recent.log.id}` : "/logs"} className={`${CARD} group relative col-span-3 flex min-h-40 items-center gap-1 border-white/15 transition duration-300 hover:border-white/35 sm:min-h-56 sm:gap-0`} style={{ backgroundColor: recentPosterAccent.background }}>
+          <div className="relative m-3 aspect-[2/3] w-28 shrink-0 overflow-hidden border border-white/15 bg-white/5 shadow-2xl sm:m-4 sm:w-36">
+            {recent?.posterUrl ? <Image src={recent.posterUrl} alt="" fill sizes="(max-width: 639px) 112px, 144px" className="object-cover" placeholder="blur" blurDataURL={getBlurDataUrl()} /> : <span className="absolute inset-0 flex items-center justify-center text-[10px] font-bold uppercase tracking-widest text-white">No poster</span>}
           </div>
-          <div className="relative flex min-w-0 flex-1 flex-col justify-center gap-3 py-5 pl-2 pr-4 sm:gap-4 sm:py-7 sm:pl-4 sm:pr-8">
+          <div className="relative flex min-w-0 flex-1 flex-col justify-center gap-3 py-4 pl-2 pr-4 sm:gap-4 sm:py-5 sm:pl-4 sm:pr-8">
             <div className="flex min-w-0 flex-col items-start gap-2 sm:gap-3">
               <p className={styles.recentEyebrow}>Recently watched</p>
               <h3 className={`${styles.recentTitle} break-words text-white`}>{logs === null ? "Loading your diary…" : recent?.title || (recent ? "Your latest log" : "Your next watch starts here")}</h3>
