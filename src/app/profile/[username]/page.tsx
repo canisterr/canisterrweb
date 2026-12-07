@@ -95,7 +95,7 @@ function ProfileListShelfCard({ list, owner, covers, itemCount }: { list: List; 
     ? [list.cover_image_url, ...covers].slice(0, 4)
     : covers;
 
-  return <Link href={`/lists/${list.id}`} className="group mx-auto block w-full max-w-[920px] py-2 sm:py-3">
+  return <Link href={`/lists/${list.id}`} className="group mx-auto block w-full max-w-[920px] rounded-none py-2 sm:py-3">
     <div className="mb-2 flex items-center gap-2">
       <span className="flex h-8 w-8 items-center justify-center overflow-hidden rounded-full border border-white/10 bg-white/5 text-[10px] font-bold text-[#f5f0de]">
         {owner.avatar_url ? (
@@ -106,14 +106,14 @@ function ProfileListShelfCard({ list, owner, covers, itemCount }: { list: List; 
       <span className="text-xs font-medium text-[#f5f0de] sm:text-sm">{owner.name}{list.owner_id === owner.id ? "" : " · collaborator"}</span>
     </div>
     <h3 className="mb-2 line-clamp-2 text-base font-semibold text-[#f5f0de] group-hover:text-[#ffb36b] sm:text-lg">{list.name}</h3>
-    <div className="relative isolate h-[190px] overflow-hidden px-3 pt-3 sm:h-[280px] lg:h-[290px]">
+    <div className="relative isolate h-[190px] overflow-hidden rounded-none px-3 pt-3 sm:h-[280px] lg:h-[290px]">
       {posters.length ? (
         <div className="absolute inset-x-5 bottom-[1.7rem] top-2 z-10 mx-auto flex max-w-[760px] items-end lg:bottom-[2.2rem] lg:top-0">
           <div className="flex w-full items-end gap-3 lg:gap-8">
             {posters.map((url, index) => <div key={`${list.id}-${index}`} className="w-[calc((100%-2.25rem)/4)] shrink-0 lg:w-[calc((100%-6rem)/4)]">
-              <div className="overflow-hidden border border-white/10 bg-[#050505] shadow-[0_10px_18px_rgba(0,0,0,0.18)]">
+              <div className="overflow-hidden rounded-none border border-white/10 bg-[#050505] shadow-[0_10px_18px_rgba(0,0,0,0.18)]">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={url} alt={`${list.name} poster ${index + 1}`} loading="lazy" className="aspect-[2/3] w-full object-contain" />
+                <img src={url} alt={`${list.name} poster ${index + 1}`} loading="lazy" className="aspect-[2/3] w-full rounded-none object-contain" />
               </div>
             </div>)}
           </div>
@@ -2117,12 +2117,12 @@ function ProfilePageInner() {
                             prefetch={false}
                             className="group w-[5.5rem] shrink-0 sm:w-[120px]"
                           >
-                            <div className="relative overflow-hidden rounded-[0.9rem] border border-white/10 bg-white/5 shadow-sm transition duration-300 group-hover:-translate-y-1 group-hover:border-[#ff7a1a]/30 group-hover:bg-white/10">
+                            <div className="relative overflow-hidden rounded-none border border-white/10 bg-white/5 shadow-sm transition duration-300 group-hover:-translate-y-1 group-hover:border-[#ff7a1a]/30 group-hover:bg-white/10">
                               {item.content?.poster_url ? (
                                 <img loading="lazy"
                                   src={item.content.poster_url}
                                   alt={title}
-                                  className="aspect-[2/3] w-full object-cover"
+                                  className="aspect-[2/3] w-full rounded-none object-cover"
                                 />
                               ) : (
                                 <div className="flex aspect-[2/3] w-full items-center justify-center bg-white/5 text-xs text-white/45">
