@@ -24,7 +24,7 @@ export default function AuthShell({ mode, children }: { mode: "login" | "signup"
 
   useEffect(() => {
     let cancelled = false;
-    void fetch("/api/login-poster", { cache: "no-store" })
+    void fetch("/api/login-poster")
       .then((response) => response.ok ? response.json() as Promise<{ title?: string; poster_url?: string; desktop_posters?: Array<{ title: string; poster_url: string }>; rotate_desktop?: boolean; mobile_posters?: Array<{ title: string; poster_url: string }> }> : null)
       .then((poster) => {
         if (!cancelled && poster?.poster_url?.startsWith("https://")) {

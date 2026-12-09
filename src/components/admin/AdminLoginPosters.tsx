@@ -25,7 +25,7 @@ export default function AdminLoginPosters({ requestHeaders, onNotice, onError }:
     let cancelled = false;
     void Promise.all([
       requestHeaders().then((headers) => fetch("/api/admin/login-poster", { headers, cache: "no-store" })).then((response) => response.json().then((body) => ({ response, body }))),
-      fetch("/api/login-poster", { cache: "no-store" }).then((response) => response.json()),
+      fetch("/api/login-poster").then((response) => response.json()),
     ]).then(([adminResult, publicSettings]) => {
       if (!adminResult.response.ok) throw new Error(adminResult.body.error || "Could not load login posters.");
       if (cancelled) return;

@@ -397,7 +397,7 @@ export default function ListsPage() {
   const [globalSearch, setGlobalSearch] = useState("");
   useEffect(() => {
     let cancelled = false;
-    void fetch("/api/canisterr-collections", { cache: "no-store" })
+    void fetch("/api/canisterr-collections")
       .then((response) => response.json())
       .then((body) => {
         if (!cancelled) setCanisterrCollections(Array.isArray(body.lists) ? body.lists as FeaturedList[] : []);

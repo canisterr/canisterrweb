@@ -12,7 +12,7 @@ let featuredListsRequest: Promise<FeaturedList[]> | null = null;
 
 function loadFeaturedLists() {
   if (!featuredListsRequest) {
-    const request = fetch("/api/home-featured-lists", { cache: "no-store" })
+    const request = fetch("/api/home-featured-lists")
       .then((response) => response.json())
       .then((body) => Array.isArray(body.lists) ? body.lists as FeaturedList[] : []);
     featuredListsRequest = request;

@@ -4,6 +4,7 @@ import type { FeaturedList } from "@/lib/featured-lists";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+const PUBLIC_CACHE = "public, s-maxage=300, stale-while-revalidate=1800";
 
 export async function GET() {
   try {
@@ -11,8 +12,8 @@ export async function GET() {
     if (error) throw error;
     const today = new Date().toISOString().slice(0, 10);
     const lists = (data || []).map((row) => ({ ...(row.data as FeaturedList), id: row.id })).filter((list) => list.active && list.items?.length && (!list.expires_at || list.expires_at >= today)).sort((a, b) => (b.updated_at || "").localeCompare(a.updated_at || ""));
-    return NextResponse.json({ lists }, { headers: { "Cache-Control": "private, no-store" } });
+    return NextResponse.json({ lists }, { headers: { "Cache-Control": PUBLIC_CACHE } });
   } catch {
-    return NextResponse.json({ lists: [] }, { headers: { "Cache-Control": "public, max-age=60" } });
+    return NextResponse.json({ lists: [] }, { headers: { "Cache-Control": "public, s-maxage=60, stale-while-revalidate=300" } });
   }
 }

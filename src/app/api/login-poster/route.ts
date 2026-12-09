@@ -4,6 +4,7 @@ import { fetchTheDrama2026Poster, getHomepagePosters } from "@/lib/posters";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+const PUBLIC_CACHE = "public, s-maxage=300, stale-while-revalidate=1800";
 
 const DEFAULT_POSTER = {
   title: "Dune: Part Three",
@@ -34,9 +35,9 @@ export async function GET() {
           : poster);
       }
     }
-    return NextResponse.json({ title, poster_url, desktop_posters, rotate_desktop: value?.rotate_desktop === true, mobile_posters }, { headers: { "Cache-Control": "no-store" } });
+    return NextResponse.json({ title, poster_url, desktop_posters, rotate_desktop: value?.rotate_desktop === true, mobile_posters }, { headers: { "Cache-Control": PUBLIC_CACHE } });
   } catch {
-    return NextResponse.json({ ...DEFAULT_POSTER, desktop_posters: [DEFAULT_POSTER], rotate_desktop: false, mobile_posters: await getDefaultMobilePosters(DEFAULT_POSTER.poster_url, DEFAULT_POSTER.title) }, { headers: { "Cache-Control": "no-store" } });
+    return NextResponse.json({ ...DEFAULT_POSTER, desktop_posters: [DEFAULT_POSTER], rotate_desktop: false, mobile_posters: await getDefaultMobilePosters(DEFAULT_POSTER.poster_url, DEFAULT_POSTER.title) }, { headers: { "Cache-Control": PUBLIC_CACHE } });
   }
 }
 
