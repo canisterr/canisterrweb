@@ -12,6 +12,7 @@ import type {
   ListCollaboratorWithUser,
   ListItem,
   ListItemWithContent,
+  ListSection,
   ListWithItems,
   User,
 } from "@/types";
@@ -135,12 +136,20 @@ async function getContentDetails(item: ListItem): Promise<Content> {
       : { ...base, platforms: [], director: null, type: "movie" }) as Content;
   }
   if (item.content_type === "tv") {
-    const show = await getShowDetails(item.content_id);
-    return (show as unknown as Content) || fallbackShowContent(item.content_id);
+    try {
+      const show = await getShowDetails(item.content_id);
+      return (show as unknown as Content) || fallbackShowContent(item.content_id);
+    } catch {
+      return fallbackShowContent(item.content_id);
+    }
   }
 
-  const movie = await getMovieDetails(item.content_id);
-  return (movie as unknown as Content) || fallbackMovieContent(item.content_id);
+  try {
+    const movie = await getMovieDetails(item.content_id);
+    return (movie as unknown as Content) || fallbackMovieContent(item.content_id);
+  } catch {
+    return fallbackMovieContent(item.content_id);
+  }
 }
 
 /**
@@ -192,7 +201,7 @@ export async function getPublicListWithDetails(listId: string, viewerId?: string
         id: `${safeListId}_owner`, list_id: safeListId, user_id: "canisterr", role: "owner",
         joined_at: featured.created_at || "", user: canisterrUser,
       };
-      return { ...list, items, collaborators: [collaborator], item_count: items.length, collaborator_count: 1 };
+      return { ...list, sections: [], items, collaborators: [collaborator], item_count: items.length, collaborator_count: 1 };
     }
 
     const { data: rawList, error: listError } = await db.from("lists").select("*").eq("id", safeListId).maybeSingle();
@@ -216,12 +225,16 @@ export async function getPublicListWithDetails(listId: string, viewerId?: string
     }
     if (list.editorial_source === "canisterr" && list.expires_at && list.expires_at < new Date().toISOString().slice(0, 10)) return null;
 
-    const [itemsResult, collaboratorsResult] = await Promise.all([
+    const [itemsResult, collaboratorsResult, sectionsResult] = await Promise.all([
       db.from("list_items").select("*").eq("list_id", safeListId),
       db.from("list_collaborators").select("*").eq("list_id", safeListId),
+      db.from("list_sections").select("*").eq("list_id", safeListId).order("position"),
     ]);
     if (itemsResult.error) throw itemsResult.error;
     if (collaboratorsResult.error) throw collaboratorsResult.error;
+    // Sections are optional for older databases; their lookup must not make
+    // an otherwise valid list fail to load before the migration is applied.
+    const sectionRows = sectionsResult.error ? [] : sectionsResult.data || [];
     const listItems = ((itemsResult.data || []) as unknown as ListItem[]).sort((a, b) => (a.position || 0) - (b.position || 0));
     const listCollaborators = (collaboratorsResult.data || []) as unknown as ListCollaborator[];
 
@@ -249,13 +262,22 @@ export async function getPublicListWithDetails(listId: string, viewerId?: string
 
     return {
       ...list,
+      sections: sectionRows as unknown as ListSection[],
       items: enrichedItems,
       collaborators: enrichedCollaborators,
       item_count: enrichedItems.length,
       collaborator_count: enrichedCollaborators.length,
     };
   } catch (error) {
-    console.error("Error fetching public list details:", error);
+    const details = error && typeof error === "object"
+      ? {
+          message: "message" in error ? error.message : undefined,
+          code: "code" in error ? error.code : undefined,
+          details: "details" in error ? error.details : undefined,
+          hint: "hint" in error ? error.hint : undefined,
+        }
+      : { message: String(error) };
+    console.error(`Error fetching public list details: ${JSON.stringify(details)}`);
     return null;
   }
 }

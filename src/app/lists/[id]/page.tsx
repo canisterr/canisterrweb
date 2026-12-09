@@ -26,7 +26,7 @@ import {
   UserX,
 } from "lucide-react";
 import PageLayout from "@/components/PageLayout";
-import { User, ListWithItems, ListCollaboratorWithUser } from "@/types";
+import { User, ListWithItems, ListSection, ListCollaboratorWithUser, ListItemWithContent } from "@/types";
 import { getUserProfile, getUsersByIds } from "@/lib/users";
 import { getUserFollowRecords } from "@/lib/profile";
 import { signOut as authSignOut } from "@/lib/auth";
@@ -40,6 +40,11 @@ import {
   deleteList,
   updateListViewPreferences,
   reorderListItems,
+  createListSection,
+  updateListSection,
+  deleteListSection,
+  reorderListSections,
+  moveListItemToSection,
   createList,
   addItemToList,
   syncListCollaboratorIds,
@@ -201,6 +206,15 @@ export default function ListDetailPage() {
   const [cloningList, setCloningList] = useState(false);
   const [showDeleteItem, setShowDeleteItem] = useState<{ id: string; name: string } | null>(null);
   const [showCollaboratorsModal, setShowCollaboratorsModal] = useState(false);
+  const [showNewSectionForm, setShowNewSectionForm] = useState(false);
+  const [newSectionTitle, setNewSectionTitle] = useState("");
+  const [newSectionDescription, setNewSectionDescription] = useState("");
+  const [savingSection, setSavingSection] = useState(false);
+  const [editingSectionId, setEditingSectionId] = useState<string | null>(null);
+  const [sectionTitleDraft, setSectionTitleDraft] = useState("");
+  const [sectionDescriptionDraft, setSectionDescriptionDraft] = useState("");
+  const [savingSectionEdit, setSavingSectionEdit] = useState(false);
+  const [organizeSectionsMode, setOrganizeSectionsMode] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -373,15 +387,24 @@ export default function ListDetailPage() {
     }
   };
 
-  const handleReorderItems = async (fromIdx: number, toIdx: number) => {
+  const handleReorderItems = async (fromIdx: number, toIdx: number, groupItems?: ListItemWithContent[]) => {
     if (!list || fromIdx === toIdx) return;
 
     const previousItems = list.items;
-    const nextItems = [...list.items];
-    const [moved] = nextItems.splice(fromIdx, 1);
-    nextItems.splice(toIdx, 0, moved);
-
-    const normalizedItems = nextItems.map((item, position) => ({ ...item, position }));
+    const itemsToReorder = [...(groupItems || list.items)].sort((a, b) => a.position - b.position);
+    const [moved] = itemsToReorder.splice(fromIdx, 1);
+    itemsToReorder.splice(toIdx, 0, moved);
+    const reorderedIds = new Set(itemsToReorder.map((item) => item.id));
+    const mergedItems: ListItemWithContent[] = [];
+    let groupInserted = false;
+    for (const item of [...list.items].sort((a, b) => a.position - b.position)) {
+      if (!reorderedIds.has(item.id)) mergedItems.push(item);
+      else if (!groupInserted) {
+        mergedItems.push(...itemsToReorder);
+        groupInserted = true;
+      }
+    }
+    const normalizedItems = mergedItems.map((item, position) => ({ ...item, position }));
     setList({ ...list, items: normalizedItems });
 
     try {
@@ -392,6 +415,85 @@ export default function ListDetailPage() {
     } catch (error) {
       console.error("Error reordering items:", error);
       setList({ ...list, items: previousItems });
+    }
+  };
+
+  const handleCreateSection = async () => {
+    if (!list || !user || !newSectionTitle.trim()) return;
+    try {
+      setSavingSection(true);
+      const sections = list.sections || [];
+      const section = await createListSection(listId, user.id, newSectionTitle, newSectionDescription, sections.length);
+      setList({ ...list, sections: [...sections, section] });
+      setNewSectionTitle("");
+      setNewSectionDescription("");
+      setShowNewSectionForm(false);
+    } catch (error) {
+      console.error("Error creating list section:", error);
+      alert("Could not create this section. Please try again.");
+    } finally {
+      setSavingSection(false);
+    }
+  };
+
+  const handleSaveSection = async (section: ListSection) => {
+    if (!list || !sectionTitleDraft.trim()) return;
+    try {
+      setSavingSectionEdit(true);
+      await updateListSection(section.id, listId, sectionTitleDraft, sectionDescriptionDraft);
+      setList({ ...list, sections: list.sections.map((item) => item.id === section.id ? { ...item, title: sectionTitleDraft.trim(), description: sectionDescriptionDraft.trim() || null } : item) });
+      setEditingSectionId(null);
+    } catch (error) {
+      console.error("Error updating list section:", error);
+      alert("Could not update this section. Please try again.");
+    } finally {
+      setSavingSectionEdit(false);
+    }
+  };
+
+  const handleDeleteSection = async (section: ListSection) => {
+    if (!list || !window.confirm(`Delete “${section.title}”? Its titles will stay in the list.`)) return;
+    try {
+      await deleteListSection(section.id, listId);
+      setList({
+        ...list,
+        sections: list.sections.filter((item) => item.id !== section.id),
+        items: list.items.map((item) => item.section_id === section.id ? { ...item, section_id: null } : item),
+      });
+    } catch (error) {
+      console.error("Error deleting list section:", error);
+      alert("Could not delete this section. Please try again.");
+    }
+  };
+
+  const handleMoveSection = async (section: ListSection, direction: -1 | 1) => {
+    if (!list) return;
+    const sections = [...list.sections].sort((a, b) => a.position - b.position);
+    const index = sections.findIndex((item) => item.id === section.id);
+    const targetIndex = index + direction;
+    if (index < 0 || targetIndex < 0 || targetIndex >= sections.length) return;
+    [sections[index], sections[targetIndex]] = [sections[targetIndex], sections[index]];
+    const normalized = sections.map((item, position) => ({ ...item, position }));
+    const previousSections = list.sections;
+    setList({ ...list, sections: normalized });
+    try {
+      await reorderListSections(listId, normalized.map(({ id, position }) => ({ id, position })));
+    } catch (error) {
+      console.error("Error reordering list sections:", error);
+      setList({ ...list, sections: previousSections });
+    }
+  };
+
+  const handleMoveItemToSection = async (item: ListItemWithContent, sectionId: string | null) => {
+    if (!list || item.section_id === sectionId) return;
+    const previousItems = list.items;
+    setList({ ...list, items: list.items.map((entry) => entry.id === item.id ? { ...entry, section_id: sectionId } : entry) });
+    try {
+      await moveListItemToSection(item.id, listId, sectionId);
+    } catch (error) {
+      console.error("Error moving title to section:", error);
+      setList({ ...list, items: previousItems });
+      alert("Could not move this title. Please try again.");
     }
   };
 
@@ -493,9 +595,14 @@ export default function ListDetailPage() {
         privacy: "private",
       });
 
+      const sectionIdMap = new Map<string, string>();
+      for (const section of [...(list.sections || [])].sort((a, b) => a.position - b.position)) {
+        const clonedSection = await createListSection(clonedList.id, user.id, section.title, section.description, section.position);
+        sectionIdMap.set(section.id, clonedSection.id);
+      }
       const itemsInOrder = [...list.items].sort((a, b) => a.position - b.position);
       for (const item of itemsInOrder) {
-        await addItemToList(clonedList.id, item.content_id, item.content_type, user.id);
+        await addItemToList(clonedList.id, item.content_id, item.content_type, user.id, item.section_id ? sectionIdMap.get(item.section_id) : null);
       }
 
       router.push(`/lists/${clonedList.id}`);
@@ -660,6 +767,25 @@ export default function ListDetailPage() {
   const sortedItems = [...list.items].sort((a, b) => a.position - b.position);
   const visibleSortedItems = sortedItems.filter((item: any) => Boolean(item.content));
   const isRankedList = list.is_ranked;
+  const orderedSections = [...(list.sections || [])].sort((a, b) => a.position - b.position);
+  const sectionIds = new Set(orderedSections.map((section) => section.id));
+  const unsectionedItems = visibleSortedItems.filter((item) => !item.section_id || !sectionIds.has(item.section_id));
+  const sectionGroups: Array<{ section: ListSection | null; title?: string; items: ListItemWithContent[] }> = orderedSections.length
+    ? [
+        ...(unsectionedItems.length ? [{ section: null, title: "Other titles", items: unsectionedItems }] : []),
+        ...orderedSections.map((section) => ({ section, items: visibleSortedItems.filter((item) => item.section_id === section.id) })),
+      ]
+    : [{ section: null, items: visibleSortedItems }];
+  const displayRows: Array<
+    | { type: "heading"; key: string; section: ListSection | null; title: string; items: ListItemWithContent[] }
+    | { type: "item"; key: string; item: ListItemWithContent; items: ListItemWithContent[]; index: number }
+  > = [];
+  for (const group of sectionGroups) {
+    if (group.section || group.title) {
+      displayRows.push({ type: "heading", key: group.section?.id || group.title || "section-heading", section: group.section, title: group.section?.title || group.title || "", items: group.items });
+    }
+    group.items.forEach((item, index) => displayRows.push({ type: "item", key: item.id, item, items: group.items, index }));
+  }
 
   const handleShareList = async () => {
     if (typeof window === "undefined") return;
@@ -869,13 +995,34 @@ export default function ListDetailPage() {
 
         {/* Movie Items Section */}
         <div className="mt-4 sm:mt-6">
+          {canEdit && <div className="mb-4 flex items-center justify-between gap-3">
+            <h2 className="text-lg font-bold text-[#f5f0de]">Titles</h2>
+            <div className="flex items-center gap-2">
+              {orderedSections.length > 0 && <button type="button" aria-pressed={organizeSectionsMode} onClick={() => setOrganizeSectionsMode((current) => !current)} className={`px-2 py-2 text-xs font-semibold transition ${organizeSectionsMode ? "text-[#ffb36b]" : "text-white/55 hover:text-white"}`}>{organizeSectionsMode ? "Done" : "Move titles"}</button>}
+              <button type="button" onClick={() => setShowNewSectionForm((current) => !current)} className="inline-flex items-center gap-2 border border-white/15 px-3 py-2 text-xs font-semibold text-white/75 transition hover:border-[#ff7a1a]/50 hover:text-[#f5f0de]">
+                <Plus className="h-4 w-4" /> Add section
+              </button>
+            </div>
+          </div>}
+          {showNewSectionForm && canEdit && <form className="mb-6 space-y-3 border border-white/10 bg-white/[0.025] p-4" onSubmit={(event) => { event.preventDefault(); void handleCreateSection(); }}>
+            <label className="block text-xs font-semibold text-white/60">Section heading
+              <input autoFocus maxLength={100} value={newSectionTitle} onChange={(event) => setNewSectionTitle(event.target.value)} placeholder="e.g. Oscar nominees" className="mt-1.5 w-full border border-white/15 bg-[#111] px-3 py-2.5 text-sm text-[#f5f0de] outline-none focus:border-[#ff7a1a]" />
+            </label>
+            <label className="block text-xs font-semibold text-white/60">Description <span className="font-normal text-white/35">· optional</span>
+              <textarea maxLength={500} rows={2} value={newSectionDescription} onChange={(event) => setNewSectionDescription(event.target.value)} placeholder="Add a note about this section" className="mt-1.5 w-full resize-y border border-white/15 bg-[#111] px-3 py-2.5 text-sm text-[#f5f0de] outline-none focus:border-[#ff7a1a]" />
+            </label>
+            <div className="flex gap-2">
+              <button type="submit" disabled={!newSectionTitle.trim() || savingSection} className="inline-flex items-center gap-2 bg-[#ff7a1a] px-4 py-2 text-sm font-semibold text-black disabled:opacity-40">{savingSection ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />}Create section</button>
+              <button type="button" onClick={() => setShowNewSectionForm(false)} className="px-3 py-2 text-sm text-white/55 hover:text-white">Cancel</button>
+            </div>
+          </form>}
           {reorderMode && viewType === "list" && canEdit && (
             <div className="mb-2 flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.16em] text-white/40">
               <MoveRight className="h-3.5 w-3.5" />
               Use arrows or drag to reorder
             </div>
           )}
-          {sortedItems.length > 0 ? (
+          {displayRows.length > 0 ? (
             <div
               className={
                 viewType === "list"
@@ -883,7 +1030,48 @@ export default function ListDetailPage() {
                   : "grid grid-cols-3 gap-2.5 sm:grid-cols-3 sm:gap-4 md:grid-cols-4 lg:grid-cols-5"
               }
             >
-              {visibleSortedItems.map((item, idx) => {
+              {displayRows.map((row) => {
+                if (row.type === "heading") {
+                  const section = row.section;
+                  const sectionIndex = section ? orderedSections.findIndex((item) => item.id === section.id) : -1;
+                  if (section && editingSectionId === section.id) {
+                    return <section key={row.key} className="col-span-full border-t border-white/10 pt-4">
+                      <form className="space-y-3" onSubmit={(event) => { event.preventDefault(); void handleSaveSection(section); }}>
+                        <label className="block text-xs font-semibold text-white/60">Section heading
+                          <input autoFocus maxLength={100} value={sectionTitleDraft} onChange={(event) => setSectionTitleDraft(event.target.value)} className="mt-1.5 w-full border border-white/15 bg-[#111] px-3 py-2.5 text-sm text-[#f5f0de] outline-none focus:border-[#ff7a1a]" />
+                        </label>
+                        <label className="block text-xs font-semibold text-white/60">Description <span className="font-normal text-white/35">· optional</span>
+                          <textarea maxLength={500} rows={2} value={sectionDescriptionDraft} onChange={(event) => setSectionDescriptionDraft(event.target.value)} className="mt-1.5 w-full resize-y border border-white/15 bg-[#111] px-3 py-2.5 text-sm text-[#f5f0de] outline-none focus:border-[#ff7a1a]" />
+                        </label>
+                        <div className="flex gap-2">
+                          <button type="submit" disabled={!sectionTitleDraft.trim() || savingSectionEdit} className="bg-[#ff7a1a] px-4 py-2 text-sm font-semibold text-black disabled:opacity-40">{savingSectionEdit ? "Saving…" : "Save section"}</button>
+                          <button type="button" onClick={() => setEditingSectionId(null)} className="px-3 py-2 text-sm text-white/55 hover:text-white">Cancel</button>
+                        </div>
+                      </form>
+                    </section>;
+                  }
+                  return <section key={row.key} className="col-span-full border-t border-white/10 pt-4">
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="min-w-0">
+                        <h2 className="text-lg font-bold tracking-tight text-[#f5f0de]">{row.title}</h2>
+                        {section?.description && <p className="mt-1 max-w-2xl whitespace-pre-wrap text-sm leading-relaxed text-white/50">{section.description}</p>}
+                      </div>
+                      {section && canEdit && <div className="flex shrink-0 items-center gap-1">
+                        <Link href={`/lists/${listId}/add-items?section=${encodeURIComponent(section.id)}`} className="inline-flex items-center gap-1.5 border border-white/10 px-2.5 py-1.5 text-xs font-semibold text-white/70 transition hover:border-[#ff7a1a]/50 hover:text-[#f5f0de]"><Plus className="h-3.5 w-3.5" />Titles</Link>
+                        <button type="button" aria-label={`Move ${section.title} up`} disabled={sectionIndex <= 0} onClick={() => void handleMoveSection(section, -1)} className="p-1.5 text-white/45 hover:text-white disabled:opacity-25"><ChevronUp className="h-4 w-4" /></button>
+                        <button type="button" aria-label={`Move ${section.title} down`} disabled={sectionIndex === orderedSections.length - 1} onClick={() => void handleMoveSection(section, 1)} className="p-1.5 text-white/45 hover:text-white disabled:opacity-25"><ChevronDown className="h-4 w-4" /></button>
+                        <button type="button" aria-label={`Edit ${section.title}`} onClick={() => { setEditingSectionId(section.id); setSectionTitleDraft(section.title); setSectionDescriptionDraft(section.description || ""); }} className="p-1.5 text-white/45 hover:text-[#ffb36b]"><Edit2 className="h-4 w-4" /></button>
+                        <button type="button" aria-label={`Delete ${section.title}`} onClick={() => void handleDeleteSection(section)} className="p-1.5 text-white/45 hover:text-red-300"><Trash2 className="h-4 w-4" /></button>
+                      </div>}
+                    </div>
+                    {section && row.items.length === 0 && <div className="mt-3 flex flex-wrap items-center justify-between gap-3 border border-dashed border-white/10 px-4 py-5 text-sm text-white/45">
+                      <span>No titles in this section yet.</span>
+                      {canEdit && <Link href={`/lists/${listId}/add-items?section=${encodeURIComponent(section.id)}`} className="inline-flex items-center gap-1.5 font-semibold text-[#ffb36b] hover:text-[#ff7a1a]"><Plus className="h-4 w-4" />Add movies or shows</Link>}
+                    </div>}
+                  </section>;
+                }
+
+                const { item, items: groupItems, index: idx } = row;
                 const rank = item.position + 1;
                 // Get logs for this movie, most recent first
                 const posterSrc = item.content.poster_url || null;
@@ -893,7 +1081,7 @@ export default function ListDetailPage() {
                 const canReorder = reorderMode && canEdit && viewType === "list";
                 const canRemoveItem = editMode && canEdit;
                 const isFirst = idx === 0;
-                const isLast = idx === visibleSortedItems.length - 1;
+                const isLast = idx === groupItems.length - 1;
                 return (
                   <div
                     key={item.id}
@@ -917,7 +1105,7 @@ export default function ListDetailPage() {
                       e.preventDefault();
                       const fromIdx = Number(e.dataTransfer.getData("text/plain"));
                       if (fromIdx === idx) return;
-                      await handleReorderItems(fromIdx, idx);
+                      await handleReorderItems(fromIdx, idx, groupItems);
                     } : undefined}
                       >
                     {canReorder && (
@@ -927,7 +1115,7 @@ export default function ListDetailPage() {
                           type="button"
                           aria-label={`Move ${item.content.title} up`}
                           disabled={isFirst}
-                          onClick={() => void handleReorderItems(idx, idx - 1)}
+                          onClick={() => void handleReorderItems(idx, idx - 1, groupItems)}
                           className="inline-flex h-5 w-5 items-center justify-center rounded-full border border-white/10 bg-[#111111] text-white/55 transition hover:border-[#ff7a1a] hover:text-[#ffb36b] disabled:cursor-not-allowed disabled:opacity-30"
                         >
                           <ChevronUp className="h-3 w-3" />
@@ -936,7 +1124,7 @@ export default function ListDetailPage() {
                           type="button"
                           aria-label={`Move ${item.content.title} down`}
                           disabled={isLast}
-                          onClick={() => void handleReorderItems(idx, idx + 1)}
+                          onClick={() => void handleReorderItems(idx, idx + 1, groupItems)}
                           className="inline-flex h-5 w-5 items-center justify-center rounded-full border border-white/10 bg-[#111111] text-white/55 transition hover:border-[#ff7a1a] hover:text-[#ffb36b] disabled:cursor-not-allowed disabled:opacity-30"
                         >
                           <ChevronDown className="h-3 w-3" />
@@ -985,6 +1173,13 @@ export default function ListDetailPage() {
                         <p className="line-clamp-2 text-xs font-semibold leading-snug text-[#f5f0de] sm:text-sm">
                           {item.content.title}
                         </p>
+                        {organizeSectionsMode && canEdit && orderedSections.length > 0 && <label className="mt-1.5 flex min-w-0 items-center gap-2 text-[10px] font-semibold text-white/45 sm:text-xs">
+                          Section
+                          <select value={item.section_id || ""} onChange={(event) => void handleMoveItemToSection(item, event.target.value || null)} className="min-w-0 max-w-full border border-white/10 bg-[#111] px-2 py-1 text-[10px] text-white/75 outline-none focus:border-[#ff7a1a] sm:text-xs">
+                            <option value="">Other titles</option>
+                            {orderedSections.map((section) => <option key={section.id} value={section.id}>{section.title}</option>)}
+                          </select>
+                        </label>}
                         {viewType === "list" && (
                           <p className="mt-0.5 truncate text-[10px] font-medium text-white/55 sm:text-xs">
                             Added by <span className="font-medium">{item.added_by_user.name}</span>

@@ -226,10 +226,21 @@ export interface ListItem {
   content_type: "movie" | "tv";
   added_by_user_id: string;
   position: number; // Order in the list for ranked/regular lists
+  section_id?: string | null;
   added_at: string;
   watched_by: string[]; // Array of user IDs who watched this item
   poster_url_snapshot?: string | null;
   content_summary?: { title: string; poster_url: string | null; release_year?: string };
+}
+
+export interface ListSection {
+  id: string;
+  list_id: string;
+  title: string;
+  description: string | null;
+  position: number;
+  created_by_user_id: string | null;
+  created_at: string;
 }
 
 export interface ListCollaborator {
@@ -243,6 +254,7 @@ export interface ListCollaborator {
 
 // Extended types for display
 export interface ListWithItems extends List {
+  sections: ListSection[];
   items: ListItemWithContent[];
   collaborators: ListCollaboratorWithUser[];
   item_count: number;

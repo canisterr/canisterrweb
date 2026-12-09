@@ -8,7 +8,6 @@ import type { MovieLog, User } from "@/types";
 import { createClient } from "@/lib/supabase/client";
 import { readBrowserCacheEntry } from "@/lib/browser-cache";
 import { getBlurDataUrl } from "@/lib/performance";
-import { getCountryCode } from "@/lib/passport";
 import { scheduleHonoursRecalculation } from "@/lib/honours-client";
 import { usePosterAccent } from "@/hooks/usePosterAccent";
 import { getShowDetails } from "@/lib/tvmaze";
@@ -30,10 +29,6 @@ type CachedDetails = {
   rating?: number | null;
   popularity?: number | null;
   genres?: string[] | null;
-  country?: string | null;
-  countries?: string[] | null;
-  production_countries?: Array<{ name?: string | null }> | null;
-  origin_countries?: string[] | null;
   status?: string | null;
   network?: { name?: string } | null;
   networks?: string[] | null;
@@ -60,7 +55,6 @@ type WatchEntry = {
   posterUrl: string | null;
   releaseYear: number | null;
   genres: string[];
-  primaryCountry: string | null;
   directors: string[];
   creators: string[];
   actors: string[];
@@ -77,13 +71,6 @@ const SURFACE = {
   cream: "border-[#f5f0de] bg-[#f5f0de]",
 };
 type StatsTone = keyof typeof SURFACE;
-const regionNames = new Intl.DisplayNames(["en"], { type: "region" });
-
-function countryDisplayName(country: string): string {
-  if (country === "United States of America") return "United States";
-  return /^[a-z]{2}$/i.test(country) ? regionNames.of(country.toUpperCase()) || country : country;
-}
-
 function storyKey(log: MovieLog): string {
   return `${log.content_type}_${log.content_id}`;
 }
@@ -104,10 +91,6 @@ function compactStoryDetails(details: CachedDetails): CachedDetails {
     rating: details.rating,
     popularity: details.popularity,
     genres: details.genres,
-    country: details.country,
-    countries: details.countries,
-    production_countries: details.production_countries,
-    origin_countries: details.origin_countries,
     status: details.status,
     network: details.network,
     networks: details.networks,
@@ -146,8 +129,6 @@ function mostWatchedStoryKey(logs: MovieLog[]): string | undefined {
 function getWatchEntry(log: MovieLog, details: CachedDetails | null): WatchEntry {
   const releaseDate = details?.release_date || details?.premiered || "";
   const year = Number.parseInt(releaseDate.slice(0, 4), 10);
-  const primaryCountry = details?.country || details?.countries?.[0] ||
-    details?.production_countries?.[0]?.name || details?.origin_countries?.[0] || null;
   const directorNames = [details?.director, ...(details?.crew_details || []).filter((person) => person.job === "Director").map((person) => person.name)]
     .filter((name): name is string => typeof name === "string" && name.trim().length > 0);
   const creatorNames = [
@@ -161,7 +142,6 @@ function getWatchEntry(log: MovieLog, details: CachedDetails | null): WatchEntry
     posterUrl: log.content_summary?.poster_url || log.poster_url_snapshot || details?.poster_url || null,
     releaseYear: Number.isFinite(year) && year > 1880 ? year : null,
     genres: Array.isArray(details?.genres) ? details.genres.filter((genre): genre is string => typeof genre === "string" && genre.length > 0) : [],
-    primaryCountry: primaryCountry ? countryDisplayName(primaryCountry) : null,
     directors: Array.from(new Set(directorNames)),
     creators: Array.from(new Set(creatorNames)),
     actors: Array.from(new Set(actorNames.filter((name) => typeof name === "string" && name.trim().length > 0).slice(0, 5))),
@@ -171,26 +151,41 @@ function getWatchEntry(log: MovieLog, details: CachedDetails | null): WatchEntry
   };
 }
 
-function topThree(counts: Map<string, number>): Array<[string, number]> {
-  return [...counts.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, 3);
+function topFive(counts: Map<string, number>): Array<[string, number]> {
+  return [...counts.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, 5);
 }
 
-function TopPeopleCard({ title, items, faces, empty, tone }: { title: string; items: Array<[string, number]>; faces: Map<string, string>; empty: string; tone: StatsTone }) {
+function TopPeopleRail({ title, items, faces, empty, tone, className = "", variant = "portrait" }: { title: string; items: Array<[string, number]>; faces: Map<string, string>; empty: string; tone: StatsTone; className?: string; variant?: "portrait" | "showcase" | "showcase-small" }) {
   const isCream = tone === "cream";
+  const isShowcase = variant !== "portrait";
+  const isSmallShowcase = variant === "showcase-small";
+  const shellClass = isShowcase ? "" : `${CARD} ${SURFACE[tone]} p-3 sm:p-4`;
   return (
-    <div className={`${CARD} ${SURFACE[tone]} min-h-44 p-2 text-center sm:min-h-72 sm:p-6 lg:min-h-80`}>
-      <h3 className={`text-[10px] font-black uppercase tracking-[0.22em] ${isCream ? "text-[#c45b2a]" : "text-[#d46b35]"}`}>{title}</h3>
-      {items.length > 0 ? <div className="mt-4 flex justify-center sm:mt-6">
-        {items.map(([name, count]) => <div key={name} className="flex w-1/3 min-w-0 flex-col items-center gap-1.5 px-0.5 sm:gap-2 sm:px-2">
-          <span className="relative flex aspect-[2/3] w-12 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-white/10 bg-[#29211e] text-sm font-black text-[#ff9b52] sm:w-16 sm:text-lg lg:w-20">
-            {faces.get(name) ? <Image src={faces.get(name)!} alt="" fill sizes="(max-width: 639px) 48px, (max-width: 1023px) 64px, 80px" className="object-cover" /> : name.slice(0, 1).toUpperCase()}
-          </span>
-          <span title={name} className={`flex min-h-8 min-w-0 items-center justify-center text-[9px] font-bold leading-tight sm:min-h-10 sm:text-sm sm:leading-snug ${isCream ? "text-[#0e0d0b]" : "text-[#f5f0de]"}`}>
-            <span className="line-clamp-2 break-words">{name}</span>
-          </span>
-          <span className={`text-[11px] ${isCream ? "text-[#0e0d0b]/55" : "text-[#f5f0de]/45"}`}>{count}</span>
-        </div>)}
-      </div> : <p className={`mt-5 text-sm leading-6 ${isCream ? "text-[#0e0d0b]/55" : "text-white/40"}`}>{empty}</p>}
+    <div className={`${shellClass} ${className}`}>
+      <div className="flex items-center justify-between gap-3">
+        <h3 className={isShowcase ? "text-lg font-bold tracking-tight text-[#f5f0de] sm:text-xl" : `text-xs font-black uppercase tracking-[0.18em] sm:text-sm ${isCream ? "text-[#c45b2a]" : "text-[#d46b35]"}`}>{title}</h3>
+        <span className={`text-[10px] font-semibold uppercase tracking-[0.12em] ${isCream ? "text-[#0e0d0b]/45" : "text-white/35"}`}>Top 5</span>
+      </div>
+      {items.length > 0 ? <div className="-mx-1 mt-3 flex snap-x snap-mandatory gap-3 overflow-x-auto px-1 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:gap-4">
+        {items.map(([name, count], index) => isShowcase ? (
+          <div key={name} className={`relative aspect-square shrink-0 snap-start overflow-hidden border border-white/10 bg-[#29211e] ${isSmallShowcase ? "w-[22%] rounded-lg sm:w-[16%] lg:w-[11%]" : "w-[28%] rounded-xl sm:w-[20%] lg:w-[14%]"}`}>
+            {faces.get(name) ? <Image src={faces.get(name)!} alt={`${name} portrait`} fill sizes={isSmallShowcase ? "(max-width: 639px) 22vw, (max-width: 1023px) 16vw, 11vw" : "(max-width: 639px) 28vw, (max-width: 1023px) 20vw, 14vw"} className="object-cover" /> : <span className={`absolute inset-0 flex items-center justify-center font-black text-[#ff9b52] ${isSmallShowcase ? "text-2xl" : "text-3xl"}`}>{name.slice(0, 1).toUpperCase()}</span>}
+            <span className="absolute inset-0 bg-gradient-to-t from-black/85 via-transparent to-black/20" />
+            <span className={`absolute font-black text-white drop-shadow ${isSmallShowcase ? "left-2 top-1.5 text-sm sm:text-base" : "left-3 top-2 text-xl sm:text-2xl"}`}>#{index + 1}</span>
+            <span className={`absolute font-bold text-white drop-shadow ${isSmallShowcase ? "right-2 top-2 text-[10px] sm:text-xs" : "right-3 top-3 text-sm sm:text-base"}`}>{count}×</span>
+            <span title={name} className={`absolute line-clamp-2 font-bold leading-tight text-white drop-shadow ${isSmallShowcase ? "inset-x-2 bottom-2 text-xs sm:text-sm" : "inset-x-3 bottom-3 text-base sm:text-lg"}`}>{name}</span>
+          </div>
+        ) : (
+          <div key={name} className="w-[30%] shrink-0 snap-start sm:w-[20%] lg:w-[15%]">
+            <div className="relative aspect-[2/3] overflow-hidden border border-white/10 bg-[#29211e]">
+              {faces.get(name) ? <Image src={faces.get(name)!} alt={`${name} portrait`} fill sizes="(max-width: 639px) 30vw, (max-width: 1023px) 20vw, 15vw" className="object-contain" /> : <span className="absolute inset-0 flex items-center justify-center text-4xl font-black text-[#ff9b52]">{name.slice(0, 1).toUpperCase()}</span>}
+              <span className="absolute left-2 top-2 bg-black/65 px-1.5 py-0.5 text-xs font-black text-white">#{index + 1}</span>
+            </div>
+            <p title={name} className="mt-2 line-clamp-2 min-h-9 text-sm font-bold leading-tight text-[#f5f0de]">{name}</p>
+            <p className="mt-1 text-xs text-white/45">{count} {count === 1 ? "title" : "titles"}</p>
+          </div>
+        ))}
+      </div> : <p className={`mt-3 py-4 text-sm leading-6 ${isCream ? "text-[#0e0d0b]/55" : "text-white/40"}`}>{empty}</p>}
     </div>
   );
 }
@@ -263,18 +258,20 @@ function RewatchedTitlesModal({ titles, onClose }: { titles: Array<{ entry: Watc
     return () => { document.body.style.overflow = previousOverflow; window.removeEventListener("keydown", onEscape); };
   }, [onClose]);
 
-  return <div className="fixed inset-0 z-[90] flex items-end justify-center bg-black/80 p-3 backdrop-blur-sm sm:items-center" role="presentation">
+  return <div className="fixed inset-0 z-[90] flex items-end justify-center bg-black/75 p-3 sm:items-center sm:p-5" role="presentation">
     <button type="button" className="absolute inset-0" onClick={onClose} aria-label="Close rewatched titles" />
-    <section role="dialog" aria-modal="true" aria-labelledby="rewatched-titles-title" className="relative flex max-h-[85dvh] w-full max-w-xl flex-col overflow-hidden rounded-2xl border border-white/15 bg-[#141414] text-[#f5f0de] shadow-2xl">
-      <div className="flex shrink-0 items-center justify-between border-b border-white/10 p-5">
-        <div><h3 id="rewatched-titles-title" className="text-xl font-black">Rewatched titles</h3><p className="mt-1 text-xs text-white/45">{titles.length} {titles.length === 1 ? "title" : "titles"} watched more than once</p></div>
-        <button type="button" onClick={onClose} aria-label="Close rewatched titles" className="rounded-full p-2 text-white/60 hover:bg-white/10 hover:text-white"><X size={20} /></button>
+    <section role="dialog" aria-modal="true" aria-labelledby="rewatched-titles-title" className="relative flex max-h-[85dvh] w-full max-w-lg flex-col overflow-hidden rounded-2xl border border-white/10 bg-[#10100f] text-[#f5f0de] shadow-[0_24px_80px_rgba(0,0,0,.55)]">
+      <div className="flex shrink-0 items-center justify-between gap-4 border-b border-white/10 px-5 py-5 sm:px-6">
+        <div><h3 id="rewatched-titles-title" className="font-serif text-2xl font-semibold tracking-tight sm:text-3xl">Rewatched titles</h3><p className="mt-1.5 text-xs text-white/45">{titles.length} {titles.length === 1 ? "title watched" : "titles watched"} more than once</p></div>
+        <button type="button" onClick={onClose} aria-label="Close rewatched titles" className="flex h-9 w-9 shrink-0 items-center justify-center border border-white/10 text-white/50 transition hover:border-white/25 hover:text-white"><X size={18} /></button>
       </div>
-      <div className="min-h-0 overflow-y-auto p-3 sm:p-5">
-        {titles.length ? titles.map(({ entry, count }) => <Link key={storyKey(entry.log)} href={`/${entry.log.content_type === "tv" ? "tv" : "movie"}/${entry.log.content_id}`} prefetch={false} className="flex items-center gap-4 border-b border-white/10 p-2 last:border-0 hover:bg-white/5">
-          <span className="relative h-20 w-14 shrink-0 overflow-hidden rounded bg-white/5">{entry.posterUrl ? <Image src={entry.posterUrl} alt="" fill sizes="56px" className="object-cover" /> : null}</span>
-          <span className="min-w-0 flex-1"><span className="block truncate text-sm font-bold">{entry.title || `Title ${entry.log.content_id}`}</span><span className="mt-1 block text-xs text-white/45">{count} watches</span></span>
-        </Link>) : <p className="p-6 text-center text-sm text-white/50">No titles rewatched yet.</p>}
+      <div className="min-h-0 overflow-y-auto p-3 sm:p-4">
+        {titles.length ? <div className="grid grid-cols-4 gap-2 sm:gap-3">
+          {titles.map(({ entry, count }) => <Link key={storyKey(entry.log)} href={`/${entry.log.content_type === "tv" ? "tv" : "movie"}/${entry.log.content_id}`} prefetch={false} aria-label={`${entry.title || "Untitled"}, watched ${count} times`} className="group relative aspect-[2/3] overflow-hidden border border-white/10 bg-white/[0.03]">
+            {entry.posterUrl ? <Image src={entry.posterUrl} alt="" fill sizes="(max-width: 639px) 24vw, 120px" className="object-cover transition duration-300 group-hover:scale-[1.04]" /> : <span className="absolute inset-0 bg-[#1a1917]" />}
+            <span className="absolute left-2 top-2 text-sm font-black leading-none text-white drop-shadow-[0_2px_4px_rgba(0,0,0,0.95)] sm:left-2.5 sm:top-2.5 sm:text-base">×{count}</span>
+          </Link>)}
+        </div> : <div className="flex flex-col items-center px-6 py-12 text-center"><p className="font-serif text-lg">No repeat viewings yet</p><p className="mt-2 text-sm text-white/45">Titles you watch again will appear here.</p></div>}
       </div>
     </section>
   </div>;
@@ -289,24 +286,31 @@ function MonthlyRankingModal({ months, onClose }: { months: Array<{ key: string;
     return () => { document.body.style.overflow = previousOverflow; window.removeEventListener("keydown", onEscape); };
   }, [onClose]);
 
-  return <div className="fixed inset-0 z-[90] flex items-end justify-center bg-black/80 p-3 backdrop-blur-sm sm:items-center" role="presentation">
+  return <div className="fixed inset-0 z-[90] flex items-end justify-center bg-black/75 p-3 sm:items-center sm:p-5" role="presentation">
     <button type="button" className="absolute inset-0" onClick={onClose} aria-label="Close monthly rankings" />
-    <section role="dialog" aria-modal="true" aria-labelledby="monthly-rankings-title" className="relative flex max-h-[85dvh] w-full max-w-xl flex-col overflow-hidden rounded-2xl border border-white/15 bg-[#141414] text-[#f5f0de] shadow-2xl">
-      <div className="flex shrink-0 items-center justify-between border-b border-white/10 p-5">
-        <div><h3 id="monthly-rankings-title" className="text-xl font-black">Monthly title rankings</h3><p className="mt-1 text-xs text-white/45">Unique titles watched in each month</p></div>
-        <button type="button" onClick={onClose} aria-label="Close monthly rankings" className="rounded-full p-2 text-white/60 hover:bg-white/10 hover:text-white"><X size={20} /></button>
+    <section role="dialog" aria-modal="true" aria-labelledby="monthly-rankings-title" className="relative flex max-h-[85dvh] w-full max-w-lg flex-col overflow-hidden rounded-2xl border border-white/10 bg-[#10100f] text-[#f5f0de] shadow-[0_24px_80px_rgba(0,0,0,.55)]">
+      <div className="flex shrink-0 items-start justify-between gap-4 border-b border-white/10 px-5 py-5 sm:px-6">
+        <div>
+          <h3 id="monthly-rankings-title" className="font-serif text-2xl font-semibold tracking-tight sm:text-3xl">Monthly rankings</h3>
+        </div>
+        <button type="button" onClick={onClose} aria-label="Close monthly rankings" className="flex h-9 w-9 shrink-0 items-center justify-center border border-white/10 text-white/50 transition hover:border-white/25 hover:text-white"><X size={18} /></button>
       </div>
-      <div className="min-h-0 overflow-y-auto p-3 sm:p-5">
-        {months.length ? <ol className="divide-y divide-white/10">
+      <div className="min-h-0 overflow-y-auto px-3 py-3 sm:px-4 sm:py-4">
+        {months.length ? <ol className="space-y-1">
           {months.map((month, index) => <li key={month.key}>
-            <Link href={`/logs?month=${month.key}`} className="group flex cursor-pointer items-center gap-4 rounded-lg px-3 py-4 transition hover:bg-white/[0.07] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#ff9b52]">
-            <span className="w-10 shrink-0 text-lg font-black text-[#ff9b52]">#{index + 1}</span>
-            <span className="min-w-0 flex-1 text-sm font-semibold transition group-hover:text-[#ffb36b]">{month.label}</span>
-            <span className="shrink-0 text-sm font-bold">{month.count} {month.count === 1 ? "title" : "titles"}</span>
-            <ChevronRight aria-hidden="true" className="h-4 w-4 shrink-0 text-white/35 transition group-hover:translate-x-0.5 group-hover:text-[#ffb36b]" />
+            <Link href={`/logs?month=${month.key}`} className="group grid grid-cols-[2rem_minmax(0,1fr)_auto_1rem] items-center gap-3 px-3 py-3 transition hover:bg-white/[0.035] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#ff9b52] sm:gap-4 sm:px-4 sm:py-3.5">
+            <span className={`font-mono text-xs font-semibold tabular-nums ${index === 0 ? "text-[#ff9b52]" : "text-white/30"}`}>{String(index + 1).padStart(2, "0")}</span>
+            <span className="min-w-0">
+              <span className="block truncate font-serif text-base font-medium tracking-wide text-[#f5f0de] transition group-hover:text-[#ffb36b] sm:text-lg">{month.label}</span>
+              <span className="mt-2 block h-[2px] overflow-hidden bg-white/[0.08]">
+                <span className={`block h-full ${index === 0 ? "bg-[#ff7a1a]" : "bg-[#ff7a1a]/55"}`} style={{ width: `${months[0]?.count ? (month.count / months[0].count) * 100 : 0}%` }} />
+              </span>
+            </span>
+            <span className="text-right"><span className="block text-sm font-semibold tabular-nums">{month.count}</span><span className="block text-[9px] uppercase tracking-[0.14em] text-white/35">{month.count === 1 ? "title" : "titles"}</span></span>
+            <ChevronRight aria-hidden="true" className="h-4 w-4 text-white/25 transition group-hover:translate-x-0.5 group-hover:text-[#ffb36b]" />
             </Link>
           </li>)}
-        </ol> : <p className="p-6 text-center text-sm text-white/50">Monthly rankings will appear after you log a title.</p>}
+        </ol> : <p className="p-8 text-center text-sm text-white/50">Monthly rankings will appear after you log a title.</p>}
       </div>
     </section>
   </div>;
@@ -445,16 +449,9 @@ export default function HomeStatsBento({ user, logs }: { user: User; logs: Movie
     }
   }
   const rankedGenres = [...genreCounts.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
-  const topGenres = rankedGenres.slice(0, 5);
+  const topGenres = rankedGenres.slice(0, 4);
   const genreTotal = rankedGenres.reduce((sum, [, count]) => sum + count, 0);
   const uniqueEntries = new Map(entries.map((entry) => [storyKey(entry.log), entry]));
-  const countryEntries = [...uniqueEntries.values()].filter((entry) => entry.primaryCountry);
-  const countryCounts = new Map<string, number>();
-  for (const entry of countryEntries) {
-    const country = entry.primaryCountry!;
-    countryCounts.set(country, (countryCounts.get(country) || 0) + 1);
-  }
-  const topCountries = topThree(countryCounts);
   const directorCounts = new Map<string, number>();
   const actorCounts = new Map<string, number>();
   const directorFaces = new Map<string, string>();
@@ -525,70 +522,45 @@ export default function HomeStatsBento({ user, logs }: { user: User; logs: Movie
         </div>
         <RatingDistribution logs={watchedLogs} />
 
-        <div className="contents">
-          <div className={`${CARD} ${SURFACE.orange} col-span-2 row-span-2 flex min-h-56 flex-col p-3 sm:min-h-64 sm:p-7`}>
-            <h3 className="text-sm font-black tracking-tight text-[#0e0d0b] sm:text-lg">Top genres</h3>
-              <div className="mt-5 flex flex-1 flex-col justify-center gap-3 sm:gap-4" aria-label="Top genres bar graph">
+        <div className="col-span-3 grid grid-cols-3 items-stretch gap-2 sm:gap-4">
+          <div className={`${CARD} ${SURFACE.orange} col-span-2 flex min-h-40 flex-col p-3 sm:min-h-48 sm:p-4`}>
+            <h3 className="text-base font-black tracking-tight text-[#0e0d0b] sm:text-lg">Top genres</h3>
+              <div className="mt-3 grid flex-1 grid-cols-4 items-end gap-2 sm:mt-4 sm:gap-4" aria-label="Top genres by share">
                 {topGenres.length ? topGenres.map(([genre, count], index) => {
                   const percentage = Math.round(count / genreTotal * 100);
                   const maxPercentage = (topGenres[0][1] / genreTotal) * 100;
-                  return <div key={genre} className="grid grid-cols-[minmax(0,7rem)_minmax(0,1fr)_2.75rem] items-center gap-2 sm:grid-cols-[minmax(0,10rem)_minmax(0,1fr)_3.5rem] sm:gap-4">
-                    <span className={`truncate font-bold leading-tight ${index === 0 ? "text-base text-[#0e0d0b] sm:text-xl" : "text-sm text-[#0e0d0b]/85 sm:text-lg"}`}>{genre}</span>
-                    <span className="block h-3 overflow-hidden rounded-sm bg-black/15 sm:h-4" aria-hidden="true">
-                      <span className={`block h-full rounded-sm ${index === 0 ? "bg-[#0e0d0b]" : "bg-[#0e0d0b]/75"}`} style={{ width: `${(percentage / maxPercentage) * 100}%` }} />
-                    </span>
-                    <span className={`text-right tabular-nums ${index === 0 ? "text-base font-black text-[#0e0d0b] sm:text-xl" : "text-sm font-bold text-[#0e0d0b]/85 sm:text-lg"}`}>{percentage}%</span>
+                  return <div key={genre} className="flex min-w-0 flex-col items-center justify-end gap-1.5">
+                    <span className={`text-xs font-black tabular-nums sm:text-base ${index === 0 ? "text-[#0e0d0b]" : "text-[#0e0d0b]/70"}`}>{percentage}%</span>
+                    <div className="flex h-16 w-full items-end justify-center border-b border-black/20 bg-black/[0.06] sm:h-20" aria-hidden="true">
+                      <span className={`block w-2/3 min-w-2 transition-[height] ${index === 0 ? "bg-[#0e0d0b]" : "bg-[#0e0d0b]/65"}`} style={{ height: `${(percentage / maxPercentage) * 100}%` }} />
+                    </div>
+                    <span className="w-full truncate text-center text-[11px] font-bold text-[#0e0d0b] sm:text-sm">{genre}</span>
                   </div>;
-                }) : <p className="text-sm font-medium text-[#0e0d0b]/60">{detailsLoading ? "Reading your title details…" : watchedLogs.length ? "Genre details aren't available for this title." : "Genre stats will appear after you log a title."}</p>}
+                }) : <p className="col-span-5 py-8 text-sm font-medium text-[#0e0d0b]/60">{detailsLoading ? "Reading your title details…" : watchedLogs.length ? "Genre details aren't available for this title." : "Genre stats will appear after you log a title."}</p>}
               </div>
           </div>
-          <div className="contents">
-            <button type="button" onClick={() => setShowMonthlyRankings(true)} className={`${CARD} ${SURFACE.charcoal} flex min-h-32 flex-col items-center justify-center p-2 text-center transition hover:border-[#c45b2a]/60 focus-visible:outline-2 focus-visible:outline-[#c45b2a] sm:p-4`} aria-label="View monthly title rankings">
-              <p className="text-[9px] font-black uppercase tracking-[0.14em] text-[#f5f0de]/55 sm:text-[10px] sm:tracking-[0.18em]">Monthly Average</p>
-              <p className="mt-3 text-2xl font-black leading-none tracking-normal text-[#f5f0de] sm:text-3xl">{monthlyAverage}</p>
-              <p className="mt-2 text-[10px] text-[#f5f0de]/45 sm:text-xs">Titles watched per month</p>
-            </button>
-            <button type="button" onClick={() => setShowRewatchedTitles(true)} className={`${CARD} ${SURFACE.cream} flex min-h-32 flex-col items-center justify-center gap-3 p-2 text-center transition hover:brightness-95 focus-visible:outline-2 focus-visible:outline-[#c45b2a] sm:gap-4 sm:p-4`} aria-label="View rewatched titles">
-              <p className="text-[9px] font-black uppercase tracking-[0.14em] text-[#0e0d0b]/60 sm:text-[10px] sm:tracking-[0.18em]">Rewatches</p>
-              <p className="text-xl font-black leading-none tracking-normal text-[#0e0d0b] sm:text-3xl">{rewatchCount}</p>
-            </button>
-          </div>
-        </div>
-
-        <div className="contents">
-          <Link href={mostWatchedTitle ? `/${mostWatchedTitle.entry.log.content_type === "tv" ? "tv" : "movie"}/${mostWatchedTitle.entry.log.content_id}` : "/logs"} aria-label={mostWatchedTitle ? `Open ${mostWatchedTitle.entry.title || "most watched title"}` : "Log your first title"} className={`${CARD} border-0 flex min-h-52 flex-col items-center px-2 pt-4 text-center transition focus-visible:outline-2 focus-visible:outline-[#ff7a1a] sm:min-h-72 sm:pt-5`} style={{ backgroundColor: mostWatchedPosterAccent.background }}>
+          <Link href={mostWatchedTitle ? `/${mostWatchedTitle.entry.log.content_type === "tv" ? "tv" : "movie"}/${mostWatchedTitle.entry.log.content_id}` : "/logs"} aria-label={mostWatchedTitle ? `Open ${mostWatchedTitle.entry.title || "most watched title"}` : "Log your first title"} className={`${CARD} border-0 row-span-2 flex min-h-56 flex-col items-center px-2 pt-4 text-center transition focus-visible:outline-2 focus-visible:outline-[#ff7a1a] sm:min-h-72 sm:pt-5`} style={{ backgroundColor: mostWatchedPosterAccent.background }}>
             {mostWatchedTitle?.entry.posterUrl ? <Image src={mostWatchedTitle.entry.posterUrl} alt="" fill sizes="(max-width: 639px) 33vw, 260px" className="object-cover" placeholder="blur" blurDataURL={getBlurDataUrl()} /> : <span className="absolute inset-0 flex items-center justify-center text-[10px] text-white/60">{mostWatchedTitle ? "No poster" : "No title logged yet"}</span>}
             <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-black/75 via-transparent to-black/85" />
             <div className="relative z-10 flex h-full w-full flex-col items-center pb-3">
               <p className="text-[9px] font-black uppercase tracking-[0.16em] text-white sm:text-[10px]">Most watched title</p>
             </div>
           </Link>
-          <Link href="/passport" className={`${CARD} ${SURFACE.charcoal} group col-span-2 flex min-h-48 flex-col items-center justify-center p-2 text-center transition hover:border-[#c45b2a]/60 focus-visible:outline-2 focus-visible:outline-[#c45b2a] sm:p-6 lg:min-h-0`}>
-            <h3 className="text-lg font-black leading-tight tracking-[-0.04em] text-[#f5f0de] sm:text-2xl">Most watched countries</h3>
-            <p className="mt-1 text-[10px] font-black uppercase tracking-[0.18em] text-[#d46b35] sm:text-xs">Explore your Cine Passport →</p>
-              <div className="mt-4 flex w-full max-w-xl justify-center sm:mt-6">
-                {topCountries.map(([country, count]) => {
-                  const countryCode = getCountryCode(country);
-                  return (
-                    <div key={country} className="flex w-1/3 min-w-0 flex-col items-center justify-center gap-2 px-1 sm:gap-3 sm:px-2">
-                      {countryCode ? (
-                        <span className="relative size-14 overflow-hidden rounded-full border border-white/15 shadow-lg sm:size-24 lg:size-28">
-                          <Image src={`https://flagcdn.com/w160/${countryCode.toLowerCase()}.png`} alt={`${country} flag`} fill sizes="(max-width: 639px) 56px, (max-width: 1023px) 96px, 112px" className="object-cover" />
-                        </span>
-                      ) : <span className="flex size-14 items-center justify-center rounded-full bg-white/10 px-1 text-center text-xs font-bold text-white sm:size-24">{country}</span>}
-                      <p className="text-sm font-semibold text-[#f5f0de]/75 sm:text-base">{count} {count === 1 ? "title" : "titles"}</p>
-                    </div>
-                  );
-                })}
-                {topCountries.length === 0 && <p className="py-8 text-sm text-[#f5f0de]/45">{detailsLoading ? "Reading production countries…" : watchedLogs.length ? "Country details aren't available for this title." : "Country stats will appear when your title details are available."}</p>}
-              </div>
-          </Link>
+          <div className="col-span-2 grid grid-cols-2 gap-2 sm:gap-4">
+            <button type="button" onClick={() => setShowMonthlyRankings(true)} className={`${CARD} ${SURFACE.charcoal} flex min-h-24 flex-col items-center justify-center p-2 text-center transition hover:border-[#c45b2a]/60 focus-visible:outline-2 focus-visible:outline-[#c45b2a] sm:min-h-24 sm:p-3`} aria-label="View monthly title rankings">
+              <p className="text-[9px] font-black uppercase tracking-[0.14em] text-[#f5f0de]/55 sm:text-[10px] sm:tracking-[0.18em]">Monthly Average</p>
+              <p className="mt-3 text-2xl font-black leading-none tracking-normal text-[#f5f0de] sm:text-3xl">{monthlyAverage}</p>
+            </button>
+            <button type="button" onClick={() => setShowRewatchedTitles(true)} className={`${CARD} ${SURFACE.charcoal} flex min-h-24 flex-col items-center justify-center gap-2 p-2 text-center transition hover:border-[#c45b2a]/60 focus-visible:outline-2 focus-visible:outline-[#c45b2a] sm:min-h-24 sm:gap-2 sm:p-3`} aria-label="View rewatched titles">
+              <p className="text-[9px] font-black uppercase tracking-[0.14em] text-[#f5f0de]/55 sm:text-[10px] sm:tracking-[0.18em]">Rewatches</p>
+              <p className="text-xl font-black leading-none tracking-normal text-[#f5f0de] sm:text-3xl">{rewatchCount}</p>
+            </button>
+          </div>
         </div>
 
-        <div className="col-span-3 grid grid-cols-2 gap-2 sm:gap-4">
-          <TopPeopleCard title="Top directors" items={topThree(directorCounts)} faces={directorFaces} empty={detailsLoading ? "Reading your title credits…" : watchedLogs.length ? "Director credits aren't available for this title." : "Director stats will appear when credits are available."} tone="carbon" />
-          <TopPeopleCard title="Top actors" items={topThree(actorCounts)} faces={actorFaces} empty={detailsLoading ? "Reading your title credits…" : watchedLogs.length ? "Cast credits aren't available for this title." : "Actor stats will appear when credits are available."} tone="charcoal" />
-        </div>
+        <TopPeopleRail title="Top actors" items={topFive(actorCounts)} faces={actorFaces} empty={detailsLoading ? "Reading your title credits…" : watchedLogs.length ? "Cast credits aren't available for your titles." : "Actor stats will appear when you log titles."} tone="charcoal" className="col-span-3" variant="showcase" />
+        <TopPeopleRail title="Top directors" items={topFive(directorCounts)} faces={directorFaces} empty={detailsLoading ? "Reading your title credits…" : watchedLogs.length ? "Director credits aren't available for your titles." : "Director stats will appear when you log titles."} tone="charcoal" className="col-span-3" variant="showcase-small" />
+
       </div>
       <p className="mt-4 text-center text-xs leading-relaxed text-white/45">
         Stats show unique titles only; rewatches excluded. See your{" "}

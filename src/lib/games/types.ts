@@ -94,7 +94,7 @@ export function classifyGameTitle(title: Pick<GameTitle, "originalLanguage" | "p
 }
 
 export function normalizeGameAnswer(value: string): string {
-  return value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/&/g, " and ").replace(/[^a-z0-9]+/g, " ").trim();
+  return value.normalize("NFD").replace(/([\p{Script=Latin}])\p{M}+/gu, "$1").toLowerCase().replace(/&/g, " and ").replace(/[^\p{L}\p{M}\p{N}]+/gu, " ").trim();
 }
 
 export function matchesGameAnswer(guess: string, accepted: string[]): boolean {

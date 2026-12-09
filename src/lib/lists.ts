@@ -1,5 +1,5 @@
 import { createClient } from "@/lib/supabase/client";
-import { List, ListItem, ListCollaborator, ListWithItems, ListItemWithContent, ListCollaboratorWithUser, User, Content } from "@/types";
+import { List, ListItem, ListCollaborator, ListSection, ListWithItems, ListItemWithContent, ListCollaboratorWithUser, User, Content } from "@/types";
 import { getMovieDetails } from "./tmdb";
 import { getShowDetails } from "./tvmaze";
 import { normalizeListIdParam } from "./list-ids";
@@ -144,15 +144,18 @@ export async function getListWithDetails(listId: string, allUsers?: Record<strin
     const safeListId = normalizeListIdParam(listId);
     if (!safeListId) return null;
     const supabase = createClient();
-    const [listResult, itemsResult, collaboratorsResult, authResult] = await Promise.all([
+    const [listResult, itemsResult, collaboratorsResult, sectionsResult, authResult] = await Promise.all([
       supabase.from("lists").select("*").eq("id", safeListId).maybeSingle(),
       supabase.from("list_items").select("*").eq("list_id", safeListId).order("position"),
       supabase.from("list_collaborators").select("*").eq("list_id", safeListId),
+      supabase.from("list_sections").select("*").eq("list_id", safeListId).order("position"),
       supabase.auth.getUser(),
     ]);
     if (listResult.error) throw listResult.error;
     if (itemsResult.error) throw itemsResult.error;
     if (collaboratorsResult.error) throw collaboratorsResult.error;
+    // Existing databases may not have the optional sections migration yet.
+    const sectionRows = sectionsResult.error ? [] : sectionsResult.data || [];
     const list = listResult.data as unknown as List | null;
     if (!list) return null;
 
@@ -229,6 +232,7 @@ export async function getListWithDetails(listId: string, allUsers?: Record<strin
 
     return {
       ...list,
+      sections: (sectionRows as unknown as ListSection[]).sort((a, b) => a.position - b.position),
       items: enrichedItems,
       collaborators: enrichedCollaborators,
       item_count: enrichedItems.length,
@@ -247,7 +251,8 @@ export async function addItemToList(
   listId: string,
   contentId: number,
   contentType: "movie" | "tv",
-  userId: string
+  userId: string,
+  sectionId?: string | null
 ): Promise<ListItem> {
   const currentUserId = userId;
   const supabase = createClient();
@@ -258,6 +263,11 @@ export async function addItemToList(
   if (countError) throw countError;
   if (listError) throw listError;
   if (!listRow) throw new Error("List not found");
+  if (sectionId) {
+    const { data: section, error: sectionError } = await supabase.from("list_sections").select("id").eq("id", sectionId).eq("list_id", listId).maybeSingle();
+    if (sectionError) throw sectionError;
+    if (!section) throw new Error("Section not found in this list");
+  }
   const itemId = crypto.randomUUID();
   const position = count || 0;
 
@@ -268,6 +278,7 @@ export async function addItemToList(
     content_type: contentType,
     added_by_user_id: currentUserId,
     position,
+    section_id: sectionId || null,
     added_at: new Date().toISOString(),
     watched_by: [],
   };
@@ -278,6 +289,50 @@ export async function addItemToList(
   if (updateError) throw updateError;
 
   return newItem;
+}
+
+export async function createListSection(listId: string, userId: string, title: string, description: string | null, position: number): Promise<ListSection> {
+  const { data, error } = await createClient().from("list_sections").insert({
+    list_id: listId,
+    created_by_user_id: userId,
+    title: title.trim(),
+    description: description?.trim() || null,
+    position,
+  }).select("*").single();
+  if (error) throw error;
+  return data as unknown as ListSection;
+}
+
+export async function updateListSection(sectionId: string, listId: string, title: string, description: string | null): Promise<void> {
+  const { error } = await createClient().from("list_sections").update({
+    title: title.trim(),
+    description: description?.trim() || null,
+  }).eq("id", sectionId).eq("list_id", listId);
+  if (error) throw error;
+}
+
+export async function deleteListSection(sectionId: string, listId: string): Promise<void> {
+  const { error } = await createClient().from("list_sections").delete().eq("id", sectionId).eq("list_id", listId);
+  if (error) throw error;
+}
+
+export async function moveListItemToSection(itemId: string, listId: string, sectionId: string | null): Promise<void> {
+  const supabase = createClient();
+  if (sectionId) {
+    const { data: section, error: sectionError } = await supabase.from("list_sections").select("id").eq("id", sectionId).eq("list_id", listId).maybeSingle();
+    if (sectionError) throw sectionError;
+    if (!section) throw new Error("Section not found in this list");
+  }
+  const { error } = await supabase.from("list_items").update({ section_id: sectionId }).eq("id", itemId).eq("list_id", listId);
+  if (error) throw error;
+}
+
+export async function reorderListSections(listId: string, sectionPositions: Array<{ id: string; position: number }>): Promise<void> {
+  const supabase = createClient();
+  for (const { id, position } of sectionPositions) {
+    const { error } = await supabase.from("list_sections").update({ position }).eq("id", id).eq("list_id", listId);
+    if (error) throw error;
+  }
 }
 
 /**

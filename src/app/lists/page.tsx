@@ -8,6 +8,7 @@ import { subscribeToSupabaseAuthChanges } from "@/lib/supabase/auth-listener";
 import { signOut as authSignOut } from "@/lib/auth";
 import {
   createList,
+  createListSection,
   syncListCollaboratorIds,
 } from "@/lib/lists";
 import { createFallbackUser, getUsersByIds, getUserProfile } from "@/lib/users";
@@ -197,7 +198,8 @@ function ListCard({
     ? [list.cover_image_url, ...coverImages]
     : coverImages
   );
-  const canScrollPosters = compact && visibleShelves.length > 4;
+  const hasOverflowingPosters = visibleShelves.length > 4;
+  const canScrollPosters = compact && hasOverflowingPosters;
   const shelfHeightClass = compact ? "h-[190px] sm:h-[280px] lg:h-[290px]" : "h-[296px]";
   const description = list.description?.trim();
 
@@ -266,7 +268,7 @@ function ListCard({
 
         {visibleShelves.length > 0 ? (
           <div ref={posterScroller} className={`absolute inset-x-5 ${compact ? "bottom-[1.7rem] top-2 z-10 lg:bottom-[2.2rem] lg:top-0" : "bottom-[1.1rem] top-4 z-10"} mx-auto flex max-w-[760px] items-end overflow-x-auto overscroll-x-contain scroll-smooth [scrollbar-width:none] [&::-webkit-scrollbar]:hidden`}>
-            <div className="flex w-full flex-none items-end gap-3 lg:gap-8">
+            <div className={`flex w-full flex-none items-end gap-3 lg:gap-8 ${hasOverflowingPosters ? "justify-start px-2" : "justify-center"}`}>
             {visibleShelves.map((url, idx) => (
               <div
                 key={`${list.id}:shelf:${idx}`}
@@ -385,6 +387,12 @@ export default function ListsPage() {
   const [newListPrivacy, setNewListPrivacy] = useState<"private" | "public">("private");
   const [newListIsRanked, setNewListIsRanked] = useState<boolean | null>(null);
   const [creatingList, setCreatingList] = useState(false);
+  const [createdListId, setCreatedListId] = useState<string | null>(null);
+  const [createFlowStep, setCreateFlowStep] = useState<"details" | "start" | "section" | "section-created">("details");
+  const [newSectionTitle, setNewSectionTitle] = useState("");
+  const [newSectionDescription, setNewSectionDescription] = useState("");
+  const [createdSectionId, setCreatedSectionId] = useState<string | null>(null);
+  const [creatingSection, setCreatingSection] = useState(false);
   const [activeSection, setActiveSection] = useState<"global" | "friends" | "your">("global");
   const [globalSearch, setGlobalSearch] = useState("");
   useEffect(() => {
@@ -485,21 +493,48 @@ export default function ListsPage() {
         newListPrivacy,
         newListIsRanked
       );
-
-      // Reset form
-      setNewListName("");
-      setNewListDescription("");
-      setNewListPrivacy("private");
-      setNewListIsRanked(null);
-      setShowCreateModal(false);
-
-      // Navigate to the new list
-      router.push(`/lists/${createdList.id}`);
+      setCreatedListId(createdList.id);
+      setCreateFlowStep("start");
     } catch (error) {
       console.error("Error creating list:", error);
       alert("Failed to create list");
     } finally {
       setCreatingList(false);
+    }
+  };
+
+  const finishCreateFlow = (destination: "list" | "titles" | "section-titles" = "list") => {
+    if (!createdListId) return;
+    setShowCreateModal(false);
+    setNewListName("");
+    setNewListDescription("");
+    setNewListPrivacy("private");
+    setNewListIsRanked(null);
+    setCreateFlowStep("details");
+    setNewSectionTitle("");
+    setNewSectionDescription("");
+    const href = destination === "titles"
+      ? `/lists/${createdListId}/add-items`
+      : destination === "section-titles" && createdSectionId
+        ? `/lists/${createdListId}/add-items?section=${encodeURIComponent(createdSectionId)}`
+        : `/lists/${createdListId}`;
+    router.push(href);
+    setCreatedListId(null);
+    setCreatedSectionId(null);
+  };
+
+  const handleCreateFirstSection = async () => {
+    if (!user || !createdListId || !newSectionTitle.trim()) return;
+    try {
+      setCreatingSection(true);
+      const section = await createListSection(createdListId, user.id, newSectionTitle, newSectionDescription, 0);
+      setCreatedSectionId(section.id);
+      setCreateFlowStep("section-created");
+    } catch (error) {
+      console.error("Error creating first list section:", error);
+      alert("Could not create this section. Make sure the list sections database migration has been applied, then try again.");
+    } finally {
+      setCreatingSection(false);
     }
   };
 
@@ -755,13 +790,14 @@ export default function ListsPage() {
         )}
 
       {/* Create List Modal */}
-      {/* Create List Modal */}
       {showCreateModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4">
-          <div className="w-full max-w-md border border-white/10 bg-[#111111] p-8 text-[#f5f0de]">
-            <h3 className="mb-4 text-2xl font-bold text-[#f5f0de]">Create a New List</h3>
-
-            <div className="space-y-4">
+          <div className="max-h-[90dvh] w-full max-w-md overflow-y-auto border border-white/10 bg-[#111111] p-6 text-[#f5f0de] sm:p-8">
+            <h3 className="mb-2 text-2xl font-bold text-[#f5f0de]">
+              {createFlowStep === "details" ? "Create a New List" : createFlowStep === "start" ? "Start building your list" : createFlowStep === "section" ? "Add a section" : "Section created"}
+            </h3>
+            {createFlowStep === "details" ? <>
+              <div className="space-y-4">
               {/* Name Input */}
               <div>
                 <label className="mb-2 block text-sm font-medium text-white/65">
@@ -860,34 +896,55 @@ export default function ListsPage() {
                   </button>
                 </div>
               </div>
-            </div>
+              </div>
 
-            {/* Action Buttons */}
-            <div className="flex gap-3 mt-6">
-              <button
-                onClick={() => setShowCreateModal(false)}
-                className="flex-1 rounded-lg border border-white/10 px-4 py-2 font-medium text-[#f5f0de] transition-colors hover:bg-white/5"
-              >
-                Cancel
-              </button>
-              <button
-                onClick={handleCreateList}
-                disabled={!newListName.trim() || newListIsRanked === null || creatingList}
-                className="flex flex-1 items-center justify-center gap-2 rounded-lg bg-[#ff7a1a] px-4 py-2 font-medium text-[#0a0a0a] transition-colors hover:bg-[#ff8d3b] disabled:bg-white/10 disabled:text-white/35"
-              >
-                {creatingList ? (
-                  <>
-                    <Loader2 className="w-4 h-4 animate-spin" />
-                    Creating...
-                  </>
-                ) : (
-                  <>
-                    <Plus className="w-4 h-4" />
-                    Create
-                  </>
-                )}
-              </button>
-            </div>
+              <div className="mt-6 flex gap-3">
+                <button type="button" onClick={() => setShowCreateModal(false)} className="flex-1 border border-white/10 px-4 py-2 font-medium text-[#f5f0de] transition-colors hover:bg-white/5">Cancel</button>
+                <button type="button" onClick={() => void handleCreateList()} disabled={!newListName.trim() || newListIsRanked === null || creatingList} className="flex flex-1 items-center justify-center gap-2 bg-[#ff7a1a] px-4 py-2 font-medium text-[#0a0a0a] transition-colors hover:bg-[#ff8d3b] disabled:bg-white/10 disabled:text-white/35">
+                  {creatingList ? <><Loader2 className="h-4 w-4 animate-spin" />Creating…</> : <><Plus className="h-4 w-4" />Create list</>}
+                </button>
+              </div>
+            </> : null}
+
+            {createFlowStep === "start" && <>
+              <p className="mb-5 text-sm text-white/55">Choose what you want to add first. You can always add more sections or titles later.</p>
+              <div className="space-y-3">
+                <button type="button" onClick={() => setCreateFlowStep("section")} className="flex w-full items-start gap-3 border border-white/10 bg-white/[0.03] p-4 text-left transition hover:border-[#ff7a1a]/60">
+                  <Plus className="mt-0.5 h-5 w-5 shrink-0 text-[#ff7a1a]" />
+                  <span className="font-semibold">Add a section</span>
+                </button>
+                <button type="button" onClick={() => finishCreateFlow("titles")} className="flex w-full items-start gap-3 border border-white/10 bg-white/[0.03] p-4 text-left transition hover:border-[#ff7a1a]/60">
+                  <Film className="mt-0.5 h-5 w-5 shrink-0 text-[#ff7a1a]" />
+                  <span className="font-semibold">Add movies or shows</span>
+                </button>
+              </div>
+              <div className="mt-6 flex justify-end"><button type="button" onClick={() => finishCreateFlow()} className="px-3 py-2 text-sm text-white/55 hover:text-white">Do this later</button></div>
+            </>}
+
+            {createFlowStep === "section" && <>
+              <p className="mb-5 text-sm text-white/55">Give this group a heading. You can add movies or shows under it next.</p>
+              <form onSubmit={(event) => { event.preventDefault(); void handleCreateFirstSection(); }} className="space-y-4">
+                <label className="block text-sm font-medium text-white/65">Section heading *
+                  <input autoFocus maxLength={100} value={newSectionTitle} onChange={(event) => setNewSectionTitle(event.target.value)} placeholder="e.g. Oscar nominations" className="field mt-2 px-4 py-2" />
+                </label>
+                <label className="block text-sm font-medium text-white/65">Description <span className="font-normal text-white/40">· optional</span>
+                  <textarea maxLength={500} rows={3} value={newSectionDescription} onChange={(event) => setNewSectionDescription(event.target.value)} placeholder="Add a note about this section" className="field mt-2 resize-none px-4 py-2" />
+                </label>
+                <div className="flex gap-3">
+                  <button type="button" onClick={() => setCreateFlowStep("start")} className="flex-1 border border-white/10 px-4 py-2 text-sm text-white/70 hover:bg-white/5">Back</button>
+                  <button type="submit" disabled={!newSectionTitle.trim() || creatingSection} className="flex flex-1 items-center justify-center gap-2 bg-[#ff7a1a] px-4 py-2 text-sm font-semibold text-black disabled:opacity-40">{creatingSection ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />}Create section</button>
+                </div>
+              </form>
+            </>}
+
+            {createFlowStep === "section-created" && <>
+              <p className="mb-5 text-sm text-white/55">“{newSectionTitle.trim()}” is ready. Add movies or shows to this section, create another section, or finish your list later.</p>
+              <div className="space-y-3">
+                <button type="button" onClick={() => finishCreateFlow("section-titles")} className="flex w-full items-center gap-3 border border-white/10 bg-white/[0.03] p-4 text-left font-semibold transition hover:border-[#ff7a1a]/60"><Film className="h-5 w-5 text-[#ff7a1a]" />Add movies or shows to this section</button>
+                <button type="button" onClick={() => { setNewSectionTitle(""); setNewSectionDescription(""); setCreateFlowStep("section"); }} className="flex w-full items-center gap-3 border border-white/10 bg-white/[0.03] p-4 text-left font-semibold transition hover:border-[#ff7a1a]/60"><Plus className="h-5 w-5 text-[#ff7a1a]" />Add another section</button>
+              </div>
+              <div className="mt-6 flex justify-end"><button type="button" onClick={() => finishCreateFlow()} className="px-3 py-2 text-sm text-white/55 hover:text-white">Finish later</button></div>
+            </>}
           </div>
         </div>
       )}

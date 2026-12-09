@@ -1,9 +1,9 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { useRouter, useParams } from "next/navigation";
+import { useRouter, useParams, useSearchParams } from "next/navigation";
 import PageLayout from "@/components/PageLayout";
-import { User, List, Content } from "@/types";
+import { User, ListWithItems, Content } from "@/types";
 import { subscribeToSupabaseAuthChanges } from "@/lib/supabase/auth-listener";
 import { signOut as authSignOut } from "@/lib/auth";
 import { searchMovies } from "@/lib/tmdb";
@@ -16,10 +16,12 @@ import { getUserProfile } from "@/lib/users";
 export default function AddItemsToListPage() {
   const router = useRouter();
   const params = useParams();
+  const searchParams = useSearchParams();
   const listId = params.id as string;
+  const sectionId = searchParams.get("section");
 
   const [user, setUser] = useState<User | null>(null);
-  const [list, setList] = useState<List | null>(null);
+  const [list, setList] = useState<ListWithItems | null>(null);
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState("");
   const [searchResults, setSearchResults] = useState<Content[]>([]);
@@ -147,7 +149,8 @@ export default function AddItemsToListPage() {
       const contentId = content.id;
       const contentType = content.type === "tv" ? "tv" : "movie";
 
-      await addItemToList(listId, contentId, contentType, user.id);
+      const targetSectionId = sectionId && list.sections?.some((section) => section.id === sectionId) ? sectionId : null;
+      await addItemToList(listId, contentId, contentType, user.id, targetSectionId);
 
       // Mark as added
       setAddedItems(new Set([...addedItems, `${contentId}-${contentType}`]));
@@ -184,7 +187,7 @@ export default function AddItemsToListPage() {
         </Link>
 
         <h1 className="mb-1 text-2xl font-bold text-[#f5f0de] sm:text-3xl">Add Items to List</h1>
-        <p className="mb-6 text-sm text-white/55 sm:mb-8 sm:text-base">Search and add movies or shows to your list</p>
+        <p className="mb-6 text-sm text-white/55 sm:mb-8 sm:text-base">Search and add movies or shows {sectionId && list.sections?.some((section) => section.id === sectionId) ? `to ${list.sections.find((section) => section.id === sectionId)?.title}` : "to your list"}</p>
 
         {/* Search Section */}
         <div className="mb-6 sm:mb-8">
