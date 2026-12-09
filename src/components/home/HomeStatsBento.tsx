@@ -26,6 +26,9 @@ type CachedDetails = {
   vote_average?: number | null;
   budget?: number | null;
   language?: string | null;
+  country?: string | null;
+  countries?: string[] | null;
+  production_countries?: Array<{ name?: string | null; iso_3166_1?: string | null }> | null;
   rating?: number | null;
   popularity?: number | null;
   genres?: string[] | null;
@@ -88,6 +91,9 @@ function compactStoryDetails(details: CachedDetails): CachedDetails {
     vote_average: details.vote_average,
     budget: details.budget,
     language: details.language,
+    country: details.country,
+    countries: details.countries,
+    production_countries: details.production_countries,
     rating: details.rating,
     popularity: details.popularity,
     genres: details.genres,
