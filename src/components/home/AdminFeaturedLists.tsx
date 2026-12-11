@@ -97,8 +97,8 @@ export default function AdminFeaturedLists() {
   const list = lists[activeIndex % lists.length];
   const renderList = (featured: FeaturedList) => {
     const hasExplicitFrames = featured.items.some((item) => typeof item.show_in_preview === "boolean");
-    const selectedFrames = featured.items.filter((item) => item.media_type === "movie" && item.show_in_preview);
-    const covers = (hasExplicitFrames ? selectedFrames : featured.items.filter((item) => item.media_type === "movie")).slice(0, 3);
+    const selectedFrames = featured.items.filter((item) => item.show_in_preview);
+    const covers = (hasExplicitFrames ? selectedFrames : featured.items).slice(0, 3);
     const listHref = featuredListPath(featured);
     const perforations = Array.from({ length: 14 }, (_, index) => <span key={index} className="h-1.5 w-2 shrink-0 rounded-[2px] bg-[#d8d0bb]/70 sm:h-2 sm:w-2.5" />);
     return <article key={featured.id} className="mx-auto w-full max-w-2xl py-1" aria-live="polite">

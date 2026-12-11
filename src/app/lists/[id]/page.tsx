@@ -823,40 +823,17 @@ export default function ListDetailPage() {
               : "You’re viewing a public list. Sign in to clone it or create your own lists."}
           </div>
         )}
-        {/* Header with Back and Title */}
+        {/* List header */}
         <div className="mb-5 sm:mb-8">
-          <Link
-            href="/lists"
-            className="mb-4 inline-flex items-center gap-2 text-xs font-semibold text-[#ffb36b] hover:text-[#ff7a1a] sm:mb-4 sm:text-base"
-          >
-            <ArrowLeft className="h-4 w-4 sm:h-5 sm:w-5" />
-            Back to Lists
-          </Link>
-
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0 flex-1">
-              <h1 className="break-words text-3xl font-extrabold leading-tight tracking-tight text-[#f5f0de] sm:text-3xl sm:font-bold">
+              <h1 className="break-words font-[family-name:var(--font-playfair)] text-xl font-medium leading-snug tracking-[-0.02em] text-[#f5f0de] sm:text-2xl">
                 {list.name}
               </h1>
               {list.description && !editMode && (
                 <p className="mt-2 text-sm leading-relaxed text-white/55 sm:mt-2 sm:text-base">{list.description}</p>
               )}
-              {!editMode && (isOwner ? (
-                <button
-                  type="button"
-                  onClick={() => setEditMode(true)}
-                  className="mt-3 inline-flex items-center gap-1.5 rounded-full border border-white/15 px-3 py-1.5 text-xs font-medium text-white/65 transition hover:border-[#ff7a1a]/50 hover:text-[#f5f0de]"
-                  aria-label="Change list privacy"
-                >
-                  {list.privacy === "public" ? <Globe className="h-3.5 w-3.5" /> : <Lock className="h-3.5 w-3.5" />}
-                  {list.privacy === "public" ? "Public" : "Private"}
-                </button>
-              ) : (
-                <span className="mt-3 inline-flex items-center gap-1.5 text-xs text-white/45">
-                  {list.privacy === "public" ? <Globe className="h-3.5 w-3.5" /> : <Lock className="h-3.5 w-3.5" />}
-                  {list.privacy === "public" ? "Public" : "Private"}
-                </span>
-              ))}
+
             </div>
 
             {viewerHasAuth && (
@@ -888,11 +865,23 @@ export default function ListDetailPage() {
           </div>
 
           <div className="mt-3 flex flex-wrap items-center gap-2">
-              {isRankedList && (
-                <span className="rounded-full border border-white/10 bg-white/5 px-3 py-1.5 text-xs font-bold text-[#f5f0de]">
-                  Ranked List
+              {!editMode && (isOwner ? (
+                <button
+                  type="button"
+                  onClick={() => setEditMode(true)}
+                  className="inline-flex items-center gap-1.5 rounded-full border border-white/15 px-3 py-1.5 text-xs font-medium text-white/65 transition hover:border-[#ff7a1a]/50 hover:text-[#f5f0de]"
+                  aria-label="Change list privacy"
+                >
+                  {list.privacy === "public" ? <Globe className="h-3.5 w-3.5" /> : <Lock className="h-3.5 w-3.5" />}
+                  {list.privacy === "public" ? "Public" : "Private"}
+                </button>
+              ) : (
+                <span className="inline-flex items-center gap-1.5 text-xs text-white/45">
+                  {list.privacy === "public" ? <Globe className="h-3.5 w-3.5" /> : <Lock className="h-3.5 w-3.5" />}
+                  {list.privacy === "public" ? "Public" : "Private"}
                 </span>
-              )}
+              ))}
+
               {/* Collaborators: show profile pictures, open modal on click */}
               <button
                 className="flex items-center gap-1 rounded-full border border-white/10 bg-white/5 px-3 py-1.5 text-[#f5f0de]"
@@ -914,6 +903,12 @@ export default function ListDetailPage() {
                   {list.collaborators.length > 1 ? `+${list.collaborators.length}` : "1"}
                 </span>
               </button>
+              {isRankedList && (
+                <span className="rounded-full border border-white/10 bg-white/5 px-3 py-1.5 text-xs font-bold text-[#f5f0de]">
+                  Ranked List
+                </span>
+              )}
+
           </div>
 
           {/* List details */}
@@ -995,8 +990,7 @@ export default function ListDetailPage() {
 
         {/* Movie Items Section */}
         <div className="mt-4 sm:mt-6">
-          {canEdit && <div className="mb-4 flex items-center justify-between gap-3">
-            <h2 className="text-lg font-bold text-[#f5f0de]">Titles</h2>
+          {canEdit && editMode && <div className="mb-4 flex items-center justify-end gap-3">
             <div className="flex items-center gap-2">
               {orderedSections.length > 0 && <button type="button" aria-pressed={organizeSectionsMode} onClick={() => setOrganizeSectionsMode((current) => !current)} className={`px-2 py-2 text-xs font-semibold transition ${organizeSectionsMode ? "text-[#ffb36b]" : "text-white/55 hover:text-white"}`}>{organizeSectionsMode ? "Done" : "Move titles"}</button>}
               <button type="button" onClick={() => setShowNewSectionForm((current) => !current)} className="inline-flex items-center gap-2 border border-white/15 px-3 py-2 text-xs font-semibold text-white/75 transition hover:border-[#ff7a1a]/50 hover:text-[#f5f0de]">
@@ -1004,7 +998,7 @@ export default function ListDetailPage() {
               </button>
             </div>
           </div>}
-          {showNewSectionForm && canEdit && <form className="mb-6 space-y-3 border border-white/10 bg-white/[0.025] p-4" onSubmit={(event) => { event.preventDefault(); void handleCreateSection(); }}>
+          {showNewSectionForm && canEdit && editMode && <form className="mb-6 space-y-3 border border-white/10 bg-white/[0.025] p-4" onSubmit={(event) => { event.preventDefault(); void handleCreateSection(); }}>
             <label className="block text-xs font-semibold text-white/60">Section heading
               <input autoFocus maxLength={100} value={newSectionTitle} onChange={(event) => setNewSectionTitle(event.target.value)} placeholder="e.g. Oscar nominees" className="mt-1.5 w-full border border-white/15 bg-[#111] px-3 py-2.5 text-sm text-[#f5f0de] outline-none focus:border-[#ff7a1a]" />
             </label>

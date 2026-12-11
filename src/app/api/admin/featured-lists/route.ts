@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { randomUUID } from "node:crypto";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getAdminIdentity } from "@/lib/admin-auth";
+import { resolveFeaturedListSource } from "@/lib/featured-list-source";
 import type { FeaturedList, FeaturedTitle } from "@/lib/featured-lists";
 
 export const runtime = "nodejs";
@@ -43,7 +44,16 @@ function fromSnapshot(value: unknown): FeaturedList[] {
 export async function GET(request: Request) {
   if (!await getAdminIdentity(request)) return NextResponse.json({ error: "Admin access required." }, { status: 403 });
   try {
-    const { data, error } = await createAdminClient().from("home_featured_lists").select("id,data");
+    const db = createAdminClient();
+    if (new URL(request.url).searchParams.has("existing")) {
+      const search = (new URL(request.url).searchParams.get("q") || "").trim().slice(0, 100);
+      let query = db.from("lists").select("id,name,description,owner_id").eq("privacy", "public").order("updated_at", { ascending: false }).limit(30);
+      if (search) query = query.ilike("name", `%${search.replace(/[%_\\]/g, "")}%`);
+      const { data, error } = await query;
+      if (error) throw error;
+      return NextResponse.json({ lists: data || [] }, { headers: { "Cache-Control": "private, no-store" } });
+    }
+    const { data, error } = await db.from("home_featured_lists").select("id,data");
     if (error) throw error;
     const lists = fromSnapshot(data);
     return NextResponse.json({ lists }, { headers: { "Cache-Control": "private, no-store" } });
@@ -56,6 +66,29 @@ export async function POST(request: Request) {
   if (!await getAdminIdentity(request)) return NextResponse.json({ error: "Admin access required." }, { status: 403 });
   let body: Record<string, unknown>;
   try { body = await request.json(); } catch { return NextResponse.json({ error: "Invalid request body." }, { status: 400 }); }
+  if (body.action === "feature-existing") {
+    const sourceId = typeof body.source_list_id === "string" ? body.source_list_id : "";
+    if (!/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(sourceId)) {
+      return NextResponse.json({ error: "Choose a valid list." }, { status: 400 });
+    }
+    try {
+      const now = new Date().toISOString();
+      const id = `source_${sourceId}`;
+      const db = createAdminClient();
+      const { data: previous, error: readError } = await db.from("home_featured_lists").select("data").eq("id", id).maybeSingle();
+      if (readError) throw readError;
+      const featured = await resolveFeaturedListSource({
+        id, source_list_id: sourceId, title: "", description: "", active: true,
+        items: [], created_at: previous?.data?.created_at || now, updated_at: now,
+      });
+      if (!featured) return NextResponse.json({ error: "Choose a public list with at least one movie or show." }, { status: 400 });
+      const { error } = await db.from("home_featured_lists").upsert({ id, data: featured, updated_at: now });
+      if (error) throw error;
+      return NextResponse.json({ list: featured }, { headers: { "Cache-Control": "private, no-store" } });
+    } catch {
+      return NextResponse.json({ error: "Could not feature this list. Please try again." }, { status: 503 });
+    }
+  }
   const title = typeof body.title === "string" ? body.title.trim().slice(0, 100) : "";
   const description = typeof body.description === "string" ? body.description.trim().slice(0, 280) : "";
   const expiresAt = typeof body.expires_at === "string" && body.expires_at ? body.expires_at : "";
@@ -71,7 +104,7 @@ export async function POST(request: Request) {
     const { data: existingRow } = await db.from("home_featured_lists").select("data").eq("id", id).maybeSingle();
     const existing = existingRow?.data as Partial<FeaturedList> | null;
     const now = new Date().toISOString();
-    const list: FeaturedList = { id, title, description, active: body.active === true, ...(expiresAt ? { expires_at: expiresAt } : {}), items: items as FeaturedTitle[], created_at: existing?.created_at || now, updated_at: now };
+    const list: FeaturedList = { id, title, description, ...(existing?.source_list_id ? { source_list_id: existing.source_list_id } : {}), active: body.active === true, ...(expiresAt ? { expires_at: expiresAt } : {}), items: items as FeaturedTitle[], created_at: existing?.created_at || now, updated_at: now };
     const { error } = await db.from("home_featured_lists").upsert({ id, data: list, updated_at: now });
     if (error) throw error;
     return NextResponse.json({ list }, { headers: { "Cache-Control": "private, no-store" } });

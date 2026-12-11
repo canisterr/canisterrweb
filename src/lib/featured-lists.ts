@@ -15,6 +15,7 @@ export type FeaturedList = {
   title: string;
   description: string;
   active: boolean;
+  source_list_id?: string;
   expires_at?: string;
   items: FeaturedTitle[];
   created_at: string;
@@ -30,6 +31,7 @@ export function featuredListSlug(title: string): string {
     .replace(/^-|-$/g, "") || "collection";
 }
 
-export function featuredListPath(list: Pick<FeaturedList, "id" | "title">): string {
+export function featuredListPath(list: Pick<FeaturedList, "id" | "title" | "source_list_id">): string {
+  if (list.source_list_id) return `/lists/${list.source_list_id}`;
   return `/lists/canisterr_${featuredListSlug(list.title)}-${list.id.slice(0, 8)}`;
 }
