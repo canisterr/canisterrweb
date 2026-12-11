@@ -1,5 +1,6 @@
 "use client";
 
+import "./cinema-grid.css";
 import Image from "@/components/AppImage";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -36,11 +37,6 @@ function formatGamesDate(date: string | undefined) {
   const [year, month, day] = date.split("-");
   const monthName = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"][Number(month) - 1];
   return monthName ? `${day} ${monthName} ${year}` : "TODAY";
-}
-
-function ActorFace({ name, path }: { name: string; path?: string | null }) {
-  const image = actorImageUrl(path);
-  return <span className="games-actor-face" style={{ borderRadius: 2 }} aria-hidden="true">{image ? <Image src={image} alt="" fill sizes="48px" className="object-cover" /> : <span>{name.trim().charAt(0).toUpperCase()}</span>}</span>;
 }
 
 function GameDialog({ puzzle, onClose, onRunUpdate, onStreakUpdate, standalone = false, initialRun, streak = 0 }: { puzzle: PublicDailyGame; onClose: () => void; onRunUpdate: (run: SavedRun) => void; onStreakUpdate?: (value: number) => void; standalone?: boolean; initialRun?: SavedRun; streak?: number }) {
@@ -193,11 +189,30 @@ function GridDialog({ category, onClose, onStreakUpdate, standalone = false, str
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const autoStarted = useRef(false);
+  const picker = useRef<HTMLDialogElement>(null);
+  const [activeCell, setActiveCell] = useState<number | null>(null);
+  const [query, setQuery] = useState("");
+  const [posters, setPosters] = useState<Array<string | null>>([]);
+  const filled = guessIds.filter((id) => id !== null).length;
+  const clues = grid?.mode === "matrix"
+    ? grid.rows.flatMap((actor, row) => grid.columns.map((genre) => ({
+        actor, genre, actorProfilePath: grid.rowProfiles?.[row] ?? null,
+      })))
+    : grid?.cellClues ?? [];
+  const activeClue = activeCell === null ? null : clues[activeCell];
+
+  function openCell(index: number) {
+    setActiveCell(index);
+    setQuery("");
+    picker.current?.showModal();
+    picker.current?.querySelector("input")?.focus();
+  }
 
   const startGrid = useCallback(async (nextDifficulty = difficulty) => {
     setBusy(true);
     setError("");
     setGrid(null);
+    setPosters([]);
     setResults(null);
     setGuesses(Array(9).fill(""));
     setGuessIds(Array(9).fill(null));
@@ -252,50 +267,65 @@ function GridDialog({ category, onClose, onStreakUpdate, standalone = false, str
     }
   }
 
-  return <div className={standalone ? "mx-auto w-full max-w-7xl px-4 py-5 sm:px-7 sm:py-10" : "fixed inset-0 z-50 flex items-end justify-center bg-black/75 p-0 backdrop-blur-sm sm:items-center sm:p-5"} role={standalone ? undefined : "presentation"} onMouseDown={standalone ? undefined : (event) => { if (event.target === event.currentTarget) onClose(); }}>
+  return <div className={standalone ? "mx-auto w-full max-w-3xl px-3 py-5 sm:px-7 sm:py-8" : "fixed inset-0 z-50 flex items-end justify-center bg-black/75 p-0 backdrop-blur-sm sm:items-center sm:p-5"} role={standalone ? undefined : "presentation"} onMouseDown={standalone ? undefined : (event) => { if (event.target === event.currentTarget) onClose(); }}>
     <section role={standalone ? undefined : "dialog"} aria-modal={standalone ? undefined : true} aria-labelledby="grid-dialog-title" className={`games-grid-shell relative w-full overflow-y-visible text-[#f5f0de] ${standalone ? "games-grid-shell--page max-w-7xl" : "max-h-[94dvh] max-w-3xl rounded-t-3xl border border-white/10 bg-[#12110f] p-5 shadow-2xl sm:rounded-3xl sm:p-7 sm:max-h-[90dvh]"}`}>
       <button type="button" onClick={onClose} aria-label="Close grid" className="absolute right-4 top-4 rounded-full p-2 text-white/60 hover:bg-white/10 hover:text-white"><X className="h-5 w-5" /></button>
-      <header className="games-grid-heading">
-        <p>CANISTERR <i /> OPEN GRID</p>
+      <header className="cinema-grid-header">
         <h2 id="grid-dialog-title">Cinema Grid</h2>
-        <span>{grid?.mode === "clue-cells" ? "Find one movie for each actor and genre." : "One movie for every actor × genre square."}</span>
-        <strong className="games-streak-label"><Flame aria-hidden="true" />{streak} {streak === 1 ? "day" : "days"} streak</strong>
+        <p>Pick a feature film that matches each actor and genre.</p>
+        {streak > 0 && <span><Flame size={14} /> {streak} day streak</span>}
       </header>
       {!grid && <div className="mt-6">
         <button type="button" onClick={() => void startGrid()} disabled={busy} className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#d46b35] px-4 py-3 font-bold text-black transition hover:bg-[#e17a43] disabled:opacity-50 sm:w-auto">{busy ? "Building a grid…" : error ? "Try again" : "Create grid"}<ArrowRight className="h-4 w-4" /></button>
       </div>}
       {grid && <form onSubmit={(event) => void checkGrid(event)} className="mt-6">
-        {grid.mode === "clue-cells" ? <div className="grid grid-cols-3 gap-2 sm:gap-3">
-          {(grid.cellClues || []).map((clue, index) => {
+        <div className="cinema-score">
+          <span>{results ? "Final score" : "Your picks"}</span>
+          <div aria-hidden="true">{guessIds.map((id, i) => <i key={i} data-on={results ? results[i]?.correct : id !== null} />)}</div>
+          <strong>{results ? results.filter((r) => r.correct).length : filled} / 9</strong>
+        </div>
+        <div className="cinema-board">
+          {clues.map((clue, index) => {
             const result = results?.[index];
-            return <div key={`${clue.actor}:${clue.genre}:${index}`} className={`games-grid-cell min-w-0 ${result ? result.correct ? "is-correct" : "is-checked" : ""}`}>
-              <div className="games-grid-clue"><span className="games-grid-actor"><ActorFace name={clue.actor} path={clue.actorProfilePath} /><span>{clue.actor}</span></span><i>×</i><span className="games-grid-genre">{clue.genre}</span></div>
-              {result ? <>
-                <div className="relative mx-auto mt-3 aspect-[2/3] w-16 overflow-hidden rounded-sm bg-black/40 sm:w-[4.5rem]">{posterUrl(result.answer.posterPath) && <Image src={posterUrl(result.answer.posterPath)!} alt={`${result.answer.title} poster`} fill sizes="72px" className="object-cover" />}</div>
-                <p className="mt-2 line-clamp-2 text-center text-xs font-semibold leading-tight sm:text-sm">{result.answer.title}</p>
-                {result.correct && <Check className="mx-auto mt-2 h-4 w-4 text-emerald-400" />}
-              </> : <div className="games-grid-search"><Search aria-hidden="true" /><TmdbSearchInput label={`${clue.actor} and ${clue.genre} movie`} kind="title" value={guesses[index]} onChange={(value) => { setGuesses((previous) => previous.map((entry, slot) => slot === index ? value : entry)); setGuessIds((previous) => previous.map((entry, slot) => slot === index ? null : entry)); }} onSelect={(item) => { if (item.type === "movie") setGuessIds((previous) => previous.map((entry, slot) => slot === index ? item.id : entry)); }} placeholder="Search a movie" inputClassName="h-10 pl-8 pr-2 text-xs sm:text-sm" showSelectedPoster /></div>}
-            </div>;
+            const picked = guessIds[index] !== null;
+            const movie = result?.answer.title || guesses[index];
+            const art = posterUrl(result?.answer.posterPath || posters[index] || null) || actorImageUrl(clue.actorProfilePath);
+            return <button key={index} type="button" className="cinema-square" data-filled={picked} disabled={busy || Boolean(results)}
+              aria-label={`${clue.actor}, ${clue.genre}. ${movie || "Choose a film"}`} onClick={() => openCell(index)}>
+              <span className="cinema-frame">
+                {art ? <Image src={art} alt="" fill sizes="(max-width: 768px) 32vw, 225px" className="object-cover object-[center_24%]" />
+                  : <span className="cinema-initials" aria-hidden="true">{clue.actor.split(/\s+/).map((word) => word[0]).slice(0, 2).join("")}</span>}
+                <span className="cinema-genre">{clue.genre}</span>
+                <strong>{clue.actor}</strong>
+              </span>
+              <span className="cinema-pick">
+                {result ? result.correct ? <Check size={14} aria-label="Correct" /> : <X size={14} aria-label="Incorrect" /> : picked ? <Check size={14} /> : <span aria-hidden="true">+</span>}
+                <span>{movie || "Pick film"}</span>
+              </span>
+            </button>;
           })}
-        </div> : <>
-        <div className="games-grid-column-headings grid grid-cols-3 gap-3 pl-[6.5rem] sm:pl-[10.5rem]">{grid.columns.map((column) => <p key={column} className="flex min-h-9 items-end justify-center pb-1 text-center text-[11px] font-bold leading-tight text-[#ffad74] sm:text-sm">{column}</p>)}</div>
-        {grid.rows.map((actor, rowIndex) => <div key={actor} className="mt-3 grid grid-cols-[6.5rem_minmax(0,1fr)] items-stretch gap-2 border-t border-white/10 pt-3 sm:grid-cols-[10.5rem_minmax(0,1fr)] sm:gap-3">
-          <div className="games-grid-row-title flex items-center break-words text-xs font-semibold leading-tight sm:text-sm"><ActorFace name={actor} path={grid.rowProfiles?.[rowIndex]} /><span>{actor}</span></div>
-          <div className="grid grid-cols-3 gap-2">{grid.columns.map((column, columnIndex) => {
-            const index = rowIndex * 3 + columnIndex;
-            const result = results?.[index];
-            return <div key={`${actor}:${column}`} className={`games-grid-cell min-w-0 ${result ? result.correct ? "is-correct" : "is-checked" : ""}`}>
-              {result ? <>
-                <div className="relative mx-auto aspect-[2/3] w-16 overflow-hidden rounded-sm bg-black/40 sm:w-[4.5rem]">{posterUrl(result.answer.posterPath) && <Image src={posterUrl(result.answer.posterPath)!} alt={`${result.answer.title} poster`} fill sizes="72px" className="object-cover" />}</div>
-                <p className="mt-2 line-clamp-2 text-center text-xs font-semibold leading-tight sm:text-sm">{result.answer.title}</p>
-                {result.correct && <Check className="mx-auto mt-1 h-3.5 w-3.5 text-emerald-400" />}
-              </> : <div className="games-grid-search"><Search aria-hidden="true" /><TmdbSearchInput label={`${actor} and ${column} movie`} kind="title" value={guesses[index]} onChange={(value) => { setGuesses((previous) => previous.map((entry, slot) => slot === index ? value : entry)); setGuessIds((previous) => previous.map((entry, slot) => slot === index ? null : entry)); }} onSelect={(item) => { if (item.type === "movie") setGuessIds((previous) => previous.map((entry, slot) => slot === index ? item.id : entry)); }} placeholder="Search a movie" inputClassName="h-10 pl-8 pr-2 text-xs sm:text-sm" showSelectedPoster /></div>}
-            </div>;
-          })}</div>
-        </div>)}
-        </>}
+        </div>
         {results ? <div className="mt-5 flex flex-wrap items-center justify-between gap-3"><p className="text-sm text-white/65">{results.filter((result) => result.correct).length} / 9 correct</p><button type="button" onClick={() => void startGrid()} disabled={busy} className="inline-flex items-center gap-2 rounded-xl bg-[#ff7a1a] px-4 py-2.5 text-sm font-bold text-black hover:bg-[#ff8d35] disabled:opacity-50"><RotateCcw className="h-4 w-4" />New grid</button></div> : <button type="submit" disabled={busy || guessIds.some((id) => id === null)} className="games-grid-submit mt-5 w-full rounded-xl px-4 py-3 font-bold transition disabled:cursor-not-allowed">{busy ? "Checking…" : "Check answers"}</button>}
       </form>}
+      <dialog ref={picker} className="cinema-picker" aria-labelledby="picker-heading"
+        onClose={() => setActiveCell(null)} onClick={(event) => { if (event.target === picker.current) picker.current?.close(); }}>
+        <div className="cinema-picker-body">
+          <div className="flex items-start justify-between gap-3">
+            <div><p className="cinema-picker-genre">{activeClue?.genre}</p><h3 id="picker-heading">{activeClue?.actor}</h3></div>
+            <button type="button" aria-label="Close movie picker" onClick={() => picker.current?.close()}><X size={20} /></button>
+          </div>
+          <div className="cinema-picker-search"><Search size={17} aria-hidden="true" />
+            <TmdbSearchInput key={activeCell} autoFocus featuresOnly kind="title" label="Search movie titles" placeholder="Search movie titles" value={query} onChange={setQuery}
+              onSelect={(item) => {
+                if (activeCell === null || item.type !== "movie") return;
+                setGuesses((previous) => previous.map((entry, i) => i === activeCell ? item.name : entry));
+                setGuessIds((previous) => previous.map((entry, i) => i === activeCell ? item.id : entry));
+                setPosters((previous) => Object.assign([...previous], { [activeCell]: item.image }));
+                picker.current?.close();
+              }} />
+          </div>
+        </div>
+      </dialog>
       {error && <p role="alert" className="mt-4 text-sm text-[#ffad74]">{error}</p>}
     </section>
   </div>;
@@ -402,7 +432,7 @@ export default function GamesPage({ routeKind, initialCategory }: { routeKind?: 
             </span>
           </label>
         </div>
-        {routeKind === "grid" ? loading ? <div className="mx-auto mt-8 max-w-5xl animate-pulse px-4"><div className="h-96 rounded-3xl border border-white/10 bg-[#12110f]" /></div> : loadError ? <p role="alert" className="mx-auto mt-8 max-w-5xl px-4 text-sm text-[#ffad74]">{loadError}</p> : <GridDialog category={category} onClose={gameClose} onStreakUpdate={(value) => setDaily((previous) => previous ? { ...previous, streaks: { ...previous.streaks, grid: value } } : previous)} standalone streak={daily?.streaks?.grid ?? 0} /> : loading ? <div className="mx-auto mt-8 max-w-3xl animate-pulse px-4"><div className="h-96 rounded-3xl border border-white/10 bg-[#12110f]" /></div> : loadError ? <p role="alert" className="mx-auto mt-8 max-w-3xl px-4 text-sm text-[#ffad74]">{loadError}</p> : puzzle && daily ? <GameDialog puzzle={puzzle} onClose={gameClose} onRunUpdate={(nextRun) => setRuns((previous) => ({ ...previous, [`${category}:${routeKind}`]: nextRun }))} onStreakUpdate={(value) => setDaily((previous) => previous ? { ...previous, streaks: { ...previous.streaks, [routeKind]: value } } : previous)} initialRun={gameRun} standalone streak={daily.streaks?.[routeKind] ?? 0} /> : <div className="mx-auto max-w-3xl px-4 py-12"><section className="rounded-3xl border border-white/10 bg-[#12110f] p-7"><p className="text-xs font-bold uppercase tracking-[.18em] text-[#d46b35]">{GAME_CATEGORIES.find((item) => item.id === category)?.label}</p><h1 className="mt-2 text-3xl font-bold">Game unavailable</h1><p className="mt-2 text-sm text-white/55">Return to Games and choose another cinema.</p><button type="button" onClick={gameClose} className="mt-6 rounded-xl bg-[#d46b35] px-4 py-3 font-bold text-black">Back to games</button></section></div>}
+        {routeKind === "grid" ? loading ? <div className="mx-auto mt-8 max-w-5xl animate-pulse px-4"><div className="h-96 rounded-3xl border border-white/10 bg-[#12110f]" /></div> : loadError ? <p role="alert" className="mx-auto mt-8 max-w-5xl px-4 text-sm text-[#ffad74]">{loadError}</p> : <GridDialog category={category} onClose={gameClose} onStreakUpdate={(value) => setDaily((previous) => previous ? { ...previous, streaks: { ...previous.streaks, grid: value } } : previous)} standalone streak={daily?.streaks?.grid ?? 0} /> : loading ? <div className="mx-auto mt-8 max-w-3xl animate-pulse px-4"><div className="h-96 rounded-3xl border border-white/10 bg-[#12110f]" /></div> : loadError ? <p role="alert" className="mx-auto mt-8 max-w-3xl px-4 text-sm text-[#ffad74]">{loadError}</p> : puzzle && daily ? <GameDialog puzzle={puzzle} onClose={gameClose} onRunUpdate={(nextRun) => setRuns((previous) => ({ ...previous, [`${category}:${routeKind}`]: nextRun }))} onStreakUpdate={(value) => setDaily((previous) => previous ? { ...previous, streaks: { ...previous.streaks, [routeKind]: value } } : previous)} initialRun={gameRun} standalone streak={daily.streaks?.[routeKind] ?? 0} /> : <div className="mx-auto max-w-3xl px-4 py-12"><section className="rounded-3xl border border-white/10 bg-[#12110f] p-7"><p className="text-xs font-bold uppercase tracking-[.18em] text-[#d46b35]">{GAME_CATEGORIES.find((item) => item.id === category)?.label}</p><h1 className="mt-2 text-3xl font-bold">Game unavailable</h1><p className="mt-2 text-sm text-white/55">Try loading today’s puzzle again.</p><button type="button" onClick={() => window.location.reload()} className="mt-6 rounded-xl bg-[#d46b35] px-4 py-3 font-bold text-black">Try again</button></section></div>}
       </main>
     </PageLayout>;
   }

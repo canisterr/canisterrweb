@@ -1,9 +1,9 @@
 import { getSupabaseGameDatabase } from "@/lib/games/supabase-db";
 import { fetchTmdb } from "@/lib/tmdb-transport";
-import type { GameTitle } from "./types";
+import { revealProductionHouse, type GameTitle } from "./types";
 
 export async function ensureProductionCompanies(title: GameTitle): Promise<GameTitle> {
-  if (Array.isArray(title.productionCompanies)) return title;
+  if (revealProductionHouse(title)) return title;
   try {
     const response = await fetchTmdb(`movie/${title.tmdbId}`);
     if (!response.ok) return { ...title, productionCompanies: [] };

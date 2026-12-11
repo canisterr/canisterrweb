@@ -51,18 +51,41 @@ export function subscribeToUserNotifications(userId: string, onValueChange: Subs
     const supabase = createClient();
     let refreshTimer: ReturnType<typeof setTimeout> | undefined;
     let pollTimer: ReturnType<typeof setInterval> | undefined;
+    let disposed = false;
+    let authVersion = 0;
     const refresh = async () => {
+      const version = authVersion;
       try {
+        const { data: { session }, error: sessionError } = await supabase.auth.getSession();
+        if (disposed || version !== authVersion) return;
+        if (sessionError) throw sessionError;
+        // A cached profile can outlive its auth session during startup or sign-out.
+        if (!session?.access_token || session.user.id !== userId) return;
         const { data, error } = await supabase.from("notifications").select("*").eq("user_id", userId).order("created_at", { ascending: false }).limit(100);
+        if (disposed || version !== authVersion) return;
         if (error) throw error;
         current.value = data || [];
         current.hasValue = true;
         for (const item of current.subscribers) item.onValue(current.value);
       } catch (error) {
+        if (disposed || version !== authVersion) return;
         const normalizedError = normalizeNotificationError(error);
         for (const item of current.subscribers) item.onError?.(normalizedError);
       }
     };
+    const { data: { subscription: authSubscription } } = supabase.auth.onAuthStateChange((_event, session) => {
+      authVersion += 1;
+      if (refreshTimer) clearTimeout(refreshTimer);
+      if (session?.user.id === userId) {
+        // Run outside the auth callback so getSession can acquire its auth lock.
+        refreshTimer = setTimeout(() => void refresh(), 0);
+      } else {
+        current.value = [];
+        current.hasValue = true;
+        for (const item of current.subscribers) item.onValue(current.value);
+      }
+    });
+    void refresh();
     const channel = supabase.channel(`notifications:${userId}`)
       .on("postgres_changes", { event: "*", schema: "public", table: "notifications", filter: `user_id=eq.${userId}` }, () => {
         if (refreshTimer) clearTimeout(refreshTimer);
@@ -84,6 +107,8 @@ export function subscribeToUserNotifications(userId: string, onValueChange: Subs
         }
       });
     current.unsubscribe = () => {
+      disposed = true;
+      authSubscription.unsubscribe();
       if (refreshTimer) clearTimeout(refreshTimer);
       if (pollTimer) clearInterval(pollTimer);
       void supabase.removeChannel(channel);

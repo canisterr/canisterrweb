@@ -17,6 +17,7 @@ export type GameTitle = {
   mediaType: "movie" | "tv";
   title: string;
   originalTitle: string;
+  video?: boolean;
   aliases: string[];
   originalLanguage: string;
   productionCountries: string[];
@@ -35,12 +36,20 @@ export type GameTitle = {
   updatedAt: number;
 };
 
-export function buildRevealClues(title: Pick<GameTitle, "productionCompanies" | "genres" | "releaseDate" | "cast" | "directorOrCreator">): string[] {
+export function revealProductionHouse(title: Pick<GameTitle, "tmdbId" | "productionCompanies">): string | undefined {
+  const credit = title.productionCompanies?.find((name) => typeof name === "string" && name.trim())?.trim();
+  if (credit) return credit;
+  // Verified catalogue correction: https://www.adlabsfilms.in/films/johnny-gaddaar
+  if (title.tmdbId === 20129) return "Adlabs Films";
+}
+
+export function buildRevealClues(title: Pick<GameTitle, "tmdbId" | "productionCompanies" | "genres" | "releaseDate" | "cast" | "directorOrCreator">): string[] {
   const actors = [...new Set(title.cast.map((person) => person.name).filter(Boolean))];
-  const company = title.productionCompanies?.find(Boolean);
+  const company = revealProductionHouse(title);
+  if (!company) throw new Error("Choose a Reveal movie with a credited production house.");
   const year = title.releaseDate.slice(0, 4);
   return [
-    company ? `Production house: ${company}.` : "Production house isn’t listed in the film credits.",
+    `Production house: ${company}.`,
     title.genres.length ? `Genre: ${title.genres[0].toLowerCase()}.` : "Its genre isn’t listed in the film credits.",
     year ? `Released in ${year}.` : "Think about when it was released.",
     actors[0] ? `Featuring ${actors[0]}.` : "Think about one of its leading performers.",

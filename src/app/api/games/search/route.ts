@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { isGridFeatureDetail, type FeatureDetails } from "@/lib/games/grid-feature";
 import { fetchTmdb } from "@/lib/tmdb-transport";
 
 export const dynamic = "force-dynamic";
@@ -27,7 +28,15 @@ export async function GET(request: NextRequest) {
       const date = String(item.release_date || "");
       return [{ id: Number(item.id), type: "movie", name, image: typeof item.poster_path === "string" ? item.poster_path : null, year: date.slice(0, 4) }];
     }).slice(0, 8);
-    return NextResponse.json(results, { headers: { "Cache-Control": "public, s-maxage=300, stale-while-revalidate=600" } });
+    let matches = results;
+    if (type === "title" && request.nextUrl.searchParams.get("features") === "1") {
+      const eligible = await Promise.all(results.map(async (item) => {
+        const detail = await fetchTmdb(`movie/${item.id}`);
+        return detail.ok && isGridFeatureDetail(await detail.json() as FeatureDetails);
+      }));
+      matches = results.filter((_, index) => eligible[index]);
+    }
+    return NextResponse.json(matches, { headers: { "Cache-Control": "public, s-maxage=300, stale-while-revalidate=600" } });
   } catch {
     return NextResponse.json({ error: "TMDB search is temporarily unavailable." }, { status: 503 });
   }

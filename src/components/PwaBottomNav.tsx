@@ -7,7 +7,7 @@ import { useIsPwa } from "@/lib/pwa";
 
 const NAV_ITEMS = [
   { href: "/dashboard", label: "Home", icon: Home },
-  { href: "/share", label: "Share", icon: Share2 },
+  { href: "/share", label: "Rec", icon: Share2 },
   { href: "/logs", label: "Log", icon: Clapperboard },
   { href: "/lists", label: "Lists", icon: LibraryBig },
 ];

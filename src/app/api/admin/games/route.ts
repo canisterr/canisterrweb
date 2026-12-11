@@ -3,6 +3,7 @@ import { getSupabaseGameDatabase } from "@/lib/games/supabase-db";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getAdminIdentity } from "@/lib/admin-auth";
 import { fetchTmdb } from "@/lib/tmdb-transport";
+import { ensureProductionCompanies } from "@/lib/games/production-companies";
 import { buildRevealClues, classifyGameTitle, GAME_CATEGORIES, hasDocumentaryGenre, isDocumentaryGameTitle, normalizeGameAnswer, utcGameDate, type GameCategoryId, type GameTitle } from "@/lib/games/types";
 import { activeGameMovieIds, recordGameMovieUse } from "@/lib/games/movie-cooldown";
 
@@ -51,7 +52,7 @@ async function getMovie(id: number): Promise<GameTitle> {
   const productionCompanies = (Array.isArray(raw.production_companies) ? raw.production_companies as Array<Record<string, unknown>> : []).map((company) => asText(company.name)).filter(Boolean);
   const productionCountries = (Array.isArray(raw.production_countries) ? raw.production_countries as Array<Record<string, unknown>> : []).map((country) => asText(country.iso_3166_1)).filter(Boolean);
   return {
-    key: `movie_${id}`, tmdbId: id, mediaType: "movie", title: name,
+    key: `movie_${id}`, tmdbId: id, mediaType: "movie", video: raw.video === true, title: name,
     originalTitle: asText(raw.original_title) || name,
     aliases: [...new Set(altTitles.map((item) => asText(item.title)).filter(Boolean))],
     originalLanguage: asText(raw.original_language), productionCountries,
@@ -152,6 +153,7 @@ export async function POST(request: NextRequest) {
     if (movies.some((movie) => !classifyGameTitle(movie).includes(categoryId))) {
       return NextResponse.json({ error: "One or more movies do not belong to this cinema category." }, { status: 400 });
     }
+    if (kind === "reveal") movies[0] = await ensureProductionCompanies(movies[0]);
     let puzzle: DailyPuzzle;
     try { puzzle = makePuzzle(date, categoryId, kind, movies); }
     catch (error) { return NextResponse.json({ error: error instanceof Error ? error.message : "Could not build this game." }, { status: 400 }); }

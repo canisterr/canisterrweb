@@ -1,3 +1,4 @@
+import { isGridFeature, isGridFeatureDetail, type FeatureDetails } from "@/lib/games/grid-feature";
 import { NextRequest, NextResponse } from "next/server";
 import { randomUUID } from "node:crypto";
 import { getSupabaseGameDatabase, getSupabaseGameUserId } from "@/lib/games/supabase-db";
@@ -22,7 +23,7 @@ type GridMovie = { key: string; title: string; posterPath: string | null; tmdbId
 async function loadGridMovie(tmdbId: number): Promise<GridMovie | null> {
   const response = await fetchTmdb(`movie/${tmdbId}`, { append_to_response: "credits,alternative_titles" });
   if (!response.ok) return null;
-  const details = await response.json() as {
+  const details = await response.json() as FeatureDetails & {
     title?: string;
     original_title?: string;
     poster_path?: string | null;
@@ -30,7 +31,7 @@ async function loadGridMovie(tmdbId: number): Promise<GridMovie | null> {
     credits?: { cast?: Array<{ id?: number; name?: string }> };
   };
   const title = details.title?.trim();
-  if (!title) return null;
+  if (!title || !isGridFeatureDetail(details)) return null;
   return {
     key: `movie_${tmdbId}`,
     title,
@@ -96,6 +97,7 @@ function createGrid(titles: GameTitle[], category: GameCategoryId, difficulty: "
     Array.isArray(title?.cast) && title.cast.length > 0 &&
     Array.isArray(title?.genres) && title.genres.length > 0 &&
     !isDocumentaryGameTitle(title) &&
+    isGridFeature(title.runtime, title.genres, title.video) &&
     Array.isArray(title?.productionCountries) &&
     classifyGameTitle(title).includes(category) && Number(title.voteCount) >= 50 && Boolean(title.releaseDate) && title.releaseDate <= utcGameDate()
   );
@@ -172,7 +174,7 @@ export async function GET(request: NextRequest) {
     const seed = `${utcGameDate()}:${category}:${difficulty}:${Date.now()}`;
     let grid = createGrid(titles, category as GameCategoryId, difficulty as "easy" | "medium" | "hard", usedIds, seed);
     if (!grid) {
-      titles = await expandGameCategoryCatalogue(category as GameCategoryId, titles);
+      titles = await expandGameCategoryCatalogue(category as GameCategoryId, titles, true);
       grid = createGrid(titles, category as GameCategoryId, difficulty as "easy" | "medium" | "hard", usedIds, seed);
     }
     if (!grid) return NextResponse.json({ error: "A grid for this language is still being prepared. Please try again after the next catalogue refresh." }, { status: 503 });
@@ -203,10 +205,9 @@ export async function POST(request: NextRequest) {
     if (!snapshot.exists()) return NextResponse.json({ error: "This grid expired. Start a new one." }, { status: 404 });
     const puzzle = snapshot.val() as GridSecret;
     if (Date.now() - puzzle.createdAt > 2 * 60 * 60 * 1000) return NextResponse.json({ error: "This grid expired. Start a new one." }, { status: 410 });
-    const answerIds = new Set(puzzle.cells.flat().map((answer) => answer.tmdbId));
     const catalogue = Object.values(((await db.ref("games/catalogue").get()).val() || {}) as Record<string, GameTitle>);
-    const documentaryIds = new Set(catalogue.filter(isDocumentaryGameTitle).map((title) => title.tmdbId));
-    if (puzzle.cells.flat().some((answer) => !Array.isArray(answer.genres) || hasDocumentaryGenre(answer.genres) || documentaryIds.has(answer.tmdbId)) || [...answerIds].some((id) => documentaryIds.has(id))) {
+    const eligibleIds = new Set(catalogue.filter((title) => title.mediaType === "movie" && isGridFeature(title.runtime, title.genres || [], title.video)).map((title) => title.tmdbId));
+    if (puzzle.cells.flat().some((answer) => !Array.isArray(answer.genres) || hasDocumentaryGenre(answer.genres) || !eligibleIds.has(answer.tmdbId))) {
       return NextResponse.json({ error: "This grid included an unavailable title. Start a new one." }, { status: 410 });
     }
     const chosenMovies = await Promise.all([...new Set(body.movieIds as number[])].map(async (tmdbId) => [tmdbId, await loadGridMovie(tmdbId).catch(() => null)] as const));

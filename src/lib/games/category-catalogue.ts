@@ -14,19 +14,25 @@ type MovieDetails = {
 function text(value: unknown, fallback = ""): string { return typeof value === "string" ? value : fallback; }
 function number(value: unknown, fallback = 0): number { return typeof value === "number" ? value : fallback; }
 
-export async function expandGameCategoryCatalogue(category: GameCategoryId, existing: GameTitle[]): Promise<GameTitle[]> {
+export async function expandGameCategoryCatalogue(category: GameCategoryId, existing: GameTitle[], featuresOnly = false): Promise<GameTitle[]> {
   const config = GAME_CATEGORIES.find((item) => item.id === category);
   if (!config?.language) return existing;
-  const discover = await fetchTmdb("discover/movie", {
-    sort_by: "vote_average.desc", "vote_count.gte": 100,
-    "primary_release_date.lte": utcGameDate(),
-    without_genres: 99,
-    with_original_language: config.language,
-    ...(config.country ? { with_origin_country: config.country } : {}), page: 1,
-  });
-  if (!discover.ok) return existing;
-  const payload = await discover.json() as { results?: Array<Record<string, unknown>> };
-  const rows = (payload.results || []).slice(0, 12).map((row) => ({ mediaType: "movie" as const, row }));
+  // Search several pages: popular English/Hindi films can already be on cooldown,
+  // so a single page often cannot supply both daily puzzles.
+  const payloads = await Promise.all([1, 2, 3, 4].map(async (page) => {
+    const response = await fetchTmdb("discover/movie", {
+      sort_by: "vote_average.desc", "vote_count.gte": 50,
+      "primary_release_date.lte": utcGameDate(),
+      without_genres: featuresOnly ? "99,10770" : 99,
+      ...(featuresOnly ? { "with_runtime.gte": 41, include_video: false, sort_by: "vote_count.desc" } : {}),
+      with_original_language: config.language,
+      page,
+    });
+    if (!response.ok) return [];
+    const payload = await response.json() as { results?: Array<Record<string, unknown>> };
+    return (payload.results || []).slice(0, 10);
+  }));
+  const rows = payloads.flat().map((row) => ({ mediaType: "movie" as const, row }));
   const additions = await Promise.all(rows.map(async ({ mediaType, row }): Promise<GameTitle | null> => {
     const id = Number(row.id);
     if (!Number.isFinite(id) || id < 1) return null;
@@ -49,7 +55,7 @@ export async function expandGameCategoryCatalogue(category: GameCategoryId, exis
     const directorOrCreator = typeof creator === "string" ? creator : null;
     const releaseDate = text(raw.release_date);
     return {
-      key, tmdbId: id, mediaType,
+      key, tmdbId: id, mediaType, video: raw.video === true,
       title: text(raw.title),
       originalTitle: text(raw.original_title, text(raw.title)),
       aliases: [...new Set([...aliases, raw.original_title, raw.original_name].filter((value): value is string => typeof value === "string" && value.length > 0))],

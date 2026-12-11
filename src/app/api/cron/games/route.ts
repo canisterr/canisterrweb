@@ -1,8 +1,7 @@
 import { NextResponse } from "next/server";
 import { getSupabaseGameDatabase } from "@/lib/games/supabase-db";
 import { fetchTmdb } from "@/lib/tmdb-transport";
-import { buildRevealClues, classifyGameTitle, GAME_CATEGORIES, hasDocumentaryGenre, isDocumentaryGameTitle, normalizeGameAnswer, utcGameDate, type GameCategoryId, type GameTitle } from "@/lib/games/types";
-import { ensureProductionCompanies } from "@/lib/games/production-companies";
+import { revealProductionHouse, buildRevealClues, classifyGameTitle, GAME_CATEGORIES, hasDocumentaryGenre, isDocumentaryGameTitle, normalizeGameAnswer, utcGameDate, type GameCategoryId, type GameTitle } from "@/lib/games/types";
 import { activeGameMovieIds, dailyGameMovieCooldown, mergeGameMovieCooldowns, shuffleGameTitlesByDecade } from "@/lib/games/movie-cooldown";
 
 export const dynamic = "force-dynamic";
@@ -44,7 +43,7 @@ function mapDetails(mediaType: "movie" | "tv", raw: Record<string, any>): GameTi
   const genres = (raw.genres || []).map((genre: Record<string, any>) => genre.name).filter(Boolean);
   const releaseDate = String(mediaType === "movie" ? raw.release_date || "" : raw.first_air_date || "");
   return {
-    key: `${mediaType}_${Number(raw.id)}`, tmdbId: Number(raw.id), mediaType,
+    key: `${mediaType}_${Number(raw.id)}`, tmdbId: Number(raw.id), mediaType, video: raw.video === true,
     title: String(mediaType === "movie" ? raw.title || "" : raw.name || ""),
     originalTitle: String(mediaType === "movie" ? raw.original_title || raw.title || "" : raw.original_name || raw.name || ""),
     aliases: [...new Set([...(aliases as string[]), raw.original_title, raw.original_name].filter((value): value is string => typeof value === "string" && value.length > 0))],
@@ -207,16 +206,17 @@ export async function GET(request: Request) {
       const hasMovieConnection = Array.isArray(existingConnection?.pair) && existingConnection.pair.length === 2 && existingConnection.pair.every((item) => item && typeof item === "object" && (item as Record<string, unknown>).mediaType === "movie");
       if (hasMovieReveal && hasMovieConnection) continue;
       const pool = allTitles.filter((title) => title.mediaType === "movie" && classifyGameTitle(title).includes(category.id) && title.voteCount >= 50 && title.releaseDate && title.releaseDate <= targetDate && !usedMovieIds.has(title.tmdbId));
-      if (!hasMovieReveal && pool.length >= 1) {
-        const gems = pool.filter((title) => (title.voteAverage || 0) >= 6.8 && title.voteCount <= 30_000);
-        const ranked = (gems.length >= 3 ? gems : pool).slice().sort((a, b) =>
+      const revealPool = pool.filter(revealProductionHouse);
+      if (!hasMovieReveal && revealPool.length) {
+        const gems = revealPool.filter((title) => (title.voteAverage || 0) >= 6.8 && title.voteCount <= 30_000);
+        const ranked = (gems.length >= 3 ? gems : revealPool).slice().sort((a, b) =>
           (b.voteAverage || 0) - (a.voteAverage || 0) || a.voteCount - b.voteCount || a.popularity - b.popularity
         );
         const candidates = shuffleGameTitlesByDecade(ranked, `${targetDate}:${category.id}:reveal`);
         const offset = [...category.id].reduce((sum, character) => sum + character.charCodeAt(0), 0);
         const day = Math.floor(Date.parse(`${targetDate}T00:00:00Z`) / 86_400_000);
         const selected = candidates[(day + offset) % candidates.length];
-        generated[category.id] = { reveal: dailyReveal(await ensureProductionCompanies(selected), category.id, targetDate) };
+        generated[category.id] = { reveal: dailyReveal(selected, category.id, targetDate) };
         usedMovieIds.add(selected.tmdbId);
       }
       const connectionPool = shuffleGameTitlesByDecade(pool.filter((title) => title.cast.length >= 2 && !usedMovieIds.has(title.tmdbId)), `${targetDate}:${category.id}:connection`);

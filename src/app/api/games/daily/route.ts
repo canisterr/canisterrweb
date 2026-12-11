@@ -2,12 +2,13 @@ import { NextResponse } from "next/server";
 import { NextRequest } from "next/server";
 import { getSupabaseGameDatabase, getSupabaseGameUserId } from "@/lib/games/supabase-db";
 import { expandGameCategoryCatalogue } from "@/lib/games/category-catalogue";
-import { buildRevealClues, classifyGameTitle, GAME_CATEGORIES, hasDocumentaryGenre, isDocumentaryGameTitle, normalizeGameAnswer, utcGameDate, type GameCategoryId, type GameTitle, type PublicDailyGame } from "@/lib/games/types";
+import { revealProductionHouse, buildRevealClues, classifyGameTitle, GAME_CATEGORIES, hasDocumentaryGenre, isDocumentaryGameTitle, normalizeGameAnswer, utcGameDate, type GameCategoryId, type GameTitle, type PublicDailyGame } from "@/lib/games/types";
 import { ensureProductionCompanies } from "@/lib/games/production-companies";
 import { activeGameStreak, type GameStreak, type GameStreakKind } from "@/lib/games/streak";
 import { activeGameMovieIds, movieIdsUsedByDailyGames, recordGameMovieUse, shuffleGameTitlesByDecade } from "@/lib/games/movie-cooldown";
 
 export const dynamic = "force-dynamic";
+export const maxDuration = 60;
 const bootstrapJobs = new Map<string, Promise<void>>();
 
 function storedMovieIds(daily: Record<string, unknown> | null, titles: GameTitle[], skipCategory?: string, skipKind?: string): Set<number> {
@@ -48,9 +49,26 @@ function puzzleContainsDocumentary(puzzle: Record<string, unknown> | null, docum
   });
 }
 
+function hasPlayableAnswer(puzzle: Record<string, unknown> | null): boolean {
+  return Boolean(
+    puzzle && typeof puzzle.answer === "string" && puzzle.answer.trim()
+    && Array.isArray(puzzle.acceptedAnswers)
+    && puzzle.acceptedAnswers.some((answer) => typeof answer === "string" && answer.trim()),
+  );
+}
+
+function hasPlayableConnection(puzzle: Record<string, unknown> | null): boolean {
+  return Boolean(
+    hasPlayableAnswer(puzzle)
+    && Array.isArray(puzzle?.pair)
+    && puzzle.pair.length === 2
+    && puzzle.pair.every((item) => item && typeof item === "object" && typeof (item as Record<string, unknown>).title === "string"),
+  );
+}
+
 function createMissingDailyGames(titles: GameTitle[], category: GameCategoryId, date: string, usedIds: Set<number>, needReveal: boolean, needConnection: boolean) {
   const pool = titles.filter((title) => title?.mediaType === "movie" && title.title && !isDocumentaryGameTitle(title) && classifyGameTitle(title).includes(category) && Number(title.voteCount) >= 50 && title.releaseDate && title.releaseDate <= date);
-  const available = pool.filter((title) => !usedIds.has(title.tmdbId));
+  const available = pool.filter((title) => !usedIds.has(title.tmdbId) && revealProductionHouse(title));
   let reveal: Record<string, unknown> | null = null;
   const chosenIds = new Set(usedIds);
   if (needReveal && available.length) {
@@ -105,11 +123,11 @@ async function ensureCategoryPuzzles(db: ReturnType<typeof getSupabaseGameDataba
   const currentReveal = current?.reveal && typeof current.reveal === "object" ? current.reveal as Record<string, unknown> : null;
   const currentConnection = current?.connection && typeof current.connection === "object" ? current.connection as Record<string, unknown> : null;
   let titles = catalogueTitles;
-  if (currentReveal && currentReveal.clueVersion !== 2 && currentReveal.answerMediaType === "movie") {
+  if (currentReveal && (currentReveal.clueVersion !== 2 || !String(currentReveal.firstClue || "").startsWith("Production house: ")) && currentReveal.answerMediaType === "movie") {
     const answerId = typeof currentReveal.answerTmdbId === "number" ? currentReveal.answerTmdbId : null;
     const selectedTitle = titles.find((title) => title.tmdbId === answerId);
-    if (selectedTitle) {
-      const enrichedTitle = await ensureProductionCompanies(selectedTitle);
+    const enrichedTitle = selectedTitle && await ensureProductionCompanies(selectedTitle);
+    if (enrichedTitle && revealProductionHouse(enrichedTitle)) {
       const clues = buildRevealClues(enrichedTitle);
       currentReveal.clues = clues;
       currentReveal.firstClue = clues[0];
@@ -132,9 +150,11 @@ async function ensureCategoryPuzzles(db: ReturnType<typeof getSupabaseGameDataba
   const connectionHasTv = Array.isArray(currentConnection?.pair)
     && currentConnection.pair.some((item) => item && typeof item === "object" && (item as Record<string, unknown>).mediaType === "tv");
   const connectionAlreadyUsed = currentConnectionIds.some((id) => externalIds.has(id) || id === currentRevealId);
-  const replaceReveal = puzzleContainsDocumentary(currentReveal, documentaryIds, documentaryNames)
+  const replaceReveal = !hasPlayableAnswer(currentReveal)
+    || puzzleContainsDocumentary(currentReveal, documentaryIds, documentaryNames)
     || (!adminReveal && (currentReveal?.answerMediaType === "tv" || revealAlreadyUsed));
-  const replaceConnection = puzzleContainsDocumentary(currentConnection, documentaryIds, documentaryNames)
+  const replaceConnection = !hasPlayableConnection(currentConnection)
+    || puzzleContainsDocumentary(currentConnection, documentaryIds, documentaryNames)
     || (!adminConnection && (connectionHasTv || connectionAlreadyUsed));
   if (current?.reveal && current?.connection && !replaceReveal && !replaceConnection) return current;
   const needReveal = !current?.reveal || replaceReveal;
@@ -146,27 +166,26 @@ async function ensureCategoryPuzzles(db: ReturnType<typeof getSupabaseGameDataba
   const create = () => createMissingDailyGames(titles, category, date, usedIds, needReveal, needConnection);
   let created = create();
   if ((needReveal && !created.reveal) || (needConnection && !created.connection)) {
-    titles = await expandGameCategoryCatalogue(category, titles);
-    created = create();
-  }
-  if ((needReveal && !created.reveal) || (needConnection && !created.connection)) return current;
-  if (needReveal && created.reveal) {
-    const answerId = Number(created.reveal.answerTmdbId);
-    const selectedTitle = titles.find((title) => title.tmdbId === answerId);
-    if (selectedTitle) {
-      const enrichedTitle = await ensureProductionCompanies(selectedTitle);
-      const clues = buildRevealClues(enrichedTitle);
-      created.reveal = { ...created.reveal, clues, firstClue: clues[0], clueVersion: 2 };
+    try {
+      titles = await expandGameCategoryCatalogue(category, titles);
+      created = create();
+    } catch (error) {
+      if (!created.reveal && !created.connection) throw error;
     }
   }
-  const next = { ...(current || {}), ...(needReveal ? { reveal: created.reveal } : {}), ...(needConnection ? { connection: created.connection } : {}) };
-  await db.ref(`games/daily/${date}/${category}`).transaction((stored: Record<string, unknown> | null) => {
-    const reveal = stored?.reveal && typeof stored.reveal === "object" ? stored.reveal as Record<string, unknown> : null;
-    const connection = stored?.connection && typeof stored.connection === "object" ? stored.connection as Record<string, unknown> : null;
-    const hasTvConnection = Array.isArray(connection?.pair) && connection.pair.some((item) => item && typeof item === "object" && (item as Record<string, unknown>).mediaType === "tv");
-    return { ...(stored || {}), ...(!reveal || reveal.answerMediaType === "tv" || replaceReveal ? { reveal: created.reveal } : {}), ...(!connection || hasTvConnection || replaceConnection ? { connection: created.connection } : {}) };
+  if (!created.reveal && !created.connection) return current;
+  if (created.reveal && Array.isArray(created.reveal.clues)) created.reveal.firstClue = created.reveal.clues[0];
+  const result = await db.ref(`games/daily/${date}/${category}`).transaction((stored: Record<string, unknown> | null) => {
+    const next = { ...(stored || {}) };
+    for (const kind of ["reveal", "connection"] as const) {
+      // Preserve any puzzle another request published while this one fetched credits.
+      if (created[kind] && JSON.stringify(next[kind]) === JSON.stringify(current?.[kind])) {
+        next[kind] = created[kind];
+      }
+    }
+    return next;
   });
-  return next;
+  return result.snapshot.val();
 }
 
 async function bootstrapLocalGames(date: string, requestUrl: string) {
@@ -254,8 +273,8 @@ export async function GET(request: NextRequest) {
       try {
         const ensured = await ensureCategoryPuzzles(db, date, requestedCategory as GameCategoryId, Object.values((catalogueSnapshot.val() || {}) as Record<string, GameTitle>), stored, current, activeGameMovieIds(cooldownSnapshot.val()));
         if (ensured) stored = { ...(stored || {}), [requestedCategory]: ensured };
-      } catch {
-        // Existing daily puzzles remain playable when TMDB cannot refresh this category.
+      } catch (error) {
+        console.warn("Could not prepare daily games", date, requestedCategory, error instanceof Error ? error.message : (error as { code?: string })?.code);
       }
     }
     const currentDayMovieIds = movieIdsUsedByDailyGames(stored);

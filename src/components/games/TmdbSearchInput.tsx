@@ -16,6 +16,8 @@ export default function TmdbSearchInput({
   className = "",
   inputClassName = "",
   showSelectedPoster = false,
+  autoFocus = false,
+  featuresOnly = false,
   onSelect,
 }: {
   value: string;
@@ -26,7 +28,9 @@ export default function TmdbSearchInput({
   className?: string;
   inputClassName?: string;
   showSelectedPoster?: boolean;
-  onSelect?: (item: { id: number; type: "movie" | "person"; name: string }) => void;
+  autoFocus?: boolean;
+  featuresOnly?: boolean;
+  onSelect?: (item: SearchResult) => void;
 }) {
   const [results, setResults] = useState<SearchResult[]>([]);
   const [open, setOpen] = useState(false);
@@ -44,7 +48,7 @@ export default function TmdbSearchInput({
       setLoading(false);
       return;
     }
-    const cacheKey = `${kind}:${query.toLowerCase()}`;
+    const cacheKey = `${kind}:${featuresOnly}:${query.toLowerCase()}`;
     const cached = cache.get(cacheKey);
     if (cached) {
       setResults(cached);
@@ -57,7 +61,7 @@ export default function TmdbSearchInput({
     const timer = window.setTimeout(async () => {
       setLoading(true);
       try {
-        const response = await fetch(`/api/games/search?type=${kind}&q=${encodeURIComponent(query)}`, { signal: controller.signal });
+        const response = await fetch(`/api/games/search?type=${kind}&q=${encodeURIComponent(query)}${featuresOnly ? "&features=1" : ""}`, { signal: controller.signal });
         if (!response.ok) throw new Error("Search unavailable");
         const items = await response.json() as SearchResult[];
         cache.set(cacheKey, items);
@@ -71,7 +75,7 @@ export default function TmdbSearchInput({
       }
     }, 280);
     return () => { window.clearTimeout(timer); controller.abort(); };
-  }, [kind, query]);
+  }, [kind, query, featuresOnly]);
 
   useEffect(() => {
     function close(event: MouseEvent) {
@@ -83,7 +87,7 @@ export default function TmdbSearchInput({
 
   function choose(item: SearchResult) {
     onChange(item.name);
-    onSelect?.({ id: item.id, type: item.type, name: item.name });
+    onSelect?.(item);
     setPicked(item);
     setOpen(false);
     setResults([]);
@@ -91,6 +95,7 @@ export default function TmdbSearchInput({
 
   return <div className={`relative min-w-0 ${className}`} ref={root}>
     <input
+      autoFocus={autoFocus}
       role="combobox"
       aria-label={label}
       aria-controls={listboxId}

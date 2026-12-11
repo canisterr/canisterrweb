@@ -10,7 +10,6 @@ import OnThisDay from "@/components/home/OnThisDay";
 import ReleaseDay from "@/components/home/ReleaseDay";
 import AdminFeaturedLists from "@/components/home/AdminFeaturedLists";
 import HomeGamesStrip from "@/components/home/HomeGamesStrip";
-import HomeStatsBento from "@/components/home/HomeStatsBento";
 import CountdownBar from "@/components/home/CountdownBar";
 import NewUserGuide from "@/components/home/NewUserGuide";
 import { User, Content, MovieLog, MovieLogWithContent, TMDBPersonSearchResult } from "@/types";
@@ -993,7 +992,6 @@ export default function DashboardPage() {
         <HomeGamesStrip />
         {!user || showNewUserPreview || (ownLogs !== null && !ownLogs.some((log) => !log.watch_later && Boolean(log.watched_date))) ? <NewUserGuide /> : null}
         {user && ownLogs !== null ? <OnThisDay user={user} logs={ownLogs} /> : null}
-        {user && ownLogs?.some((log) => !log.watch_later && Boolean(log.watched_date)) ? <HomeStatsBento user={user} logs={ownLogs} /> : null}
 
         {ownLogs !== null ? <ReleaseDay logs={ownLogs} /> : null}
 
