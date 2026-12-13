@@ -113,11 +113,21 @@ function createGrid(titles: GameTitle[], category: GameCategoryId, difficulty: "
   const popularityDirection = difficulty === "hard" ? 1 : -1;
   const actorNames = [...actors.entries()].filter(([, value]) => value.count >= 2).sort((a, b) => popularityDirection * (a[1].popularity - b[1].popularity)).slice(0, 8).map(([name]) => name);
   const genreNames = [...genres.entries()].filter(([, count]) => count >= 2).sort((a, b) => b[1] - a[1]).slice(0, 8).map(([name]) => name);
+  // A matrix has up to 56 x 56 actor/genre combinations. Filter and sort each
+  // individual clue once instead of repeating nine catalogue scans per pair.
+  const optionsByClue = new Map<string, GameTitle[]>();
+  for (const actor of actorNames) {
+    for (const genre of genreNames) {
+      optionsByClue.set(`${actor}\0${genre}`, usable
+        .filter((title) => title.genres.includes(genre) && title.cast.some((person) => person.name === actor))
+        .sort((a, b) => (b.voteAverage || 0) - (a.voteAverage || 0) || a.voteCount - b.voteCount || a.popularity - b.popularity));
+    }
+  }
   for (const actorSet of choose(actorNames, 3)) {
     for (const genreSet of choose(genreNames, 3)) {
+      if (actorSet.some((actor) => genreSet.some((genre) => !optionsByClue.get(`${actor}\0${genre}`)?.length))) continue;
       const candidates = actorSet.flatMap((actor) => genreSet.map((genre) => shuffleGameTitlesByDecade(
-        usable.filter((title) => title.genres.includes(genre) && title.cast.some((person) => person.name === actor))
-          .sort((a, b) => (b.voteAverage || 0) - (a.voteAverage || 0) || a.voteCount - b.voteCount || a.popularity - b.popularity),
+        optionsByClue.get(`${actor}\0${genre}`)!,
         `${seed}:${actor}:${genre}`
       ).slice(0, 20).map(toAnswer)));
       if (candidates.some((items) => items.length === 0)) continue;

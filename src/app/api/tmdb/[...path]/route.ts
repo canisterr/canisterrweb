@@ -22,7 +22,7 @@ export async function GET(
       "content-type": contentType,
       "cache-control": response.ok
         ? `public, max-age=${ttl}, s-maxage=${ttl}, stale-while-revalidate=${Math.min(ttl, 3600)}`
-        : "no-store",
+        : response.status === 404 || response.status === 410 ? "public, max-age=60, s-maxage=300" : "no-store",
     });
 
     if (cacheHeader) headers.set("x-tmdb-cache", cacheHeader);

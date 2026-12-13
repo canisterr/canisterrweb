@@ -1,5 +1,11 @@
+import { Suspense } from "react";
 import type { Metadata } from "next";
 import { baseMetadata, canonical } from "@/lib/seo";
+
+// Only public catalogue data / the client shell is prerendered.
+// User activity is fetched separately after authentication.
+export const revalidate = 3600;
+export function generateStaticParams() { return []; }
 
 type Props = {
   params: Promise<{ id: string }>;
@@ -18,5 +24,5 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 }
 
 export default function LogLayout({ children }: { children: React.ReactNode }) {
-  return <>{children}</>;
+  return <><Suspense>{children}</Suspense></>;
 }

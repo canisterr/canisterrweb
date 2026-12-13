@@ -2,7 +2,8 @@ import { NextResponse } from "next/server";
 import { getHomepagePosters } from "@/lib/posters";
 
 export const runtime = "nodejs";
-export const dynamic = "force-dynamic";
+export const dynamic = "force-static";
+export const revalidate = 3600;
 
 export async function GET() {
   const posters = await getHomepagePosters();

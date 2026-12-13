@@ -5,6 +5,7 @@ import { getIstDate, isValidIsoDate, type DailyCutEdition } from "@/lib/daily-cu
 import DailyCutView from "../daily-cut-view";
 
 export const revalidate = 3600;
+export function generateStaticParams() { return []; }
 type Props = { params: Promise<{ date: string }> };
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {

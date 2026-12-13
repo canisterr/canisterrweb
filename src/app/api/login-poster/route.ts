@@ -3,7 +3,8 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { fetchTheDrama2026Poster, getHomepagePosters } from "@/lib/posters";
 
 export const runtime = "nodejs";
-export const dynamic = "force-dynamic";
+export const dynamic = "force-static";
+export const revalidate = 300;
 const PUBLIC_CACHE = "public, s-maxage=300, stale-while-revalidate=1800";
 
 const DEFAULT_POSTER = {

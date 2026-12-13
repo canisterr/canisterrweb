@@ -1,42 +1,22 @@
 import { NextResponse } from "next/server";
-import { getCachedServerMovieLogs, getCachedServerTasteProfile } from "@/lib/movie-dna-server";
-import {
-  computeMovieDna,
-  contentToTitleFeatures,
-  topDnaFeatures,
-  type DnaLogInput,
-} from "@/lib/movie-dna";
+import { canReadDna } from "@/lib/dna-access";
+import { getComputedDna, getComputedTasteDna } from "@/lib/cached-dna";
+import { topDnaFeatures } from "@/lib/movie-dna";
 
 export const runtime = "nodejs";
 
-function logsToDnaInputs(logs: Awaited<ReturnType<typeof getCachedServerMovieLogs>>): DnaLogInput[] {
-  return logs.map((log) => ({
-    title: contentToTitleFeatures(log.content as unknown as Record<string, unknown>, log.content_id, log.content_type),
-    rating: log.reaction,
-    loggedAt: log.watched_date || log.created_at,
-  }));
-}
-
 export async function GET(
-  _request: Request,
+  request: Request,
   { params }: { params: Promise<{ userId: string }> }
 ) {
   try {
     const { userId } = await params;
     if (!userId) return NextResponse.json({ error: "userId is required" }, { status: 400 });
 
-    const [logs, priorTastes] = await Promise.all([
-      getCachedServerMovieLogs(userId),
-      getCachedServerTasteProfile(userId),
-    ]);
-    const dna = computeMovieDna(logsToDnaInputs(logs));
-    const prior = computeMovieDna(
-      priorTastes.map((taste) => ({
-        title: contentToTitleFeatures(taste.content as unknown as Record<string, unknown>, taste.content_id, taste.content_type),
-        rating: 2,
-        loggedAt: taste.added_at,
-      }))
-    );
+    if (!await canReadDna(request, [userId])) {
+      return NextResponse.json({ error: "Not found" }, { status: 404, headers: { "Cache-Control": "private, no-store" } });
+    }
+    const [dna, prior] = await Promise.all([getComputedDna(userId), getComputedTasteDna(userId)]);
 
     return NextResponse.json({
       ...dna,
@@ -44,7 +24,7 @@ export async function GET(
       top_keywords: topDnaFeatures(dna, "keywords"),
       top_directors: topDnaFeatures(dna, "director"),
       prior_log_count: prior.logCount,
-    });
+    }, { headers: { "Cache-Control": "private, no-store" } });
   } catch (error) {
     console.error("Failed to compute Movie DNA:", error);
     return NextResponse.json({ error: "Failed to compute Movie DNA" }, { status: 500 });

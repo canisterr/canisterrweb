@@ -39,7 +39,11 @@ function buildSearchParams(params?: QueryParams, includeApiKey: boolean = false)
   if (params) {
     Object.entries(params).forEach(([key, value]) => {
       if (key === "api_key" || value === undefined || value === null || value === "") return;
-      searchParams.set(key, String(value));
+      // Appended endpoints are a set. Canonical ordering shares cache entries.
+      const normalized = key === "append_to_response"
+        ? [...new Set(String(value).split(",").map((part) => part.trim()).filter(Boolean))].sort().join(",")
+        : String(value);
+      searchParams.set(key, normalized);
     });
   }
 
@@ -195,13 +199,14 @@ export async function fetchTmdb(
         });
       }
 
-      if (response.ok || response.status === 429) {
+      if (response.ok || response.status === 429 || response.status === 404 || response.status === 410) {
         if (TMDB_RESPONSE_CACHE.size >= MAX_CACHE_ENTRIES) {
           TMDB_RESPONSE_CACHE.delete(TMDB_RESPONSE_CACHE.keys().next().value!);
         }
         const retryAfter = Number(response.headers.get("retry-after"));
         const ttlMs = response.status === 429
           ? Math.min(60_000, Math.max(5_000, Number.isFinite(retryAfter) && retryAfter > 0 ? retryAfter * 1000 : 30_000))
+          : response.status === 404 || response.status === 410 ? 300_000
           : getTmdbCacheTtlSeconds(normalizePath(path)) * 1000;
         TMDB_RESPONSE_CACHE.set(cacheKey, {
           expiresAt: Date.now() + ttlMs,

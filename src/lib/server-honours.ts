@@ -1,4 +1,5 @@
 import "server-only";
+import { withUserComputationCache } from "./user-computation-cache";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { calculateHonourMetrics, type HonourMetadata } from "@/lib/honours-calculator";
 import { evaluateHonours, HONOUR_DEFINITIONS, HONOUR_TIERS, type HonourProgress } from "@/lib/honours-engine";
@@ -40,6 +41,15 @@ async function refreshEligibleUserCounts(now: Date) {
 }
 
 export async function recalculateHonoursForUser(userId: string) {
+  let recalculated = false;
+  const result = await withUserComputationCache(userId, "honours-v1", async () => {
+    recalculated = true;
+    return calculateAndPersistHonours(userId);
+  }, 60);
+  return { ...result, newlyUnlocked: recalculated ? result.newlyUnlocked : [] };
+}
+
+async function calculateAndPersistHonours(userId: string) {
   const db = createAdminClient();
   const [userResult, logsResult, followsResult, metaResult, existingResult] = await Promise.all([
     db.from("users").select("id,username,name,avatar_url,created_at,bio").eq("id", userId).maybeSingle(),

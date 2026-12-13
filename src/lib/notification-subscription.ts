@@ -54,6 +54,7 @@ export function subscribeToUserNotifications(userId: string, onValueChange: Subs
     let disposed = false;
     let authVersion = 0;
     const refresh = async () => {
+      if (typeof document !== "undefined" && document.hidden) return;
       const version = authVersion;
       try {
         const { data: { session }, error: sessionError } = await supabase.auth.getSession();
@@ -85,6 +86,8 @@ export function subscribeToUserNotifications(userId: string, onValueChange: Subs
         for (const item of current.subscribers) item.onValue(current.value);
       }
     });
+    const onVisible = () => { if (!document.hidden) void refresh(); };
+    document.addEventListener("visibilitychange", onVisible);
     void refresh();
     const channel = supabase.channel(`notifications:${userId}`)
       .on("postgres_changes", { event: "*", schema: "public", table: "notifications", filter: `user_id=eq.${userId}` }, () => {
@@ -109,6 +112,7 @@ export function subscribeToUserNotifications(userId: string, onValueChange: Subs
     current.unsubscribe = () => {
       disposed = true;
       authSubscription.unsubscribe();
+      document.removeEventListener("visibilitychange", onVisible);
       if (refreshTimer) clearTimeout(refreshTimer);
       if (pollTimer) clearInterval(pollTimer);
       void supabase.removeChannel(channel);

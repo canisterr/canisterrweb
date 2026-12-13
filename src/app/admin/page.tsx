@@ -15,6 +15,7 @@ import { searchMulti } from "@/lib/search-multi";
 import { searchTVMazeShowsOnly, type ShowDetails } from "@/lib/tvmaze";
 import { getMovieDetails } from "@/lib/tmdb";
 import { getTmdbPosterUrl } from "@/lib/performance";
+import { getFeaturedStillOptions } from "@/lib/featured-list-stills";
 import type { FeaturedList, FeaturedTitle } from "@/lib/featured-lists";
 
 type Candidate = FeaturedTitle & { year: string; source: string; key: string };
@@ -69,14 +70,14 @@ export default function AdminPage() {
   const [searching, setSearching] = useState(false);
   const [groups, setGroups] = useState<Array<{ query: string; candidates: Candidate[] }>>([]);
   const [selected, setSelected] = useState<FeaturedTitle[]>([]);
-  const [frameOptions, setFrameOptions] = useState<Record<number, string[]>>({});
+  const [frameOptions, setFrameOptions] = useState<Record<string, string[]>>({});
   const [replacingKey, setReplacingKey] = useState("");
   const [saving, setSaving] = useState(false);
   const [analytics, setAnalytics] = useState<Analytics | null>(null);
   const [analyticsLoading, setAnalyticsLoading] = useState(false);
   const [health, setHealth] = useState<Health | null>(null);
   const [healthLoading, setHealthLoading] = useState(false);
-  const selectedMovieIds = selected.filter((item) => item.media_type === "movie").map((item) => item.media_id).join(",");
+  const selectedTitleKeys = selected.map((item) => `${item.media_type}:${item.media_id}`).join(",");
 
   const token = useCallback(async () => (await createClient().auth.getSession()).data.session?.access_token || "", []);
   const requestHeaders = useCallback(async () => ({ Authorization: `Bearer ${await token()}`, "Content-Type": "application/json" }), [token]);
@@ -102,20 +103,20 @@ export default function AdminPage() {
   useEffect(() => { if (!sessionLoading && user) void loadLists(); else if (!sessionLoading) setLoading(false); }, [sessionLoading, user, loadLists]);
 
   const clearEditor = () => { setEditingId(""); setTitle(""); setDescription(""); setExpiresAt(""); setActive(false); setRawTitles(""); setGroups([]); setSelected([]); setFrameOptions({}); setReplacingKey(""); setError(""); setNotice(""); };
-  const editList = (list: FeaturedList) => { setEditingId(list.id); setTitle(list.title); setDescription(list.description || ""); setExpiresAt(list.expires_at || ""); setActive(list.active); setSelected(list.items.map((item, index) => ({ ...item, show_in_preview: item.show_in_preview ?? (item.media_type === "movie" && list.items.slice(0, index).filter((previous) => previous.media_type === "movie").length < 3) }))); setGroups([]); setReplacingKey(""); setRawTitles(""); setError(""); setNotice(""); window.scrollTo({ top: 0, behavior: "smooth" }); };
+  const editList = (list: FeaturedList) => { setEditingId(list.id); setTitle(list.title); setDescription(list.description || ""); setExpiresAt(list.expires_at || ""); setActive(list.active); setSelected(list.items.map((item, index) => ({ ...item, show_in_preview: item.show_in_preview ?? (index < 3) }))); setGroups([]); setReplacingKey(""); setRawTitles(""); setError(""); setNotice(""); window.scrollTo({ top: 0, behavior: "smooth" }); };
 
   useEffect(() => {
-    const ids = [...new Set(selectedMovieIds.split(",").filter(Boolean).map(Number))];
+    const keys = [...new Set(selectedTitleKeys.split(",").filter(Boolean))];
     let cancelled = false;
-    void Promise.all(ids.map(async (id) => {
+    void Promise.all(keys.map(async (key) => {
       try {
-        const details = await getMovieDetails(id);
-        const options = [...new Set([...(details?.backdrop_gallery_urls || []), details?.backdrop_url].filter((url): url is string => Boolean(url)))];
-        return [id, options] as const;
-      } catch { return [id, []] as const; }
+        const [type, id] = key.split(":");
+        const options = await getFeaturedStillOptions({ media_type: type as "movie" | "tv", media_id: Number(id) });
+        return [key, options] as const;
+      } catch { return [key, []] as const; }
     })).then((entries) => { if (!cancelled) setFrameOptions(Object.fromEntries(entries)); });
     return () => { cancelled = true; };
-  }, [selectedMovieIds]);
+  }, [selectedTitleKeys]);
 
   const fetchPicks = async (rawInput = rawTitles, replaceKey = replacingKey) => {
     const names = Array.from(new Set(rawInput.split(/[\n,]+/).map((name) => name.trim()).filter(Boolean)));
@@ -151,7 +152,7 @@ export default function AdminPage() {
       if (replaceKey && firstMatches[0]) {
         setSelected((current) => {
           const duplicateExists = current.some((item) => `${item.media_type}:${item.media_id}` === firstMatches[0].key && `${item.media_type}:${item.media_id}` !== replaceKey);
-          return current.flatMap((item) => `${item.media_type}:${item.media_id}` === replaceKey ? (duplicateExists ? [] : [{ ...asFeaturedTitle(firstMatches[0]), show_in_preview: item.show_in_preview === true && firstMatches[0].media_type === "movie" }]) : [item]);
+          return current.flatMap((item) => `${item.media_type}:${item.media_id}` === replaceKey ? (duplicateExists ? [] : [{ ...asFeaturedTitle(firstMatches[0]), show_in_preview: item.show_in_preview === true }]) : [item]);
         });
         setReplacingKey(""); setRawTitles("");
       } else if (!replaceKey && firstMatches.length) {
@@ -159,7 +160,7 @@ export default function AdminPage() {
           const next = [...current];
           for (const candidate of firstMatches) {
             if (next.length >= 50) break;
-            if (!next.some((item) => `${item.media_type}:${item.media_id}` === candidate.key)) next.push({ ...asFeaturedTitle(candidate), show_in_preview: candidate.media_type === "movie" && next.filter((item) => item.show_in_preview).length < 3 });
+            if (!next.some((item) => `${item.media_type}:${item.media_id}` === candidate.key)) next.push({ ...asFeaturedTitle(candidate), show_in_preview: next.filter((item) => item.show_in_preview).length < 3 });
           }
           return next;
         });
@@ -177,13 +178,13 @@ export default function AdminPage() {
     if (replacingKey) {
       setSelected((current) => {
         const alreadySelected = current.some((item) => `${item.media_type}:${item.media_id}` === candidate.key && `${item.media_type}:${item.media_id}` !== replacingKey);
-        return current.flatMap((item) => `${item.media_type}:${item.media_id}` === replacingKey ? (alreadySelected ? [] : [{ ...replacement, show_in_preview: item.show_in_preview === true && replacement.media_type === "movie" }]) : [item]);
+        return current.flatMap((item) => `${item.media_type}:${item.media_id}` === replacingKey ? (alreadySelected ? [] : [{ ...replacement, show_in_preview: item.show_in_preview === true }]) : [item]);
       });
       setReplacingKey(""); setRawTitles(""); setGroups([]); setNotice(`Updated pick to ${candidate.title}.`); return;
     }
     setSelected((current) => current.some((item) => item.media_type === candidate.media_type && item.media_id === candidate.media_id)
       ? current.filter((item) => !(item.media_type === candidate.media_type && item.media_id === candidate.media_id))
-      : current.length >= 50 ? current : [...current, { ...replacement, show_in_preview: replacement.media_type === "movie" && current.filter((item) => item.show_in_preview).length < 3 }]);
+      : current.length >= 50 ? current : [...current, { ...replacement, show_in_preview: current.filter((item) => item.show_in_preview).length < 3 }]);
   };
 
   const beginReplacing = (item: FeaturedTitle) => {
@@ -267,7 +268,7 @@ export default function AdminPage() {
 
           {groups.length > 0 && <div className="mt-5 space-y-4"><div className="flex items-center justify-between"><h3 className="text-sm font-bold">Pick the right match</h3><span className="text-xs text-white/40">{selected.length}/50 chosen</span></div>{groups.map((group, index) => <div key={`${group.query}-${index}`} className="border-t border-white/10 pt-3"><p className="mb-2 text-xs font-semibold text-white/65">“{group.query}”</p>{group.candidates.length ? <div className="flex gap-2 overflow-x-auto pb-2 [scrollbar-width:thin]">{group.candidates.map((candidate) => { const chosen = selectedKeys.has(candidate.key); return <button key={candidate.key} type="button" onClick={() => toggleCandidate(candidate)} className={`group relative w-[92px] shrink-0 text-left ${chosen ? "opacity-70" : ""}`} title={`${candidate.title} · ${candidate.year} · ${candidate.source}`}><div className={`relative aspect-[2/3] overflow-hidden border ${chosen ? "border-[#ff7a1a]" : "border-white/10 group-hover:border-white/40"}`}>{candidate.poster_url && <Image src={candidate.poster_url} alt="" fill sizes="92px" className="object-cover"/>}<span className="absolute left-1 top-1 rounded bg-black/75 px-1 py-0.5 text-[8px] uppercase text-white/80">{candidate.media_type === "tv" ? "TV" : "Film"}</span>{chosen && <span className="absolute inset-0 grid place-items-center bg-black/40"><Check className="text-[#ff7a1a]"/></span>}</div><span className="mt-1 block truncate text-[10px] font-medium">{candidate.title}</span><span className="block text-[9px] text-white/40">{candidate.year || candidate.source}</span></button>; })}</div> : <p className="text-xs text-white/35">No matches. Try a shorter title or add the release year.</p>}</div>)}</div>}
 
-          {selected.length > 0 && <div className="mt-5 border-t border-white/10 pt-4"><div className="flex items-center justify-between"><h3 className="text-sm font-bold">Edit picks <span className="font-normal text-white/40">· {selected.length}</span></h3>{editingId && <button type="button" onClick={() => void deleteList(editingId)} className="inline-flex items-center gap-1 text-xs font-semibold text-red-300/80 hover:text-red-200"><Trash2 size={13}/> Delete entire list</button>}</div><p className="mt-1 text-xs text-white/40">Choose up to three movies and a still for each to show in the home film strip.</p><div className="mt-3 flex gap-3 overflow-x-auto pb-2">{selected.map((item, itemIndex) => { const key = `${item.media_type}:${item.media_id}`; const isPreview = item.show_in_preview ?? (item.media_type === "movie" && selected.slice(0, itemIndex).filter((entry) => entry.media_type === "movie").length < 3); const frame = item.frame_url || frameOptions[item.media_id]?.[0] || item.poster_url; return <div key={key} className="w-[190px] shrink-0 rounded-lg border border-white/10 bg-black/20 p-2"><div className="relative aspect-video overflow-hidden border border-[#ff7a1a]/50 bg-[#181818]">{frame && <Image src={frame} alt="" fill sizes="190px" className="object-cover"/>}</div><span className="mt-2 block truncate text-[11px] font-medium" title={`${item.title} · ${item.media_type}`}>{item.title}</span>{item.media_type === "movie" ? <label className="mt-2 flex items-center gap-1.5 text-[10px] text-white/65"><input type="checkbox" checked={isPreview} disabled={!isPreview && selected.filter((entry) => entry.show_in_preview).length >= 3} onChange={(event) => setSelected((curr) => curr.map((entry) => `${entry.media_type}:${entry.media_id}` === key ? { ...entry, show_in_preview: event.target.checked } : entry))} className="accent-[#ff7a1a]"/>Show in top 3</label> : <p className="mt-2 text-[9px] text-white/35">TV titles won’t appear in the movie strip.</p>}{item.media_type === "movie" && frameOptions[item.media_id]?.length ? <label className="mt-2 block text-[9px] text-white/45">Frame<select value={item.frame_url || frameOptions[item.media_id][0]} onChange={(event) => setSelected((curr) => curr.map((entry) => `${entry.media_type}:${entry.media_id}` === key ? { ...entry, frame_url: event.target.value } : entry))} className="mt-1 w-full rounded border border-white/10 bg-[#0e0e0d] p-1.5 text-[10px] text-white/80"><option value={frameOptions[item.media_id][0]}>Still 1</option>{frameOptions[item.media_id].slice(1).map((url, index) => <option key={url} value={url}>Still {index + 2}</option>)}</select></label> : item.media_type === "movie" ? <p className="mt-2 text-[9px] text-white/35">Loading still options…</p> : null}<div className="mt-2 flex gap-1"><button type="button" onClick={() => beginReplacing(item)} className="inline-flex items-center gap-1 rounded border border-white/10 px-1.5 py-1 text-[9px] text-white/55 hover:border-[#ff7a1a]/50 hover:text-[#ffb36b]" aria-label={`Replace ${item.title}`} title="Find a replacement"><RefreshCw size={10}/> Edit</button><button type="button" onClick={() => setSelected((curr) => curr.filter((entry) => `${entry.media_type}:${entry.media_id}` !== key))} className="inline-flex items-center gap-1 rounded border border-white/10 px-1.5 py-1 text-[9px] text-white/55 hover:border-red-300/50 hover:text-red-200" aria-label={`Delete ${item.title}`} title="Delete from list"><X size={10}/> Del</button></div></div>; })}</div></div>}
+          {selected.length > 0 && <div className="mt-5 border-t border-white/10 pt-4"><div className="flex items-center justify-between"><h3 className="text-sm font-bold">Edit picks <span className="font-normal text-white/40">· {selected.length}</span></h3>{editingId && <button type="button" onClick={() => void deleteList(editingId)} className="inline-flex items-center gap-1 text-xs font-semibold text-red-300/80 hover:text-red-200"><Trash2 size={13}/> Delete entire list</button>}</div><p className="mt-1 text-xs text-white/40">Choose up to three titles and a still for each to show in the home film strip.</p><div className="mt-3 flex gap-3 overflow-x-auto pb-2">{selected.map((item, itemIndex) => { const key = `${item.media_type}:${item.media_id}`; const isPreview = item.show_in_preview ?? (itemIndex < 3); const frame = item.frame_url || frameOptions[key]?.[0] || item.poster_url; return <div key={key} className="w-[190px] shrink-0 rounded-lg border border-white/10 bg-black/20 p-2"><div className="relative aspect-video overflow-hidden border border-[#ff7a1a]/50 bg-[#181818]">{frame && <Image src={frame} alt="" fill sizes="190px" className="object-cover"/>}</div><span className="mt-2 block truncate text-[11px] font-medium" title={`${item.title} · ${item.media_type}`}>{item.title}</span><label className="mt-2 flex items-center gap-1.5 text-[10px] text-white/65"><input type="checkbox" checked={isPreview} disabled={!isPreview && selected.filter((entry) => entry.show_in_preview).length >= 3} onChange={(event) => setSelected((curr) => curr.map((entry) => `${entry.media_type}:${entry.media_id}` === key ? { ...entry, show_in_preview: event.target.checked } : entry))} className="accent-[#ff7a1a]"/>Show in top 3</label>{frameOptions[key]?.length ? <label className="mt-2 block text-[9px] text-white/45">Frame<select value={item.frame_url || frameOptions[key][0]} onChange={(event) => setSelected((curr) => curr.map((entry) => `${entry.media_type}:${entry.media_id}` === key ? { ...entry, frame_url: event.target.value } : entry))} className="mt-1 w-full rounded border border-white/10 bg-[#0e0e0d] p-1.5 text-[10px] text-white/80"><option value={frameOptions[key][0]}>Still 1</option>{frameOptions[key].slice(1).map((url, index) => <option key={url} value={url}>Still {index + 2}</option>)}</select></label> : <p className="mt-2 text-[9px] text-white/35">{frameOptions[key] ? "No stills available for this title." : "Loading still options…"}</p>}<div className="mt-2 flex gap-1"><button type="button" onClick={() => beginReplacing(item)} className="inline-flex items-center gap-1 rounded border border-white/10 px-1.5 py-1 text-[9px] text-white/55 hover:border-[#ff7a1a]/50 hover:text-[#ffb36b]" aria-label={`Replace ${item.title}`} title="Find a replacement"><RefreshCw size={10}/> Edit</button><button type="button" onClick={() => setSelected((curr) => curr.filter((entry) => `${entry.media_type}:${entry.media_id}` !== key))} className="inline-flex items-center gap-1 rounded border border-white/10 px-1.5 py-1 text-[9px] text-white/55 hover:border-red-300/50 hover:text-red-200" aria-label={`Delete ${item.title}`} title="Delete from list"><X size={10}/> Del</button></div></div>; })}</div></div>}
           <label className="mt-4 flex cursor-pointer items-center gap-2 border-t border-white/10 pt-4 text-sm"><input type="checkbox" checked={active} onChange={(e) => setActive(e.target.checked)} className="accent-[#ff7a1a]"/>Show this list on the home screen</label>
           <div className="mt-4 flex gap-2"><button onClick={() => void saveList()} disabled={saving || selected.length === 0} className="rounded-full bg-[#ff7a1a] px-5 py-3 text-sm font-bold text-black disabled:opacity-40">{saving ? "Saving…" : editingId ? "Save changes" : "Save list"}</button>{editingId && <button onClick={clearEditor} className="rounded-full border border-white/15 px-5 py-3 text-sm font-semibold text-white/60">Cancel</button>}</div>
         </div>

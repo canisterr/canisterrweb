@@ -3,8 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import Image from "@/components/AppImage";
 import Link from "next/link";
-import { getMovieDetails } from "@/lib/tmdb";
-import { getShowDetails } from "@/lib/tvmaze";
+import styles from "./CountdownBar.module.css";
 import type { MovieLog } from "@/types";
 
 type CountdownEntry = { log: MovieLog; target: number };
@@ -19,24 +18,8 @@ function formatDate(value: string): string {
   return new Intl.DateTimeFormat("en", { month: "short", day: "numeric", year: "numeric" }).format(new Date(year, month - 1, day));
 }
 
-function CountdownCard({ entry, now, active }: { entry: CountdownEntry; now: number; active: boolean }) {
-  const [backdrop, setBackdrop] = useState<string | null>(null);
+function CountdownCard({ entry, now }: { entry: CountdownEntry; now: number }) {
   const { log, target } = entry;
-
-  useEffect(() => {
-    if (!active) return;
-    let cancelled = false;
-    setBackdrop(null);
-    const detailsRequest = log.content_type === "movie"
-      ? getMovieDetails(log.content_id)
-      : getShowDetails(log.content_id);
-    void detailsRequest.then((details) => {
-      if (!cancelled) setBackdrop(details?.backdrop_gallery_urls?.[0] || details?.backdrop_url || null);
-    }).catch(() => {
-      if (!cancelled) setBackdrop(null);
-    });
-    return () => { cancelled = true; };
-  }, [active, log.content_id, log.content_type]);
 
   const remainingHours = Math.max(0, Math.floor((target - now) / 3_600_000));
   const days = Math.floor(remainingHours / 24);
@@ -46,28 +29,25 @@ function CountdownCard({ entry, now, active }: { entry: CountdownEntry; now: num
   const href = `/${log.content_type}/${log.content_id}`;
 
   return (
-    <Link href={href} className="group relative flex h-[64px] w-full shrink-0 snap-center items-center gap-2 overflow-hidden rounded-xl border border-white/15 bg-[#211714] px-2 shadow-[0_6px_20px_rgba(0,0,0,0.18)] transition hover:border-white/30 sm:h-[72px] sm:gap-3 sm:px-2.5">
-      {backdrop ? <Image src={backdrop} alt="" fill sizes="(max-width: 640px) 100vw, 860px" className="object-cover opacity-55 transition-opacity duration-300 group-hover:opacity-65" /> : null}
-      <div className="absolute inset-0 bg-gradient-to-r from-[#120d0c]/85 via-[#17110f]/65 to-[#100e11]/80" aria-hidden="true" />
-      <div className="relative z-10 flex h-full w-full min-w-0 items-center gap-2 pl-1 sm:gap-3 sm:pl-1.5">
-        <div className="relative h-[50px] w-[34px] shrink-0 overflow-hidden rounded-md border border-white/35 bg-black/40 shadow-lg sm:h-[56px] sm:w-[38px]">
-          {poster ? <Image src={poster} alt="" fill sizes="38px" className="object-cover" /> : <span className="flex h-full items-center justify-center text-[7px] text-white/45">POSTER</span>}
-        </div>
-        <div className="min-w-0 flex-1 py-1">
-          <p className="truncate text-xs font-bold leading-tight text-white sm:text-sm">{title}</p>
-          <p className="mt-0.5 text-[9px] font-medium text-white/75 sm:text-[10px]">{formatDate(log.countdown_date!)}</p>
-        </div>
-        <div className="flex shrink-0 items-center gap-1 rounded-xl border border-white/15 bg-black/55 px-2.5 py-1.5 shadow-lg backdrop-blur-md sm:gap-1.5 sm:px-3 sm:py-2">
-          <span className="flex min-w-[28px] flex-col items-center leading-none sm:min-w-[32px]">
-            <span className="text-[22px] font-black tabular-nums tracking-tight text-[#fff1d7] sm:text-[26px]">{days}</span>
-            <span className="mt-0.5 text-[7px] font-bold uppercase tracking-[0.1em] text-[#ffb36b] sm:text-[8px]">days</span>
-          </span>
-          <span className="pb-1 text-base font-bold text-white/45 sm:text-lg">:</span>
-          <span className="flex min-w-[28px] flex-col items-center leading-none sm:min-w-[32px]">
-            <span className="text-[22px] font-black tabular-nums tracking-tight text-[#fff1d7] sm:text-[26px]">{hours.toString().padStart(2, "0")}</span>
-            <span className="mt-0.5 text-[7px] font-bold uppercase tracking-[0.1em] text-[#ffb36b] sm:text-[8px]">hours</span>
-          </span>
-        </div>
+    <Link href={href} className={styles.card} aria-label={`${title}, releases ${formatDate(log.countdown_date!)}. ${days} days and ${hours} hours remaining.`}>
+      <div className={styles.poster}>
+        {poster && <Image src={poster} alt="" fill sizes="56px" className="object-cover" />}
+      </div>
+      <div className={styles.details}>
+        {poster && <Image src={poster} alt="" fill sizes="(max-width: 640px) 65vw, 600px" className={styles.posterBackground} />}
+        <p className={styles.date}>Releases {formatDate(log.countdown_date!)}</p>
+        <p className={styles.title}>{title}</p>
+      </div>
+      <div className={styles.timer} aria-hidden="true">
+        <span className={styles.timeUnit}>
+          <strong>{String(days).padStart(2, "0")}</strong>
+          <span>{days === 1 ? "day" : "days"}</span>
+        </span>
+        <span className={styles.separator}>/</span>
+        <span className={styles.timeUnit}>
+          <strong>{String(hours).padStart(2, "0")}</strong>
+          <span>{hours === 1 ? "hour" : "hours"}</span>
+        </span>
       </div>
     </Link>
   );
@@ -112,7 +92,7 @@ export default function CountdownBar({ logs }: { logs: MovieLog[] }) {
         className="flex snap-x snap-mandatory gap-0 overflow-x-auto overscroll-x-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
         aria-label="Swipe through release countdowns"
       >
-        {countdowns.map((entry, index) => <CountdownCard key={entry.log.id} entry={entry} now={now} active={index === activeIndex} />)}
+        {countdowns.map((entry) => <CountdownCard key={entry.log.id} entry={entry} now={now} />)}
       </div>
       {countdowns.length > 1 ? (
         <div className="mt-2 flex items-center justify-center gap-1.5" role="group" aria-label="Choose a countdown">

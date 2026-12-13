@@ -1,15 +1,19 @@
 import type { Metadata } from "next";
-import { cache } from "react";
 import { tvMetadata, tvSchema, breadcrumbSchema, BASE_URL } from "@/lib/seo";
-import { resolveTvRouteParam } from "@/lib/content-slugs";
+import { getResolvedTvPage } from "@/lib/tv-page-resolver";
 import JsonLd from "@/components/JsonLd";
+
+// Only public catalogue data / the client shell is prerendered.
+// User activity is fetched separately after authentication.
+export const revalidate = 21600;
+export function generateStaticParams() { return []; }
 
 type Props = {
   params: Promise<{ id: string }>;
   children: React.ReactNode;
 };
 
-const getResolvedShow = cache(resolveTvRouteParam);
+const getResolvedShow = getResolvedTvPage;
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { id } = await params;

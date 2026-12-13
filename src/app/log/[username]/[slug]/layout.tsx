@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import type { Metadata } from "next";
 import { cache } from "react";
 import { searchTmdbMovies } from "@/lib/tmdb-data";
@@ -13,6 +14,11 @@ import {
   BASE_URL,
 } from "@/lib/seo";
 import JsonLd from "@/components/JsonLd";
+
+// Only public catalogue data / the client shell is prerendered.
+// User activity is fetched separately after authentication.
+export const revalidate = 3600;
+export function generateStaticParams() { return []; }
 
 type Props = {
   params: Promise<{ username: string; slug: string }>;
@@ -99,7 +105,7 @@ export default async function LogPageLayout({ params, children }: Props) {
           />
         </>
       )}
-      {children}
+      <Suspense>{children}</Suspense>
     </>
   );
 }

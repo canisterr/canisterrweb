@@ -427,7 +427,13 @@ function getDetailedStatsSource(userId: string, fresh = false): Promise<Detailed
   if (!fresh && cached && cached.expiresAt > Date.now()) return cached.promise;
 
   const promise = Promise.all([
-    getLogsForUser(userId),
+    fresh
+      ? createClient().from("movie_logs").select("*").eq("user_id", userId).order("watched_date", { ascending: false })
+        .then(({ data, error }) => {
+          if (error) throw error;
+          return (data || []).map((log) => ({ ...log, watched_date: log.watched_date ?? "" })) as MovieLog[];
+        })
+      : getLogsForUser(userId),
     createClient().from("watched_movies_meta").select("story_details").eq("user_id", userId).maybeSingle()
       .then(({ data, error }) => error ? null : (data?.story_details || {}) as Record<string, Content>),
   ]).then(([logs, sharedDetails]) => ({ logs, sharedDetails }));
@@ -462,7 +468,18 @@ export async function getDetailedUserStats(
   options: { startDate?: string; endDate?: string; fresh?: boolean } = {}
 ): Promise<DetailedUserStats> {
   try {
-    const { logs: userLogs, sharedDetails } = await getDetailedStatsSource(userId, options.fresh);
+    let snapshotRevision: number | null = null;
+    const localDay = new Date().toLocaleDateString("en-CA");
+    const isAllTime = !options.startDate && !options.endDate;
+    const { data: { session } } = await createClient().auth.getSession();
+    if (isAllTime && session?.user.id === userId) {
+      const { data, error } = await createClient().rpc("read_own_profile_stats");
+      if (!error && data) {
+        snapshotRevision = data.revision;
+        if (!options.fresh && data.payload?.day === localDay && data.payload.stats) return data.payload.stats as DetailedUserStats;
+      }
+    }
+    const { logs: userLogs, sharedDetails } = await getDetailedStatsSource(userId, options.fresh || snapshotRevision !== null);
 
     let totalLogged = 0;
     let watchedCount = 0;
@@ -849,7 +866,7 @@ export async function getDetailedUserStats(
     const goodPercentage = watchedCount > 0 ? (goodCount / watchedCount) * 100 : 0;
     const badPercentage = watchedCount > 0 ? (badCount / watchedCount) * 100 : 0;
 
-    return {
+    const result: DetailedUserStats = {
       totalLogged,
       watchedCount,
       monthlyAverage,
@@ -901,6 +918,10 @@ export async function getDetailedUserStats(
       lowestRatedMovieWatched,
       ratingInsight: getRatingInsight(masterpiecePercentage, averagePercentage, goodPercentage, badPercentage, watchedCount),
     };
+    if (snapshotRevision !== null && ![...contentByKey.values()].some(needsStatsMetadata)) {
+      await createClient().rpc("save_own_profile_stats", { p_revision: snapshotRevision, p_payload: { day: localDay, stats: result } });
+    }
+    return result;
   } catch (error) {
     console.error("Error calculating detailed user stats:", error);
     return {

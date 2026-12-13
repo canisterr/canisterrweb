@@ -7,6 +7,11 @@ import JsonLd from "@/components/JsonLd";
 import { buildCrewPath, getCrewProfile, parseCrewRouteParam } from "@/lib/crew";
 import { BASE_URL, breadcrumbSchema, crewMetadata, crewPersonSchema } from "@/lib/seo";
 
+// Only public catalogue data / the client shell is prerendered.
+// User activity is fetched separately after authentication.
+export const revalidate = 86400;
+export function generateStaticParams() { return []; }
+
 type Props = {
   params: Promise<{ id: string }>;
 };

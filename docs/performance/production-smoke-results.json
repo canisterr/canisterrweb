@@ -1,0 +1,222 @@
+[
+  {
+    "route": "/games/reveal?category=hi",
+    "request": 1,
+    "status": 200,
+    "cache": "HIT",
+    "control": "s-maxage=31536000",
+    "setCookie": false,
+    "bytes": 18791,
+    "wallMs": 236
+  },
+  {
+    "route": "/games/reveal?category=hi",
+    "request": 2,
+    "status": 200,
+    "cache": "HIT",
+    "control": "s-maxage=31536000",
+    "setCookie": false,
+    "bytes": 18791,
+    "wallMs": 4
+  },
+  {
+    "route": "/movie/550",
+    "request": 1,
+    "status": 200,
+    "cache": "MISS",
+    "control": "s-maxage=300, stale-while-revalidate=31535700",
+    "setCookie": false,
+    "bytes": 113085,
+    "wallMs": 148
+  },
+  {
+    "route": "/movie/550",
+    "request": 2,
+    "status": 200,
+    "cache": "HIT",
+    "control": "s-maxage=300, stale-while-revalidate=31535700",
+    "setCookie": false,
+    "bytes": 113085,
+    "wallMs": 7
+  },
+  {
+    "route": "/tv/1000001396",
+    "request": 1,
+    "status": 200,
+    "cache": "MISS",
+    "control": "s-maxage=300, stale-while-revalidate=31535700",
+    "setCookie": false,
+    "bytes": 89109,
+    "wallMs": 1466
+  },
+  {
+    "route": "/tv/1000001396",
+    "request": 2,
+    "status": 200,
+    "cache": "HIT",
+    "control": "s-maxage=300, stale-while-revalidate=31535700",
+    "setCookie": false,
+    "bytes": 89109,
+    "wallMs": 7
+  },
+  {
+    "route": "/crew/287",
+    "request": 1,
+    "status": 200,
+    "cache": "MISS",
+    "control": "s-maxage=86400, stale-while-revalidate=31449600",
+    "setCookie": false,
+    "bytes": 525054,
+    "wallMs": 80
+  },
+  {
+    "route": "/crew/287",
+    "request": 2,
+    "status": 200,
+    "cache": "HIT",
+    "control": "s-maxage=86400, stale-while-revalidate=31449600",
+    "setCookie": false,
+    "bytes": 525054,
+    "wallMs": 8
+  },
+  {
+    "route": "/api/homepage-posters",
+    "request": 1,
+    "status": 200,
+    "cache": "HIT",
+    "control": "public, max-age=3600, stale-while-revalidate=86400",
+    "setCookie": false,
+    "bytes": 1097,
+    "wallMs": 6
+  },
+  {
+    "route": "/api/homepage-posters",
+    "request": 2,
+    "status": 200,
+    "cache": "HIT",
+    "control": "public, max-age=3600, stale-while-revalidate=86400",
+    "setCookie": false,
+    "bytes": 1097,
+    "wallMs": 2
+  },
+  {
+    "route": "/api/login-poster",
+    "request": 1,
+    "status": 200,
+    "cache": "HIT",
+    "control": "public, s-maxage=300, stale-while-revalidate=1800",
+    "setCookie": false,
+    "bytes": 925,
+    "wallMs": 2
+  },
+  {
+    "route": "/api/login-poster",
+    "request": 2,
+    "status": 200,
+    "cache": "HIT",
+    "control": "public, s-maxage=300, stale-while-revalidate=1800",
+    "setCookie": false,
+    "bytes": 925,
+    "wallMs": 1
+  },
+  {
+    "route": "/profile/audit-missing-user",
+    "request": 1,
+    "status": 200,
+    "cache": "MISS",
+    "control": "s-maxage=3600, stale-while-revalidate=31532400",
+    "setCookie": false,
+    "bytes": 20034,
+    "wallMs": 21
+  },
+  {
+    "route": "/profile/audit-missing-user",
+    "request": 2,
+    "status": 200,
+    "cache": "HIT",
+    "control": "s-maxage=3600, stale-while-revalidate=31532400",
+    "setCookie": false,
+    "bytes": 20034,
+    "wallMs": 1
+  },
+  {
+    "route": "/api/honours",
+    "request": 1,
+    "status": 401,
+    "cache": null,
+    "control": null,
+    "setCookie": false,
+    "bytes": 24,
+    "wallMs": 3
+  },
+  {
+    "route": "/api/honours",
+    "request": 2,
+    "status": 401,
+    "cache": null,
+    "control": null,
+    "setCookie": false,
+    "bytes": 24,
+    "wallMs": 1
+  },
+  {
+    "route": "/tv/1000001396/seasons/1",
+    "request": 1,
+    "status": 200,
+    "cache": "MISS",
+    "control": "s-maxage=21600, stale-while-revalidate=31514400",
+    "setCookie": false,
+    "bytes": 22370,
+    "wallMs": 731
+  },
+  {
+    "route": "/tv/1000001396/seasons/1",
+    "request": 2,
+    "status": 200,
+    "cache": "HIT",
+    "control": "s-maxage=21600, stale-while-revalidate=31514400",
+    "setCookie": false,
+    "bytes": 22370,
+    "wallMs": 3
+  },
+  {
+    "route": "/dailycut/2026-12-01",
+    "request": 1,
+    "status": 200,
+    "cache": "MISS",
+    "control": "s-maxage=3600, stale-while-revalidate=31532400",
+    "setCookie": false,
+    "bytes": 19283,
+    "wallMs": 325
+  },
+  {
+    "route": "/dailycut/2026-12-01",
+    "request": 2,
+    "status": 200,
+    "cache": "HIT",
+    "control": "s-maxage=3600, stale-while-revalidate=31532400",
+    "setCookie": false,
+    "bytes": 19283,
+    "wallMs": 2
+  },
+  {
+    "route": "/movie/550/reviews",
+    "request": 1,
+    "status": 200,
+    "cache": "MISS",
+    "control": "s-maxage=86400, stale-while-revalidate=31449600",
+    "setCookie": false,
+    "bytes": 22533,
+    "wallMs": 14
+  },
+  {
+    "route": "/movie/550/reviews",
+    "request": 2,
+    "status": 200,
+    "cache": "HIT",
+    "control": "s-maxage=86400, stale-while-revalidate=31449600",
+    "setCookie": false,
+    "bytes": 22533,
+    "wallMs": 1
+  }
+]

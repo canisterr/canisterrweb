@@ -6,7 +6,7 @@ import Image from "@/components/AppImage";
 import Link from "next/link";
 import type { FeaturedList } from "@/lib/featured-lists";
 import { featuredListPath } from "@/lib/featured-lists";
-import { getMovieDetails } from "@/lib/tmdb";
+import { getFeaturedStillOptions } from "@/lib/featured-list-stills";
 
 let featuredListsRequest: Promise<FeaturedList[]> | null = null;
 
@@ -25,7 +25,7 @@ function loadFeaturedLists() {
 
 export default function AdminFeaturedLists() {
   const [lists, setLists] = useState<FeaturedList[]>([]);
-  const [movieStills, setMovieStills] = useState<Record<number, string>>({});
+  const [titleStills, setTitleStills] = useState<Record<string, string>>({});
   const [activeIndex, setActiveIndex] = useState(0);
   const touchStart = useRef<{ x: number; y: number } | null>(null);
   const lastWheelChange = useRef(0);
@@ -40,21 +40,20 @@ export default function AdminFeaturedLists() {
   }, []);
 
   useEffect(() => {
-    const movieIds = [...new Set(lists.flatMap((featured) => featured.items
-      .filter((item) => item.media_type === "movie")
-      .map((item) => item.media_id)))];
+    const titles = [...new Map(lists.flatMap((featured) => featured.items)
+      .filter((item) => !item.frame_url)
+      .map((item) => [`${item.media_type}:${item.media_id}`, item])).values()];
     let cancelled = false;
-    void Promise.all(movieIds.map(async (id) => {
+    void Promise.all(titles.map(async (item) => {
       try {
-        const details = await getMovieDetails(id);
-        const still = details?.backdrop_gallery_urls?.[0] || details?.backdrop_url;
-        return still ? [id, still] as const : null;
+        const still = (await getFeaturedStillOptions(item))[0];
+        return still ? [`${item.media_type}:${item.media_id}`, still] as const : null;
       } catch {
         return null;
       }
     })).then((results) => {
       if (cancelled) return;
-      setMovieStills(Object.fromEntries(results.filter((entry): entry is readonly [number, string] => Boolean(entry))));
+      setTitleStills(Object.fromEntries(results.filter((entry) => entry !== null)));
     });
     return () => { cancelled = true; };
   }, [lists]);
@@ -107,11 +106,11 @@ export default function AdminFeaturedLists() {
           <p className="text-[8px] font-bold uppercase tracking-[.16em] text-[#ff9b52]">Canister collection</p>
           <h2 className="mt-1 truncate font-serif text-lg font-bold leading-tight text-[#f4efdf] sm:text-xl"><Link href={listHref} className="transition-colors hover:text-[#ffb36b]">{featured.title}</Link></h2>
         </div>
-        <div className="overflow-hidden rounded-md border border-white/10 bg-[#080808] p-1.5 sm:p-2" aria-label={`${covers.length} featured movie stills`}>
+        <div className="overflow-hidden rounded-md border border-white/10 bg-[#080808] p-1.5 sm:p-2" aria-label={`${covers.length} featured title stills`}>
           <div className="flex items-center justify-around gap-1 pb-1.5" aria-hidden="true">{perforations}</div>
           <div className="grid grid-cols-3 gap-1.5 bg-black">
           {covers.map((item) => {
-            const still = item.media_type === "movie" ? movieStills[item.media_id] : undefined;
+            const still = titleStills[`${item.media_type}:${item.media_id}`];
             const frame = item.frame_url || still;
             const image = frame || item.poster_url;
             return <Link key={`${item.media_type}:${item.media_id}`} href={listHref} prefetch={false} aria-label={`Open ${featured.title}`} className="group/still relative aspect-video min-w-0 overflow-hidden bg-[#1a1917]">

@@ -5,6 +5,13 @@ export function proxy(request: NextRequest) {
   return updateSession(request);
 }
 
+// API routes validate their own bearer tokens. Public catalogue pages carry no
+// server-side session data and can be served directly from ISR/CDN.
 export const config = {
-  matcher: ["/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico|avif|css|js|mjs|json|txt|xml|woff2?|ttf|otf|eot|map|mp4|webm|pdf)$).*)"],
+  matcher: [
+    "/auth/:path*", "/dashboard/:path*", "/profile", "/profile/edit/:path*", "/profile/settings/:path*",
+    "/notifications/:path*", "/logs/:path*", "/friends/:path*",
+    "/share/:path*", "/scan/:path*", "/admin/:path*",
+    "/lists/:path*", "/passport/:path*", "/taste/:path*", "/movie-matcher/:path*",
+  ],
 };

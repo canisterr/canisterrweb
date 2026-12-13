@@ -3,6 +3,11 @@ import { movieMetadata, movieSchema, breadcrumbSchema, BASE_URL } from "@/lib/se
 import { getResolvedMoviePage } from "@/lib/movie-page-resolver";
 import JsonLd from "@/components/JsonLd";
 
+// Only public catalogue data / the client shell is prerendered.
+// User activity is fetched separately after authentication.
+export const revalidate = 86400;
+export function generateStaticParams() { return []; }
+
 type Props = {
   params: Promise<{ id: string }>;
   children: React.ReactNode;

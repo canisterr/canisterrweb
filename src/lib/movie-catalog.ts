@@ -3,7 +3,7 @@ import { createClient } from "@/lib/supabase/client";
 
 const MOVIE_CATALOG_LIMIT = 20;
 const IMAGE_ROOT = "https://image.tmdb.org/t/p/w500";
-let readInFlight: Promise<TMDBMovie[]> | null = null;
+const readInFlight = new Map<string, Promise<TMDBMovie[]>>();
 let writeInFlight: Promise<void> | null = null;
 
 function asMovie(row: Record<string, any>): TMDBMovie | null {
@@ -40,17 +40,19 @@ export async function getMovieCatalogById(movieId: number): Promise<TMDBMovie | 
 
 export async function searchMovieCatalog(queryText: string, limit = MOVIE_CATALOG_LIMIT): Promise<TMDBMovie[]> {
   if (!queryText.trim()) return [];
-  if (readInFlight) return readInFlight;
+  const key = `${queryText.trim().toLowerCase()}:${limit}`;
+  const existing = readInFlight.get(key);
+  if (existing) return existing;
   const pending = (async () => {
     try {
-      const response = await fetch(`/api/search-movies?q=${encodeURIComponent(queryText.trim())}&limit=${Math.min(50, Math.max(1, limit))}`, { cache: "no-store" });
+      const response = await fetch(`/api/search-movies?q=${encodeURIComponent(queryText.trim())}&limit=${Math.min(50, Math.max(1, limit))}`);
       if (!response.ok) return [];
       const rows = await response.json() as TMDBMovie[];
       return Array.isArray(rows) ? rows.slice(0, limit) : [];
     } catch { return []; }
   })();
-  readInFlight = pending;
-  try { return await pending; } finally { readInFlight = null; }
+  readInFlight.set(key, pending);
+  try { return await pending; } finally { readInFlight.delete(key); }
 }
 
 export async function upsertMovieCatalog(movies: TMDBMovie[]): Promise<void> {

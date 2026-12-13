@@ -1,6 +1,12 @@
+import { Suspense } from "react";
 import type { Metadata } from "next";
 import { profileMetadata, breadcrumbSchema, BASE_URL } from "@/lib/seo";
 import JsonLd from "@/components/JsonLd";
+
+// Only public catalogue data / the client shell is prerendered.
+// User activity is fetched separately after authentication.
+export const revalidate = 3600;
+export function generateStaticParams() { return []; }
 
 type Props = {
   params: Promise<{ username: string }>;
@@ -23,7 +29,7 @@ export default async function ProfileLayout({ params, children }: Props) {
           { name: `@${username}`, url: `${BASE_URL}/profile/${username}` },
         ])}
       />
-      {children}
+      <Suspense>{children}</Suspense>
     </>
   );
 }

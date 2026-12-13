@@ -211,7 +211,7 @@ export default function DashboardPage() {
 
     let cancelled = false;
     const userId = sessionUser.id;
-    const options = { daysBack: null, limit: 8, dedupeByContent: false, summaryOnly: true };
+    const options = { daysBack: null, limit: 20, dedupeByContent: false, summaryOnly: true };
     setFollowingCount(null);
     setFriendActivityStatus("loading");
 
@@ -547,7 +547,7 @@ export default function DashboardPage() {
       };
     })
     .sort((a, b) => getActivityTimestamp(b.createdAt) - getActivityTimestamp(a.createdAt))
-    .slice(0, 8);
+    .slice(0, 20);
   const filteredQuickLogResults = quickLogResults.filter(
     (result) => quickLogFilter === "all" || result.type === quickLogFilter
   );

@@ -97,3 +97,31 @@ test("the browser proxy rejects unknown paths, credentials, and unsupported appe
   assert.equal(validateTmdbProxyRequest("movie/550", new URLSearchParams("api_key=bad")), "Unsupported TMDB parameter");
   assert.equal(validateTmdbProxyRequest("movie/550", new URLSearchParams("append_to_response=external_ids")), "Unsupported appended endpoint");
 });
+
+test("append order and duplicate append names share cache entries", async () => {
+  const originalFetch = global.fetch;
+  let calls = 0;
+  global.fetch = async () => { calls++; return Response.json({ id: 2 }); };
+  try {
+    const { fetchTmdb } = loadTransport();
+    await fetchTmdb("movie/2", { append_to_response: "images,credits,images" });
+    await fetchTmdb("movie/2", { append_to_response: "credits,images" });
+    assert.equal(calls, 1);
+  } finally { global.fetch = originalFetch; }
+});
+
+test("missing titles are negatively cached but upstream failures are retried", async () => {
+  const originalFetch = global.fetch;
+  let calls = 0;
+  global.fetch = async () => { calls++; return Response.json({}, { status: 404 }); };
+  try {
+    const { fetchTmdb } = loadTransport();
+    assert.equal((await fetchTmdb("movie/999")).status, 404);
+    assert.equal((await fetchTmdb("movie/999")).status, 404);
+    assert.equal(calls, 1);
+    global.fetch = async () => { calls++; return Response.json({}, { status: 503 }); };
+    await fetchTmdb("movie/998");
+    await fetchTmdb("movie/998");
+    assert.equal(calls, 3);
+  } finally { global.fetch = originalFetch; }
+});

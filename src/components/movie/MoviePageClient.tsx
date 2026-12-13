@@ -1,7 +1,8 @@
 "use client";
 
-import { useMemo, useState, useEffect, useRef } from "react";
-import { useRouter, useParams, usePathname, useSearchParams } from "next/navigation";
+import { Suspense, useMemo, useState, useEffect, useRef } from "react";
+import { useRouter, useParams, usePathname } from "next/navigation";
+import RouteQueryObserver from "@/components/RouteQueryObserver";
 import PageLayout from "@/components/PageLayout";
 import DivideScoreDisplay from "@/components/DivideScoreDisplay";
 import WatchProviders from "@/components/WatchProviders";
@@ -116,7 +117,8 @@ function getDisplayUserLabel(user: User): string {
   return "User";
 }
 
-export default function MoviePage({ initialResolved }: {
+function MoviePageBody({ initialResolved, queryParams }: {
+  queryParams: URLSearchParams;
   initialResolved: Awaited<ReturnType<typeof resolveMovieRouteParam>>;
 }) {
   const { settings: accountSettings } = useCurrentUser();
@@ -124,7 +126,7 @@ export default function MoviePage({ initialResolved }: {
   const router = useRouter();
   const params = useParams();
   const pathname = usePathname();
-  const searchParams = useSearchParams();
+  const searchParams = queryParams;
   const movieRouteParam = Array.isArray(params.id) ? params.id[0] : String(params.id || "");
   const searchParamsString = searchParams.toString();
   const currentUrl = searchParamsString ? `${pathname}?${searchParamsString}` : pathname;
@@ -1153,4 +1155,13 @@ export default function MoviePage({ initialResolved }: {
       )}
     </PageLayout>
   );
+}
+
+
+export default function MoviePageClient(props: Omit<Parameters<typeof MoviePageBody>[0], "queryParams">) {
+  const [queryParams, setQueryParams] = useState(() => new URLSearchParams());
+  return <>
+    <Suspense><RouteQueryObserver onChange={setQueryParams} /></Suspense>
+    <MoviePageBody {...props} queryParams={queryParams} />
+  </>;
 }

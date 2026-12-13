@@ -153,7 +153,12 @@ interface TMDBPersonMovieCreditsResponse {
 
 type MovieDetailsResult = ReturnType<typeof normalizeMovieDetails> | null;
 
-const movieDetailsCache = new Map<number, MovieDetailsResult>();
+const movieDetailsCache = new Map<number, { value: MovieDetailsResult; expiresAt: number }>();
+
+function rememberMovieDetails(id: number, value: MovieDetailsResult) {
+  if (movieDetailsCache.size >= 250) movieDetailsCache.delete(movieDetailsCache.keys().next().value!);
+  movieDetailsCache.set(id, { value, expiresAt: Date.now() + 24 * 60 * 60 * 1000 });
+}
 const movieDetailsInFlight = new Map<number, Promise<MovieDetailsResult>>();
 const movieDetailsBlockedUntil = new Map<number, number>();
 const MOVIE_DETAILS_BROWSER_TTL_MS = 7 * 24 * 60 * 60 * 1000;
@@ -247,6 +252,13 @@ async function performMovieSearch(query: string, page: number = 1): Promise<TMDB
   const trimmedQuery = query.trim();
   if (!trimmedQuery) {
     return [];
+  }
+
+  // Server rendering uses the upstream cache directly. Browser catalogue
+  // lookups use a relative API URL and must never run during ISR.
+  if (typeof window === "undefined") {
+    const year = extractSearchYear(trimmedQuery);
+    return year ? fetchMovieSearchForYear(removeYear(trimmedQuery), year) : fetchMovieSearch(trimmedQuery, page);
   }
 
   if (page > 1) {
@@ -806,15 +818,14 @@ export async function getPersonExternalIds(personId: number): Promise<TMDBPerson
 
 export async function getMovieDetails(movieId: number) {
   const cached = movieDetailsCache.get(movieId);
-  if (cached !== undefined) {
-    return cached;
-  }
+  if (cached && cached.expiresAt > Date.now()) return cached.value;
+  movieDetailsCache.delete(movieId);
 
   const browserCacheKey = `tmdb:movie-details:v2:${movieId}`;
   const missingCacheKey = `tmdb:movie-missing:v1:${movieId}`;
   const browserEntry = readBrowserCacheEntry<NonNullable<MovieDetailsResult>>(browserCacheKey);
   if (browserEntry?.value && !browserEntry.isStale) {
-    movieDetailsCache.set(movieId, browserEntry.value);
+    rememberMovieDetails(movieId, browserEntry.value);
     return browserEntry.value;
   }
   if (readBrowserCacheEntry<boolean>(missingCacheKey)?.isStale === false) {
@@ -852,7 +863,7 @@ export async function getMovieDetails(movieId: number) {
 
     const data: TMDBDetailedMovie = await response.json();
     const normalized = normalizeMovieDetails(data);
-    movieDetailsCache.set(movieId, normalized);
+    rememberMovieDetails(movieId, normalized);
     writeBrowserCache(browserCacheKey, normalized, MOVIE_DETAILS_BROWSER_TTL_MS);
     return normalized;
   } catch (error) {

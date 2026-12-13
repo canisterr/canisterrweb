@@ -155,7 +155,7 @@ async function getContentDetails(item: ListItem): Promise<Content> {
 /**
  * Read-only list details for public/shared views.
  */
-export async function getPublicListWithDetails(listId: string, viewerId?: string): Promise<ListWithItems | null> {
+export async function getPublicListWithDetails(listId: string, viewerId?: string, metadataOnly = false): Promise<ListWithItems | null> {
   try {
     const safeListId = normalizeListIdParam(listId);
     if (!safeListId) return null;
@@ -224,6 +224,16 @@ export async function getPublicListWithDetails(listId: string, viewerId?: string
       }
     }
     if (list.editorial_source === "canisterr" && list.expires_at && list.expires_at < new Date().toISOString().slice(0, 10)) return null;
+
+    if (metadataOnly) {
+      const { data: first, error } = await db.from("list_items").select("*")
+        .eq("list_id", safeListId).order("position").order("added_at").limit(1);
+      if (error) throw error;
+      const items = await Promise.all(((first || []) as ListItem[]).map(async (item) => ({
+        ...item, content: await getContentDetails(item), added_by_user: createFallbackUser(item.added_by_user_id),
+      })));
+      return { ...list, sections: [], items, collaborators: [], item_count: items.length, collaborator_count: 0 };
+    }
 
     const [itemsResult, collaboratorsResult, sectionsResult] = await Promise.all([
       db.from("list_items").select("*").eq("list_id", safeListId),

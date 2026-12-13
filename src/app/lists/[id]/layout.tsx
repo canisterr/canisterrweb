@@ -20,7 +20,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     });
   }
 
-  const list = await getPublicListWithDetails(listId);
+  const list = await getPublicListWithDetails(listId, undefined, true);
 
   if (!list) {
     return baseMetadata({
