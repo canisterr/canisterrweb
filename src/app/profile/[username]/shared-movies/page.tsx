@@ -1,4 +1,5 @@
 "use client";
+import FilmTitle from "@/components/FilmTitle";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
@@ -208,7 +209,7 @@ export default function SharedMoviesPage() {
                       )}
                     </div>
                     <div className="absolute inset-x-0 bottom-0 p-3">
-                      <p className="line-clamp-2 text-sm font-black leading-5 text-[#f5f0de]">{item.title}</p>
+                      <p className="line-clamp-2 text-sm font-black leading-5 text-[#f5f0de]"><FilmTitle title={item.title} contentId={item.content.id} mediaType={item.type} /></p>
                     </div>
                   </div>
                 </div>

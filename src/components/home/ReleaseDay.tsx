@@ -1,4 +1,5 @@
 "use client";
+import FilmTitle from "@/components/FilmTitle";
 
 import Image from "@/components/AppImage";
 import Link from "next/link";
@@ -23,7 +24,7 @@ export default function ReleaseDay({ logs }: { logs: MovieLog[] }) {
       <span className="min-w-0 flex-1">
         <h2 id="release-day-heading" className="text-[10px] font-black uppercase tracking-[0.18em] text-[#ff9b52]">Out today</h2>
         <span className="mt-1 block text-xs font-semibold text-white/55">A movie on your Watchlist has reached its release date</span>
-        <span className="mt-0.5 block break-words text-lg font-black leading-tight text-[#f5f0de] sm:text-xl">{title}</span>
+        <span className="mt-0.5 block break-words text-lg font-black leading-tight text-[#f5f0de] sm:text-xl"><FilmTitle title={title} contentId={released.content_id} mediaType={released.content_type} /></span>
       </span>
       <ArrowRight className="h-4 w-4 shrink-0 text-white/35 transition group-hover:translate-x-1 group-hover:text-[#ff9b52]" aria-hidden="true" />
     </Link>

@@ -1,4 +1,5 @@
 "use client";
+import FilmTitle from "@/components/FilmTitle";
 
 import { useEffect, useRef, useState } from "react";
 import { Content, MovieLog, MovieLogWithContent, User } from "@/types";
@@ -677,7 +678,7 @@ export default function LogMovieModal({
                     style={{ fontFamily: "Impact, 'Arial Narrow', 'Helvetica Neue Condensed', sans-serif" }}
                     title={content.title}
                   >
-                    {content.title}
+                    <FilmTitle title={content.title} contentId={content.id} mediaType={content.type} />
                   </h1>
                 </div>
 

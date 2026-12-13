@@ -1,4 +1,5 @@
 "use client";
+import FilmTitle from "@/components/FilmTitle";
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
@@ -108,7 +109,7 @@ export default function CountryMovies({ country }: { country: { code: string; na
                 {movie.poster_path ? <Image src={getTmdbPosterUrl(movie.poster_path, "w500") || ""} alt="" width={300} height={450} className="h-full w-full object-cover transition group-hover:scale-105" /> : <div className="flex h-full items-center justify-center text-sm text-white/30">No poster</div>}
                 <span className="absolute left-2 top-2 rounded bg-black/80 px-2 py-1 text-xs font-black text-[#ffb36b]">#{index + 1}</span>
               </div>
-              <p className="mt-3 text-sm font-bold group-hover:text-[#ff9b52]">{movie.title}</p>
+              <p className="mt-3 text-sm font-bold group-hover:text-[#ff9b52]"><FilmTitle title={movie.title} contentId={movie.id} mediaType={"movie"} /></p>
               <p className="mt-1 text-xs text-white/40">{movie.release_date?.slice(0, 4) || "Year unknown"}</p>
             </Link>)}
           </div>}

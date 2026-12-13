@@ -1,4 +1,5 @@
 "use client";
+import FilmTitle from "@/components/FilmTitle";
 
 import Image from "@/components/AppImage";
 import { useEffect, useId, useRef, useState } from "react";
@@ -121,10 +122,10 @@ export default function TmdbSearchInput({
       {results.map((item, index) => <li key={`${item.type}:${item.id}`}>
         <button type="button" role="option" aria-selected={index === activeIndex} onMouseDown={(event) => event.preventDefault()} onClick={() => choose(item)} className={`flex w-full items-center gap-3 rounded-lg px-2 py-2 text-left hover:bg-white/[0.07] ${index === activeIndex ? "bg-white/[0.07]" : ""}`}>
           <span className="relative h-12 w-8 shrink-0 overflow-hidden rounded bg-white/10">{item.image && <Image src={`${IMAGE_BASE}${item.image}`} alt="" fill sizes="32px" className="object-cover" />}</span>
-          <span className="min-w-0 flex-1"><span className="block truncate text-sm font-semibold text-[#f5f0de]">{item.name}</span><span className="mt-0.5 block text-[11px] text-white/45">{item.type === "person" ? "Actor" : "Movie"}{item.year ? ` · ${item.year}` : ""}</span></span>
+          <span className="min-w-0 flex-1"><span className="block truncate text-sm font-semibold text-[#f5f0de]"><FilmTitle title={item.name} contentId={item.id} mediaType={item.type} /></span><span className="mt-0.5 block text-[11px] text-white/45">{item.type === "person" ? "Actor" : "Movie"}{item.year ? ` · ${item.year}` : ""}</span></span>
         </button>
       </li>)}
     </ul>}
-    {showSelectedPoster && picked && <span className="mt-1 flex min-w-0 items-center justify-center gap-1.5 text-[10px] text-white/60"><span className="relative h-8 w-5 shrink-0 overflow-hidden rounded bg-white/10">{picked.image && <Image src={`${IMAGE_BASE}${picked.image}`} alt="" fill sizes="20px" className="object-cover" />}</span><span className="truncate">{picked.name}</span></span>}
+    {showSelectedPoster && picked && <span className="mt-1 flex min-w-0 items-center justify-center gap-1.5 text-[10px] text-white/60"><span className="relative h-8 w-5 shrink-0 overflow-hidden rounded bg-white/10">{picked.image && <Image src={`${IMAGE_BASE}${picked.image}`} alt="" fill sizes="20px" className="object-cover" />}</span><span className="truncate"><FilmTitle title={picked.name} contentId={picked.id} mediaType={picked.type} /></span></span>}
   </div>;
 }

@@ -1,4 +1,5 @@
 "use client";
+import FilmTitle from "@/components/FilmTitle";
 
 import { useState, useEffect, useMemo, useRef } from "react";
 import { useRouter, useParams } from "next/navigation";
@@ -204,7 +205,7 @@ function LogCard({
           <div className="flex min-w-0 items-start gap-2">
             <div className="min-w-0 flex-1">
               <p className="truncate text-sm font-bold leading-tight text-[#f5f0de] sm:text-sm">
-                {log.content.title}
+                <FilmTitle title={log.content.title} contentId={log.content_id} mediaType={log.content_type} />
               </p>
               <p className="mt-0.5 truncate text-[10px] font-medium text-white/60 sm:text-xs">
                 Watched {formatWatchedDate(log.watched_date)}
@@ -839,7 +840,7 @@ export default function UserLogPage() {
                   className="w-24 h-36 rounded object-cover"
                 />
                 <div>
-                  <p className="text-2xl font-bold text-[#f5f0de]">{activeLog.content.title}</p>
+                  <p className="text-2xl font-bold text-[#f5f0de]"><FilmTitle title={activeLog.content.title} contentId={activeLog.content_id} mediaType={activeLog.content_type} /></p>
                   {getSeasonLabel(activeLog) && (
                     <p className="mt-1 text-sm font-semibold uppercase tracking-[0.18em] text-[#ffb36b]/80">
                       {getSeasonLabel(activeLog)}

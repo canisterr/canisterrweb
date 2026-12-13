@@ -1,4 +1,5 @@
 "use client";
+import FilmTitle from "@/components/FilmTitle";
 
 import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
@@ -133,7 +134,7 @@ export default function FriendLogsPage() {
                   <div className="border-t border-white/10 p-2 sm:p-3">
                     {/* Movie Title */}
                     <h3 className="mb-1 line-clamp-2 text-[10px] font-bold leading-tight text-[#f5f0de] sm:text-sm">
-                      {log.content.title}
+                      <FilmTitle title={log.content.title} contentId={log.content_id} mediaType={log.content_type} />
                     </h3>
 
                   {/* Friend Info */}

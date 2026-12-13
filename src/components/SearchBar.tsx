@@ -1,4 +1,5 @@
 "use client";
+import FilmTitle from "@/components/FilmTitle";
 
 import { useState, useEffect, useRef } from "react";
 import Image from "@/components/AppImage";
@@ -198,7 +199,7 @@ export default function SearchBar({
                     </div>
                     <div className="flex-1 min-w-0">
                       <p className={`truncate text-base font-semibold ${isBrutalist ? "text-[#f5f0de]" : "text-slate-900"}`}>
-                        {item.title}
+                        <FilmTitle title={item.title} contentId={item.originalId ?? item.id} mediaType={item.type} />
                       </p>
                       {item.subtitle && (
                         <p className={`mt-1 text-sm ${isBrutalist ? "text-white/55" : "text-slate-500"}`}>{item.subtitle}</p>

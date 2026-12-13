@@ -1,4 +1,5 @@
 "use client";
+import FilmTitle from "@/components/FilmTitle";
 
 import { useState, useEffect } from "react";
 import { useRouter, useParams, useSearchParams } from "next/navigation";
@@ -274,7 +275,7 @@ export default function AddItemsToListPage() {
                   {/* Content Info */}
                   <div className="p-2.5 sm:p-3">
                     <h3 className="mb-1.5 line-clamp-2 text-[11px] font-semibold text-[#f5f0de] sm:mb-2 sm:text-sm">
-                      {content.title}
+                      <FilmTitle title={content.title} contentId={content.id} mediaType={content.type} />
                     </h3>
                     <p className="mb-2 text-[10px] text-white/55 sm:mb-3 sm:text-xs">
                       {content.release_date

@@ -1,4 +1,5 @@
 "use client";
+import FilmTitle from "@/components/FilmTitle";
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
@@ -208,12 +209,12 @@ export default function MovieMatcherPage() {
 
                 {analysis.commonTasteMovies.length > 0 && <div>
                   <h3 className="mb-3 font-serif text-lg text-[#f4ead4]">You both like</h3>
-                  <div className="grid grid-cols-3 gap-x-3 gap-y-4 sm:grid-cols-4">{analysis.commonTasteMovies.slice(0, 8).map((title) => <Link key={`${title.type}-${title.id}`} href={`/${title.type === "tv" ? "tv" : "movie"}/${title.id}`} prefetch={false} className="group min-w-0"><div className="aspect-[2/3] overflow-hidden bg-[#20160f]">{title.poster_url && <img src={title.poster_url} alt="" loading="lazy" className="h-full w-full object-cover transition duration-300 group-hover:scale-[1.03]" />}</div><p className="mt-2 truncate text-xs text-[#f4ead4] group-hover:text-[#ff9a3d]">{title.title}</p></Link>)}</div>
+                  <div className="grid grid-cols-3 gap-x-3 gap-y-4 sm:grid-cols-4">{analysis.commonTasteMovies.slice(0, 8).map((title) => <Link key={`${title.type}-${title.id}`} href={`/${title.type === "tv" ? "tv" : "movie"}/${title.id}`} prefetch={false} className="group min-w-0"><div className="aspect-[2/3] overflow-hidden bg-[#20160f]">{title.poster_url && <img src={title.poster_url} alt="" loading="lazy" className="h-full w-full object-cover transition duration-300 group-hover:scale-[1.03]" />}</div><p className="mt-2 truncate text-xs text-[#f4ead4] group-hover:text-[#ff9a3d]"><FilmTitle title={title.title} contentId={title.id} mediaType={title.type} /></p></Link>)}</div>
                 </div>}
 
                 {analysis.recommendationsForA.length > 0 && <div>
                   <h3 className="mb-3 font-serif text-lg text-[#f4ead4]">Try these next</h3>
-                  <div className="grid grid-cols-3 gap-x-3 gap-y-4 sm:grid-cols-4">{analysis.recommendationsForA.slice(0, 8).map((title) => <Link key={`${title.type}-${title.id}`} href={`/${title.type === "tv" ? "tv" : "movie"}/${title.id}`} prefetch={false} className="group min-w-0"><div className="aspect-[2/3] overflow-hidden bg-[#20160f]">{title.poster_url && <img src={title.poster_url} alt="" loading="lazy" className="h-full w-full object-cover transition duration-300 group-hover:scale-[1.03]" />}</div><p className="mt-2 truncate text-xs text-[#f4ead4] group-hover:text-[#ff9a3d]">{title.title}</p></Link>)}</div>
+                  <div className="grid grid-cols-3 gap-x-3 gap-y-4 sm:grid-cols-4">{analysis.recommendationsForA.slice(0, 8).map((title) => <Link key={`${title.type}-${title.id}`} href={`/${title.type === "tv" ? "tv" : "movie"}/${title.id}`} prefetch={false} className="group min-w-0"><div className="aspect-[2/3] overflow-hidden bg-[#20160f]">{title.poster_url && <img src={title.poster_url} alt="" loading="lazy" className="h-full w-full object-cover transition duration-300 group-hover:scale-[1.03]" />}</div><p className="mt-2 truncate text-xs text-[#f4ead4] group-hover:text-[#ff9a3d]"><FilmTitle title={title.title} contentId={title.id} mediaType={title.type} /></p></Link>)}</div>
                 </div>}
               </div>
             ) : null}

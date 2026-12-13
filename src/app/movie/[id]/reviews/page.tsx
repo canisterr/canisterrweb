@@ -1,4 +1,5 @@
 "use client";
+import FilmTitle from "@/components/FilmTitle";
 
 import { useEffect, useMemo, useState } from "react";
 import { useParams, usePathname, useRouter, useSearchParams } from "next/navigation";
@@ -218,7 +219,7 @@ export default function MovieReviewsPage() {
               Reviews
             </p>
             <h1 className="mt-3 text-3xl font-black leading-none tracking-tight text-[#f5f0de] sm:text-5xl">
-              {movie?.title || "Movie"} Reviews
+              <FilmTitle title={movie?.title || "Movie"} contentId={movie?.id} mediaType={"movie"} /> Reviews
             </h1>
             <p className="mt-3 max-w-2xl text-sm leading-6 text-white/60 sm:text-base">
               {filteredReviews.length} review{filteredReviews.length === 1 ? "" : "s"} shown.

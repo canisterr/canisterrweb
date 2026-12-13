@@ -1,4 +1,5 @@
 "use client";
+import FilmTitle from "@/components/FilmTitle";
 
 import { useEffect, useState } from "react";
 import Image from "@/components/AppImage";
@@ -139,7 +140,7 @@ export default function AdminDailyGames({ requestHeaders }: Props) {
       <h3 className="font-bold">{preview ? "Checked game" : "Scheduled for this cinema"}</h3>
       <p className="mt-1 text-xs text-white/40">{date} · {GAME_CATEGORIES.find((item) => item.id === category)?.label}</p>
       {preview ? <>
-        <div className="mt-4 grid grid-cols-2 gap-3">{preview.movies.map((movie) => <div key={movie.id} className="text-center"><div className="relative mx-auto aspect-[2/3] w-24 overflow-hidden border border-white/10 bg-black/30">{getTmdbPosterUrl(movie.posterPath, "w185") && <Image src={getTmdbPosterUrl(movie.posterPath, "w185")!} alt={`${movie.title} poster`} fill sizes="96px" className="object-cover"/>}</div><p className="mt-2 text-xs font-bold">{movie.title}</p></div>)}</div>
+        <div className="mt-4 grid grid-cols-2 gap-3">{preview.movies.map((movie) => <div key={movie.id} className="text-center"><div className="relative mx-auto aspect-[2/3] w-24 overflow-hidden border border-white/10 bg-black/30">{getTmdbPosterUrl(movie.posterPath, "w185") && <Image src={getTmdbPosterUrl(movie.posterPath, "w185")!} alt={`${movie.title} poster`} fill sizes="96px" className="object-cover"/>}</div><p className="mt-2 text-xs font-bold"><FilmTitle title={movie.title} contentId={movie.id} mediaType={"movie"} /></p></div>)}</div>
         {kind === "connection" ? <div className="mt-4 border-l-2 border-[#d46b35] pl-3"><p className="text-[10px] font-bold uppercase tracking-wider text-[#ff9b52]">Shared actor</p><p className="mt-1 text-sm font-bold">{preview.actors.join(", ") || "No actor in common"}</p></div> : null}
         <div className="mt-4 border-t border-white/10 pt-3"><p className="text-[10px] font-bold uppercase tracking-wider text-white/40">Clues</p><ol className="mt-2 space-y-2">{preview.clues.map((clue, index) => <li key={clue} className="flex gap-2 text-xs leading-relaxed text-white/70"><span className="font-bold tabular-nums text-[#ff9b52]">{String(index + 1).padStart(2, "0")}</span>{clue}</li>)}</ol></div>
       </> : currentPuzzle ? <div className="mt-4 border-t border-white/10 pt-4"><p className="text-[10px] font-bold uppercase tracking-wider text-[#ff9b52]">{currentPuzzle.adminSet === true ? "Admin scheduled" : "Auto selected"}</p><p className="mt-2 text-lg font-bold">{typeof currentPuzzle.answer === "string" ? currentPuzzle.answer : "Connection puzzle"}</p>{Array.isArray(currentPuzzle.pair) && <p className="mt-1 text-xs leading-relaxed text-white/50">{currentPuzzle.pair.map((item) => item && typeof item === "object" && "title" in item ? String(item.title) : "").filter(Boolean).join(" · ")}</p>}</div> : <div className="mt-8 text-center text-sm text-white/35">No puzzle is scheduled yet.</div>}

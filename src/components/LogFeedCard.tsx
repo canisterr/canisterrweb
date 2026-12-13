@@ -1,4 +1,5 @@
 "use client";
+import FilmTitle from "@/components/FilmTitle";
 
 import { useEffect, useState } from "react";
 import dynamic from "next/dynamic";
@@ -310,7 +311,7 @@ export default function LogFeedCard({
 
       <div className="p-4">
         <div className="flex flex-wrap items-center gap-2">
-          <h3 className="text-lg font-black uppercase tracking-tight text-[#f5f0de]">{localLog.content?.title}</h3>
+          <h3 className="text-lg font-black uppercase tracking-tight text-[#f5f0de]"><FilmTitle title={localLog.content?.title} contentId={localLog.content_id} mediaType={localLog.content_type} /></h3>
           {year && (
             <span className="rounded-md border border-white/10 bg-white/5 px-2 py-0.5 text-xs font-semibold text-white/60">
               {year}

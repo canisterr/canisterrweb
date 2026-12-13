@@ -1,4 +1,5 @@
 "use client";
+import FilmTitle from "@/components/FilmTitle";
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
@@ -232,7 +233,7 @@ function CountrySheet({ country, onClose }: { country: PassportCountry; onClose:
           <div className="grid grid-cols-2 border-y border-white/10 px-5 py-6 sm:px-8">
             <div className="min-w-0 border-r border-white/10 pr-5">
               <p className="text-[11px] font-bold uppercase tracking-[0.22em] text-white/40">First visited</p>
-              <p className="mt-2 break-words text-base font-bold leading-6">{country.firstFilm.content.title}</p>
+              <p className="mt-2 break-words text-base font-bold leading-6"><FilmTitle title={country.firstFilm.content.title} contentId={country.firstFilm.content.id} mediaType={country.firstFilm.content.type} /></p>
               <p className="mt-1 text-sm text-white/50">{formatStampDate(country.firstDate)}</p>
             </div>
             <div className="min-w-0 pl-5">
@@ -263,7 +264,7 @@ function CountrySheet({ country, onClose }: { country: PassportCountry; onClose:
                   </div>
                   <div className="min-w-0 flex-1 py-0.5">
                     <div className="flex items-start justify-between gap-2">
-                      <p className="text-base font-bold leading-6 text-[#f5f0de] transition group-hover:text-[#ffb36b]">{film.content.title}</p>
+                      <p className="text-base font-bold leading-6 text-[#f5f0de] transition group-hover:text-[#ffb36b]"><FilmTitle title={film.content.title} contentId={film.content.id} mediaType={film.content.type} /></p>
                       <ArrowUpRight size={18} className="mt-1 shrink-0 text-white/30 transition group-hover:text-[#ffb36b]" />
                     </div>
                     <p className="mt-1 text-sm text-white/60">Watched {formatStampDate(film.watched_date)}</p>

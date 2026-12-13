@@ -1,4 +1,5 @@
 "use client";
+import FilmTitle from "@/components/FilmTitle";
 
 import Image from "@/components/AppImage";
 import Link from "next/link";
@@ -37,7 +38,7 @@ export default function CrewWorkCard({ item }: CrewWorkCardProps) {
         </p>
 
         <h3 className="mt-3 text-lg font-semibold leading-tight text-[#f5f0de] transition group-hover:text-white">
-          {item.title}
+          <FilmTitle title={item.title} contentId={item.id} mediaType={item.mediaType} />
         </h3>
 
         <p className="mt-2 text-sm text-[#ffb36b]">{item.jobs.join(" • ") || "Crew"}</p>

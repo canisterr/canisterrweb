@@ -1,4 +1,5 @@
 "use client";
+import FilmTitle from "@/components/FilmTitle";
 
 import React, { useRef, useState, useEffect } from "react";
 import { Content } from "@/types";
@@ -199,7 +200,7 @@ export default function MovieSwipeCard({
 
             {/* Polaroid Footer */}
             <div className="h-1/6 bg-white p-3 flex flex-col justify-between">
-              <h3 className="font-bold text-gray-900 text-sm line-clamp-1">{movie.title}</h3>
+              <h3 className="font-bold text-gray-900 text-sm line-clamp-1"><FilmTitle title={movie.title} contentId={movie.id} mediaType={movie.type} /></h3>
               <p className="text-xs text-gray-500">{year}</p>
             </div>
           </div>

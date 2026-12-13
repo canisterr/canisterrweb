@@ -1,4 +1,5 @@
 "use client";
+import FilmTitle from "@/components/FilmTitle";
 
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import Image from "@/components/AppImage";
@@ -291,7 +292,7 @@ function LogCard({
 
           <div className="flex min-w-0 flex-col justify-start py-3 pr-2 sm:py-4 sm:pr-4">
             <p className={`break-words text-balance font-black leading-[1.02] tracking-[-0.04em] text-[#f7f1e3] ${titleClass}`}>
-              {log.content.title}
+              <FilmTitle title={log.content.title} contentId={log.content_id} mediaType={log.content_type} />
             </p>
             {tvContextLabel ? (
               <p className="mt-0.5 text-[10px] font-bold uppercase tracking-[0.22em] text-[#ffb36b]/82 sm:text-[11px]">
@@ -1329,7 +1330,7 @@ export default function LogsPage() {
                           )}
                         </div>
                         <div className="min-w-0 flex-1">
-                          <h3 className="line-clamp-2 font-semibold text-[#f5f0de]">{result.title}</h3>
+                          <h3 className="line-clamp-2 font-semibold text-[#f5f0de]"><FilmTitle title={result.title} contentId={result.id} mediaType={result.type} /></h3>
                           <p className="text-sm text-white/60">
                             {[
                               result.type === "tv" ? "TV Show" : "Movie",
@@ -1428,7 +1429,7 @@ export default function LogsPage() {
                   ) : null}
                 </div>
                 <div>
-                  <p className="text-2xl font-bold text-[#f5f0de]">{activeLog.content.title}</p>
+                  <p className="text-2xl font-bold text-[#f5f0de]"><FilmTitle title={activeLog.content.title} contentId={activeLog.content_id} mediaType={activeLog.content_type} /></p>
                   {isUnavailableContent(activeLog) && (
                     <span className="mt-2 inline-flex items-center rounded-full border border-orange-500/30 bg-orange-500/10 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-orange-200">
                       Details unavailable

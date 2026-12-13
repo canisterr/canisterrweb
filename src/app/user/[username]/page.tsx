@@ -1,4 +1,5 @@
 "use client";
+import FilmTitle from "@/components/FilmTitle";
 
 import { useState, useEffect } from "react";
 import { useRouter, useParams } from "next/navigation";
@@ -284,7 +285,7 @@ export default function UserProfilePage() {
                       />
                     )}
                     <div className="flex-1">
-                      <h4 className="font-bold text-gray-900 mb-1">{log.content.title}</h4>
+                      <h4 className="font-bold text-gray-900 mb-1"><FilmTitle title={log.content.title} contentId={log.content_id} mediaType={log.content_type} /></h4>
                       <p className="text-sm text-gray-600 mb-2">
                         Watched {new Date(log.watched_date).toLocaleDateString()}
                       </p>

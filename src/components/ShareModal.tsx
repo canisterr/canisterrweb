@@ -1,4 +1,5 @@
 'use client';
+import FilmTitle from "@/components/FilmTitle";
 
 import { useRouter } from 'next/navigation';
 import { useState, useRef, useEffect } from 'react';
@@ -371,7 +372,7 @@ export default function ShareModal({
                 {/* Title */}
                 <div>
                   <h2 className={`line-clamp-3 text-xl font-semibold leading-tight sm:text-3xl ${isBrutalist ? "text-[#f5f0de]" : "text-slate-900"}`}>
-                    {movie?.title || movie?.name}
+                    <FilmTitle title={movie?.title || movie?.name} contentId={movie?.id} mediaType={share?.content_type || movie?.type} />
                   </h2>
                   {(movie?.release_date || movie?.premiered) && (
                     <p className={`mt-1 text-xs sm:mt-2 sm:text-sm ${isBrutalist ? "text-white/55" : "text-slate-500"}`}>

@@ -1,4 +1,5 @@
 "use client";
+import FilmTitle from "@/components/FilmTitle";
 
 import { useEffect, useState } from "react";
 import Image from "@/components/AppImage";
@@ -56,7 +57,7 @@ export default function OnThisDay({ user, logs }: { user: User; logs: MovieLog[]
         </span>
         <span className="min-w-0 flex-1">
           <h2 id="on-this-day-heading" className="text-[10px] font-black uppercase tracking-[0.18em] text-[#d8c3a8]">On this day <span className="text-white/45">· {MONTHS[month - 1]} {day}</span></h2>
-          <span className="mt-0.5 block break-words text-lg font-black leading-tight text-[#f5f0de] sm:text-xl">{log.content.title}</span>
+          <span className="mt-0.5 block break-words text-lg font-black leading-tight text-[#f5f0de] sm:text-xl"><FilmTitle title={log.content.title} contentId={log.content_id} mediaType={log.content_type} /></span>
           {reaction ? <span className="mt-1 block text-[10px] font-bold uppercase tracking-[0.12em] text-white/45">You called it {reaction}</span> : null}
         </span>
         <ArrowRight className="h-4 w-4 shrink-0 text-white/35 transition group-hover:translate-x-1 group-hover:text-[#d8c3a8]" aria-hidden="true" />

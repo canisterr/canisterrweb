@@ -1,4 +1,5 @@
 "use client";
+import FilmTitle from "@/components/FilmTitle";
 
 import { useState, useEffect, useRef } from "react";
 import dynamic from "next/dynamic";
@@ -529,6 +530,8 @@ export default function DashboardPage() {
         id: `log-${log.id}`,
         poster_url: log.content?.poster_url || null,
         title: log.content?.title || "Unknown",
+        contentId: log.content_id,
+        contentType: log.content_type,
         byline: `by ${friendName}`,
         avatarUrl: log.friend.avatar_url || null,
         avatarLabel: friendName,
@@ -587,7 +590,7 @@ export default function DashboardPage() {
 
   return (
     <PageLayout user={user} onSignOut={handleSignOut} theme="brutalist">
-      <main className="mx-auto min-h-screen w-full max-w-[768px] bg-black px-1 pb-8 pt-2 text-[#f5f0de] sm:px-4 sm:pt-4 min-[769px]:min-h-[1050px]">
+      <main className="mx-auto min-h-screen w-full max-w-[768px] bg-[#000000] px-1 pb-8 pt-2 text-[#f5f0de] sm:px-4 sm:pt-4 min-[769px]:min-h-[1050px]">
         {/* Search Bar */}
         <div className={`${hasCountdown ? "mb-3" : "mb-7 sm:mb-8"}`}>
           <div className="relative z-20 w-full">
@@ -601,8 +604,8 @@ export default function DashboardPage() {
               onFocus={() => setShowSearchModal(true)}
               className={`relative z-10 w-full border bg-black py-3 pl-11 text-sm text-[#f5f0de] outline-none transition placeholder:text-white/35 focus:border-[#ff7a1a]/50 sm:text-[15px] ${
                 hasSearchPanel
-                  ? "rounded-t-2xl rounded-b-none border-white/10 border-b-transparent pr-20 shadow-[0_16px_55px_rgba(0,0,0,0.45)]"
-                  : "rounded-full border-white/10 pr-20 hover:bg-[#0d0d0d]"
+                  ? "rounded-t-xl rounded-b-none border-white/10 border-b-transparent pr-20 shadow-[0_16px_55px_rgba(0,0,0,0.45)]"
+                  : "rounded-xl border-white/10 pr-20 hover:bg-[#0d0d0d]"
               }`}
             />
             {searchQuery.length > 0 && (
@@ -618,7 +621,7 @@ export default function DashboardPage() {
 
             {/* Dropdown Results */}
             {hasSearchPanel && (
-              <div className="absolute left-0 right-0 top-full z-10 max-h-[min(72dvh,620px)] overflow-y-auto overscroll-contain rounded-b-2xl border border-t-0 border-white/10 bg-black/[0.98] shadow-[0_24px_80px_rgba(0,0,0,0.68)] backdrop-blur-xl">
+              <div className="absolute left-0 right-0 top-full z-10 max-h-[min(72dvh,620px)] overflow-y-auto overscroll-contain rounded-b-xl border border-t-0 border-white/10 bg-black/[0.98] shadow-[0_24px_80px_rgba(0,0,0,0.68)] backdrop-blur-xl">
                 {searchQuery.trim().length === 0 && visibleSearchHistory.length > 0 && (
                   <div className="border-t border-white/[0.06] px-3 pb-2 pt-1">
                     <div className="flex items-center justify-between px-1 py-2">
@@ -767,7 +770,7 @@ export default function DashboardPage() {
                       </div>
 
                       <div className="min-w-0 flex-1 py-0.5">
-                        <p className="truncate text-[15px] font-semibold text-[#f5f0de] transition group-hover:text-white sm:text-base">{result.title}</p>
+                        <p className="truncate text-[15px] font-semibold text-[#f5f0de] transition group-hover:text-white sm:text-base"><FilmTitle title={result.title} contentId={result.id} mediaType={result.type} /></p>
                         <p className="mt-1 text-xs text-white/45">
                           {result.release_date ? result.release_date.split("-")[0] : "Year unknown"}
                           <span className="mx-1.5 text-white/20">·</span>
@@ -820,7 +823,7 @@ export default function DashboardPage() {
                       onClick={() => setShowSearchModal(false)}
                       className="group flex items-center gap-3 border-b border-white/[0.07] px-1 py-3 transition-colors last:border-b-0 hover:bg-white/[0.035] sm:px-2"
                     >
-                        <div className="h-11 w-11 flex-shrink-0 overflow-hidden rounded-full border border-[#e7ddc7] bg-[#f5f0de]">
+                        <div className="h-11 w-11 flex-shrink-0 overflow-hidden rounded-lg border border-[#e7ddc7] bg-[#f5f0de]">
                           {account.avatar_url ? (
                             <img loading="lazy"
                               src={account.avatar_url}
@@ -835,7 +838,7 @@ export default function DashboardPage() {
                         </div>
                         <div className="min-w-0 flex-1">
                           <p className="truncate text-sm font-bold text-[#f5f0de] transition group-hover:text-white sm:text-[15px]">{account.name}</p>
-                          <p className="mt-1 truncate text-xs text-white/40"><span className="font-semibold text-[#ff9a52]">User</span> · @{account.username}</p>
+                          <p className="mt-1 truncate text-xs text-white/40">@{account.username}</p>
                         </div>
                     </Link>
                   ))}
@@ -943,7 +946,7 @@ export default function DashboardPage() {
                             )}
                           </div>
                           <div className="border-t border-white/10 p-1.5 sm:p-2.5">
-                            <h3 className="truncate text-[9px] font-bold leading-tight text-[#f5f0de] sm:text-sm">{item.title}</h3>
+                            <h3 className="truncate text-[9px] font-bold leading-tight text-[#f5f0de] sm:text-sm"><FilmTitle title={item.title} contentId={item.contentId} mediaType={item.contentType} /></h3>
                             <p className="mt-0.5 truncate text-[8px] leading-tight text-white/55 sm:mt-1 sm:text-xs">{item.byline}</p>
                             <div className="mt-1.5 text-[7px] font-bold uppercase text-[#ff7a1a] sm:mt-2.5 sm:text-[10px]">
                               {item.reaction === "Unrated" ? "Logged" : item.reaction}
@@ -1070,7 +1073,7 @@ export default function DashboardPage() {
                           </div>
                         )}
                         <div className="min-w-0 flex-1">
-                          <h3 className="line-clamp-2 font-semibold text-[#f5f0de]">{result.title}</h3>
+                          <h3 className="line-clamp-2 font-semibold text-[#f5f0de]"><FilmTitle title={result.title} contentId={result.id} mediaType={result.type} /></h3>
                           <p className="text-sm text-white/55">{result.type === "tv" ? "TV Show" : "Movie"}</p>
                         </div>
                       </button>

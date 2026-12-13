@@ -1,4 +1,5 @@
 "use client";
+import FilmTitle from "@/components/FilmTitle";
 
 import { useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
@@ -188,7 +189,7 @@ export default function PublicLogPage() {
               href={`/movie/${movieId}`}
               className="text-xl font-black leading-tight text-[#f5f0de] hover:text-[#ff7a1a] transition sm:text-2xl"
             >
-              {movieTitle}
+              <FilmTitle title={movieTitle} contentId={log.content_id} mediaType={log.content_type} />
             </Link>
             {releaseYear && (
               <p className="text-sm text-white/40">{releaseYear}</p>
@@ -272,7 +273,7 @@ export default function PublicLogPage() {
             href={`/movie/${movieId}`}
             className="rounded-full border border-[#ff7a1a]/30 bg-[#ff7a1a]/10 px-4 py-2 text-sm font-semibold text-[#ff7a1a] transition hover:bg-[#ff7a1a]/20"
           >
-            All logs for {movieTitle}
+            All logs for <FilmTitle title={movieTitle} contentId={log.content_id} mediaType={log.content_type} />
           </Link>
         </div>
       </div>

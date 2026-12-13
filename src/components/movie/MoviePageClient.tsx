@@ -1,4 +1,5 @@
 "use client";
+import FilmTitle from "@/components/FilmTitle";
 
 import { Suspense, useMemo, useState, useEffect, useRef } from "react";
 import { useRouter, useParams, usePathname } from "next/navigation";
@@ -660,7 +661,7 @@ function MoviePageBody({ initialResolved, queryParams }: {
       className={`${posterOnly ? "mt-1 text-left text-[clamp(1.45rem,6vw,3rem)] leading-[0.96] tracking-[-0.035em]" : "mx-auto mt-1 max-w-5xl text-center leading-[0.9] tracking-[-0.055em]"} font-black uppercase text-[#f5f0de] ${!posterOnly ? movie.title.length > 32 ? "text-[clamp(1.25rem,5vw,3rem)]" : "text-[clamp(2.15rem,8vw,5.5rem)]" : ""}`}
       style={{ fontFamily: 'var(--font-playfair), "Playfair Display", serif' }}
     >
-      {movie.title}
+      <FilmTitle title={movie.title} contentId={movie.id} mediaType={"movie"} />
     </h1>
   );
   const movieYearBadge = movie.release_date ? (

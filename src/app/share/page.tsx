@@ -1,4 +1,5 @@
 "use client";
+import FilmTitle from "@/components/FilmTitle";
 
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -746,7 +747,7 @@ function SharePageContent() {
                             />
                           )}
                           <div className="min-w-0 flex-1">
-                              <p className="truncate text-sm font-semibold text-[#f5f0de]">{item.title}</p>
+                              <p className="truncate text-sm font-semibold text-[#f5f0de]"><FilmTitle title={item.title} contentId={item.originalId ?? item.id} mediaType={item.type} /></p>
                               <p className="truncate text-xs text-white/55">{item.subtitle}</p>
                           </div>
                           <span className="text-[#ff7a1a]">{selectedContents.some((content) => contentKey(content) === `${item.type}:${item.originalId}`) ? "✓" : "+"}</span>
@@ -765,7 +766,7 @@ function SharePageContent() {
                             onClick={() => setSelectedContents((prev) => prev.filter((item) => contentKey(item) !== contentKey(content)))}
                             className="rounded-full border border-[#ff7a1a]/50 px-3 py-1.5 text-sm text-[#f5f0de] hover:bg-white/5"
                             aria-label={`Remove ${content.title}`}>
-                            {content.title} <span className="text-[#ff7a1a]">×</span>
+                            <FilmTitle title={content.title} contentId={content.id} mediaType={content.type} /> <span className="text-[#ff7a1a]">×</span>
                           </button>
                         ))}
                       </div>
@@ -783,7 +784,7 @@ function SharePageContent() {
 
                   <div className="mt-5 border border-white/10 bg-white/[0.03] p-3">
                     <p className="text-sm font-semibold text-[#f5f0de]">{selectedContents.length} selected title{selectedContents.length === 1 ? "" : "s"}</p>
-                    <p className="mt-1 text-xs text-white/55">{selectedContents.map((content) => content.title).join(", ")}</p>
+                    <p className="mt-1 text-xs text-white/55">{selectedContents.map((content, index) => <span key={contentKey(content)}>{index > 0 ? ", " : ""}<FilmTitle title={content.title} contentId={content.id} mediaType={content.type} /></span>)}</p>
                   </div>
 
                   <div className="mt-4">
@@ -967,7 +968,7 @@ function SharePageContent() {
                               )}
                             </div>
                             <div className="min-h-24 rounded-b-xl border-t border-white/10 p-2.5 sm:p-3">
-                              <p className="truncate text-[10px] font-bold text-[#f5f0de] sm:text-sm">{item?.title || "Unknown"}</p>
+                              <p className="truncate text-[10px] font-bold text-[#f5f0de] sm:text-sm"><FilmTitle title={item?.title || "Unknown"} contentId={item?.id} mediaType={share.content_type} /></p>
                               <p className="mt-1 truncate text-xs font-medium text-white/65 sm:text-sm">
                                 {historyDirection === "sent" ? "To" : "From"} @{otherUser?.username || "unknown"}
                               </p>
@@ -1024,7 +1025,7 @@ function SharePageContent() {
             <p className="mt-2 text-sm text-white/65">These friends have already watched these titles. You can send everything or skip those pairs.</p>
             <div className="mt-4 max-h-48 overflow-y-auto rounded-2xl bg-white/5 p-3">
               {watchConflicts.map(({ recipient, content }) => (
-                <p key={`${recipient.id}:${contentKey(content)}`} className="py-1 text-sm text-[#f5f0de]">@{recipient.username} — {content.title}</p>
+                <p key={`${recipient.id}:${contentKey(content)}`} className="py-1 text-sm text-[#f5f0de]">@{recipient.username} — <FilmTitle title={content.title} contentId={content.id} mediaType={content.type} /></p>
               ))}
             </div>
 

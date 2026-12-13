@@ -1,4 +1,5 @@
 "use client";
+import FilmTitle from "@/components/FilmTitle";
 
 import { useState, useEffect, useMemo, useRef } from "react";
 import { useRouter, useParams, useSearchParams } from "next/navigation";
@@ -808,7 +809,7 @@ export default function LogDetailPage() {
                 aria-label={`Open ${log.content.title}`}
               >
                 <h1 className="line-clamp-3 text-[clamp(1.65rem,5vw,3.25rem)] font-black leading-[1.05] tracking-tight text-[#f5f0de] transition group-hover:text-[#ffb36b]">
-                  {log.content.title}
+                  <FilmTitle title={log.content.title} contentId={log.content_id} mediaType={log.content_type} />
                 </h1>
               </Link>
 

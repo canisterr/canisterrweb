@@ -1,4 +1,5 @@
 "use client";
+import FilmTitle from "@/components/FilmTitle";
 
 import { useEffect, useState } from "react";
 import Image from "@/components/AppImage";
@@ -106,7 +107,7 @@ export default function WatchlistPage() {
                   {poster ? <Image src={poster} alt="" fill sizes="(max-width: 639px) 50vw, (max-width: 1023px) 33vw, 25vw" className="object-cover" placeholder="blur" blurDataURL={getBlurDataUrl()} /> : <Film className="absolute inset-0 m-auto h-8 w-8 text-white/25" />}
                 </div>
                 <div className="p-3">
-                  <h2 className="line-clamp-2 min-h-10 text-sm font-black leading-5">{title}</h2>
+                  <h2 className="line-clamp-2 min-h-10 text-sm font-black leading-5"><FilmTitle title={title} contentId={log.content_id} mediaType={log.content_type} /></h2>
                   {releaseDate ? <p className="mt-1 text-xs text-[#ff9b52]">Release {releaseDate}</p> : null}
                 </div>
               </Link>

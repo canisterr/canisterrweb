@@ -1,4 +1,5 @@
 "use client";
+import FilmTitle from "@/components/FilmTitle";
 
 import Image from "@/components/AppImage";
 import Link from "next/link";
@@ -131,7 +132,7 @@ function MovieRow({ movie, onSelect }: { movie: ScanMovie; onSelect: (m: ScanMov
         </div>
       )}
       <div className="min-w-0 flex-1">
-        <p className="truncate text-base font-semibold text-[#f5f0de]">{movie.title}</p>
+        <p className="truncate text-base font-semibold text-[#f5f0de]"><FilmTitle title={movie.title} contentId={movie.id} mediaType={"movie"} /></p>
         <p className="mt-1 text-xs uppercase tracking-[0.18em] text-white/40">{movie.releaseYear || "Movie"}</p>
       </div>
       <ArrowRight className="h-4 w-4 shrink-0 text-[#ffb36b]" />

@@ -1,4 +1,5 @@
 "use client";
+import FilmTitle from "@/components/FilmTitle";
 
 import { useEffect, useRef, useState } from "react";
 import type { TouchEvent as ReactTouchEvent, WheelEvent as ReactWheelEvent } from "react";
@@ -114,7 +115,7 @@ export default function AdminFeaturedLists() {
             const frame = item.frame_url || still;
             const image = frame || item.poster_url;
             return <Link key={`${item.media_type}:${item.media_id}`} href={listHref} prefetch={false} aria-label={`Open ${featured.title}`} className="group/still relative aspect-video min-w-0 overflow-hidden bg-[#1a1917]">
-              {image ? <Image src={image} alt={item.title} fill sizes="250px" className={frame ? "object-cover transition duration-300 group-hover/still:scale-[1.04]" : "object-contain"}/> : <span className="grid h-full place-items-center p-2 text-center text-xs text-white/50">{item.title}</span>}
+              {image ? <Image src={image} alt={item.title} fill sizes="250px" className={frame ? "object-cover transition duration-300 group-hover/still:scale-[1.04]" : "object-contain"}/> : <span className="grid h-full place-items-center p-2 text-center text-xs text-white/50"><FilmTitle title={item.title} contentId={item.media_id} mediaType={item.media_type} /></span>}
             </Link>;
           })}
           {Array.from({ length: Math.max(0, 3 - covers.length) }, (_, index) => <div key={`empty-${index}`} className="aspect-video bg-[#171614]" />)}

@@ -1,4 +1,5 @@
 "use client";
+import FilmTitle from "@/components/FilmTitle";
 
 import { useState } from "react";
 import { Content } from "@/types";
@@ -116,7 +117,7 @@ export default function WatchHistory({ movies, isOwnProfile }: WatchHistoryProps
 
               {/* Title */}
               <p className="line-clamp-2 text-sm font-semibold text-slate-900">
-                {item.content.title}
+                <FilmTitle title={item.content.title} contentId={item.content.id} mediaType={item.content.type} />
               </p>
 
               {/* Date */}

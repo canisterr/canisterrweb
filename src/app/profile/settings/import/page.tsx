@@ -1,4 +1,5 @@
 "use client";
+import FilmTitle from "@/components/FilmTitle";
 
 import { useRef, useState, type ChangeEvent } from "react";
 import { RotateCcw, Trash2, Upload, X } from "lucide-react";
@@ -683,7 +684,7 @@ export default function SettingsImportPage() {
                               const posterUrl = getTmdbPosterUrl(movie.poster_path);
                               return <button key={movie.id} type="button" aria-pressed={selected} onClick={() => setPendingMatches((current) => current.map((item) => item.id === row.id ? { ...item, selectedId: selected ? null : movie.id } : item))} className={`flex min-w-0 items-center gap-2 rounded-lg border p-1.5 text-left transition ${selected ? "border-[#ff7a1a] bg-[#ff7a1a]/10" : "border-white/10 hover:border-white/30"}`}>
                                 <div className="h-16 w-11 shrink-0 overflow-hidden rounded bg-white/[0.04]">{posterUrl ? <img src={posterUrl} alt={`Poster for ${movie.title}`} loading="lazy" className="h-full w-full object-cover" /> : <div className="flex h-full items-center justify-center px-1 text-center text-[9px] text-white/35">No poster</div>}</div>
-                                <div className="min-w-0 py-1"><span className="block line-clamp-2 text-xs font-semibold leading-snug text-[#f5f0de]">{movie.title}</span><span className="mt-1 block text-[10px] text-white/45">{movie.release_date?.slice(0, 4) || "Year unknown"}{selected ? " · Selected" : ""}</span></div>
+                                <div className="min-w-0 py-1"><span className="block line-clamp-2 text-xs font-semibold leading-snug text-[#f5f0de]"><FilmTitle title={movie.title} contentId={movie.id} mediaType={"movie"} /></span><span className="mt-1 block text-[10px] text-white/45">{movie.release_date?.slice(0, 4) || "Year unknown"}{selected ? " · Selected" : ""}</span></div>
                               </button>;
                             })}
                           </div> : null}
@@ -710,7 +711,7 @@ export default function SettingsImportPage() {
                             {log.posterUrl ? <img src={log.posterUrl} alt={`Poster for ${log.title}`} className="h-full w-full object-cover" /> : null}
                           </div>
                           <div className="min-w-0 flex-1">
-                            <p className="truncate text-sm font-semibold text-[#f5f0de]">{log.title}</p>
+                            <p className="truncate text-sm font-semibold text-[#f5f0de]"><FilmTitle title={log.title} contentId={log.contentId} mediaType={"movie"} /></p>
                             <p className="mt-1 text-xs text-[#ffb36b]">{log.dates.length} {log.dates.length === 1 ? "watch" : "watches"}</p>
                             <p className="mt-1 line-clamp-2 text-[11px] text-white/40">{log.dates.join(" · ")}</p>
                           </div>

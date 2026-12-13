@@ -1,4 +1,5 @@
 "use client";
+import FilmTitle from "@/components/FilmTitle";
 
 import { Movie, TVShow, Content } from "@/types";
 import Image from "@/components/AppImage";
@@ -103,7 +104,7 @@ export default function MovieCard({
       {/* Details */}
       <div className={compact ? "mt-2" : "mt-3"}>
         <h3 className={`${compact ? "text-[11px] leading-tight" : "text-sm"} font-semibold line-clamp-2 text-gray-900`}>
-          {title}
+          <FilmTitle title={title} contentId={movieId} mediaType={isTV ? "tv" : "movie"} />
         </h3>
 
         {sharedBy && (

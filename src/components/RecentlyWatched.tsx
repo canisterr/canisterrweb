@@ -1,4 +1,5 @@
 "use client";
+import FilmTitle from "@/components/FilmTitle";
 
 import { Content } from "@/types";
 
@@ -37,7 +38,7 @@ export default function RecentlyWatched({ movies }: RecentlyWatchedProps) {
             </div>
 
             {/* Title */}
-            <p className="line-clamp-2 text-sm font-semibold text-slate-900">{item.content.title}</p>
+            <p className="line-clamp-2 text-sm font-semibold text-slate-900"><FilmTitle title={item.content.title} contentId={item.content.id} mediaType={item.content.type} /></p>
 
             {/* Date */}
             {item.watched_at && (

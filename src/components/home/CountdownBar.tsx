@@ -3,6 +3,8 @@
 import { useEffect, useRef, useState } from "react";
 import Image from "@/components/AppImage";
 import Link from "next/link";
+import FilmTitle from "@/components/FilmTitle";
+import { getDunePart } from "@/lib/film-typography";
 import styles from "./CountdownBar.module.css";
 import type { MovieLog } from "@/types";
 
@@ -25,6 +27,7 @@ function CountdownCard({ entry, now }: { entry: CountdownEntry; now: number }) {
   const days = Math.floor(remainingHours / 24);
   const hours = remainingHours % 24;
   const title = log.content_summary?.title || log.title_snapshot || "Upcoming title";
+  const duneTitle = getDunePart(log.content_id, log.content_type);
   const poster = log.content_summary?.poster_url || log.poster_url_snapshot || null;
   const href = `/${log.content_type}/${log.content_id}`;
 
@@ -36,7 +39,9 @@ function CountdownCard({ entry, now }: { entry: CountdownEntry; now: number }) {
       <div className={styles.details}>
         {poster && <Image src={poster} alt="" fill sizes="(max-width: 640px) 65vw, 600px" className={styles.posterBackground} />}
         <p className={styles.date}>Releases {formatDate(log.countdown_date!)}</p>
-        <p className={styles.title}>{title}</p>
+        <p className={`${styles.title}${duneTitle ? ` ${styles.duneTitle}` : ""}`}>
+          <FilmTitle title={title} contentId={log.content_id} mediaType={log.content_type} />
+        </p>
       </div>
       <div className={styles.timer} aria-hidden="true">
         <span className={styles.timeUnit}>

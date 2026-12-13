@@ -1,4 +1,5 @@
 "use client";
+import FilmTitle from "@/components/FilmTitle";
 
 import { useEffect, useState } from "react";
 import { useRouter, useParams } from "next/navigation";
@@ -1165,7 +1166,7 @@ export default function ListDetailPage() {
                           </div>
                         )}
                         <p className="line-clamp-2 text-xs font-semibold leading-snug text-[#f5f0de] sm:text-sm">
-                          {item.content.title}
+                          <FilmTitle title={item.content.title} contentId={item.content_id} mediaType={item.content_type} />
                         </p>
                         {organizeSectionsMode && canEdit && orderedSections.length > 0 && <label className="mt-1.5 flex min-w-0 items-center gap-2 text-[10px] font-semibold text-white/45 sm:text-xs">
                           Section

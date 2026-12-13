@@ -19,6 +19,7 @@
 .posterBackground { z-index: -1; object-fit: cover; object-position: center 65%; opacity: .04; filter: saturate(.15); pointer-events: none; }
 .date { margin-bottom: 3px; color: #c8bda6; font-size: 9px; font-weight: 500; line-height: 1.3; letter-spacing: .035em; }
 .title { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-family: var(--font-playfair); font-size: 17px; font-weight: 500; line-height: 1.15; letter-spacing: -.02em; }
+.duneTitle { min-height: 25px; font-size: 22px; }
 .timer { display: flex; align-items: center; justify-content: center; gap: 7px; flex-shrink: 0; align-self: stretch; padding: 0 13px; border-left: 1px dashed #5d584b; background: #e6dfcd; color: #24231e; }
 .timeUnit { display: flex; flex-direction: column; align-items: center; }
 .timeUnit strong { font-family: "Barlow Condensed", sans-serif; font-size: 33px; font-weight: 600; font-variant-numeric: tabular-nums; line-height: 1; letter-spacing: -.035em; }

@@ -1,4 +1,5 @@
 "use client";
+import FilmTitle from "@/components/FilmTitle";
 
 import Image from "@/components/AppImage";
 import Link from "next/link";
@@ -24,7 +25,7 @@ function Poster({ poster, eager = false }: { poster: LandingPoster; eager?: bool
     <article className="canisterr-poster">
       <div className="canisterr-poster-art">
         {failed ? (
-          <div className="canisterr-poster-fallback"><strong>{poster.title}</strong></div>
+          <div className="canisterr-poster-fallback"><strong><FilmTitle title={poster.title} contentId={poster === landingPosters.dune ? 438631 : undefined} mediaType="movie" /></strong></div>
         ) : (
           <Image
             src={poster.url}

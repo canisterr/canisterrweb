@@ -1,4 +1,5 @@
 "use client";
+import FilmTitle from "@/components/FilmTitle";
 
 import { useEffect, useState } from "react";
 import Image from "@/components/AppImage";
@@ -511,7 +512,7 @@ export default function HomeStatsBento({ user, logs }: { user: User; logs: Movie
           <div className="relative flex min-w-0 flex-1 flex-col justify-center gap-3 py-4 pl-2 pr-4 sm:gap-4 sm:py-5 sm:pl-4 sm:pr-8">
             <div className="flex min-w-0 flex-col items-start gap-2 sm:gap-3">
               <p className={styles.recentEyebrow}>Recently watched</p>
-              <h3 className={`${styles.recentTitle} break-words text-white`}>{logs === null ? "Loading your diary…" : recent?.title || (recent ? "Your latest log" : "Your next watch starts here")}</h3>
+              <h3 className={`${styles.recentTitle} break-words text-white`}><FilmTitle title={logs === null ? "Loading your diary…" : recent?.title || (recent ? "Your latest log" : "Your next watch starts here")} contentId={recent?.log.content_id} mediaType={recent?.log.content_type} /></h3>
               {recent && <div className="flex min-w-0 flex-col items-start gap-2 sm:gap-1">
                 {verdict && <span className={`${styles.recentBadge} -ml-0.5`}>{verdict}</span>}
                 <p className={`${styles.recentMeta} ml-0.5`}>{recent.log.content_type === "tv" ? "TV" : "Movie"}{recentDate ? ` · ${recentDate}` : ""}</p>

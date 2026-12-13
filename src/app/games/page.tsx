@@ -1,4 +1,5 @@
 "use client";
+import FilmTitle from "@/components/FilmTitle";
 
 import "./cinema-grid.css";
 import Image from "@/components/AppImage";
@@ -131,7 +132,7 @@ function GameDialog({ puzzle, onClose, onRunUpdate, onStreakUpdate, standalone =
                 {posterUrl(item.posterPath) ? <Image src={posterUrl(item.posterPath)!} alt={`${item.title} poster`} fill sizes="(max-width: 600px) 42vw, 220px" className="object-cover" /> : <div className="absolute inset-0 grid place-items-center p-4 text-center text-sm font-semibold">{item.title}</div>}
               </div>
               <div className="games-connection-caption p-3 text-center sm:p-4">
-                <p className="line-clamp-2 text-sm font-bold leading-snug sm:text-base">{item.title}</p>
+                <p className="line-clamp-2 text-sm font-bold leading-snug sm:text-base"><FilmTitle title={item.title} contentId={item.tmdbId} mediaType={item.mediaType} /></p>
               </div>
             </div>)}
             {run.clue && <p className="col-span-2 flex gap-2 text-sm text-white/60"><Lightbulb className="h-4 w-4 text-[#ff7a1a]" />{run.clue}</p>}
@@ -152,7 +153,7 @@ function GameDialog({ puzzle, onClose, onRunUpdate, onStreakUpdate, standalone =
             </div>
             <div className="min-w-0">
               <p className={`games-answer-label ${run.won ? "text-emerald-400" : "text-[#d46b35]"}`}>{run.won ? "SOLVED" : "TONIGHT'S FEATURE"}</p>
-              <p className="games-answer-title mt-2">{run.answer || "Challenge complete"}</p>
+              <p className="games-answer-title mt-2"><FilmTitle title={run.answer || "Challenge complete"} contentId={puzzle.kind === "reveal" ? run.answerTmdbId : undefined} mediaType={run.answerMediaType} /></p>
               <p className="mt-2 text-sm text-white/50">{run.won ? `Solved in ${run.attempts} guesses.` : "Next round at midnight UTC."}</p>
               <div className="games-answer-actions mt-4">
                 {run.answerTmdbId && run.answerMediaType && <Link href={`/${run.answerMediaType === "tv" ? "tv" : "movie"}/${run.answerTmdbId}`} onClick={onClose} className="inline-flex items-center gap-1.5 text-sm font-bold text-[#ff7a1a] hover:text-[#ff9a51]">Open film <ArrowRight className="h-4 w-4" /></Link>}
@@ -300,7 +301,7 @@ function GridDialog({ category, onClose, onStreakUpdate, standalone = false, str
               </span>
               <span className="cinema-pick">
                 {result ? result.correct ? <Check size={14} aria-label="Correct" /> : <X size={14} aria-label="Incorrect" /> : picked ? <Check size={14} /> : <span aria-hidden="true">+</span>}
-                <span>{movie || "Pick film"}</span>
+                <span><FilmTitle title={movie || "Pick film"} contentId={result?.answer.tmdbId ?? guessIds[index]} mediaType="movie" /></span>
               </span>
             </button>;
           })}

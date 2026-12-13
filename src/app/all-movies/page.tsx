@@ -1,4 +1,5 @@
 "use client";
+import FilmTitle from "@/components/FilmTitle";
 
 import { useEffect, useMemo, useState } from "react";
 import Image from "@/components/AppImage";
@@ -325,7 +326,7 @@ export default function AllMoviesPage() {
 
                 <div className={viewMode === "grid" ? "p-3 sm:p-4" : "min-w-0 flex-1 pr-2"}>
                   <h3 className="line-clamp-2 text-sm font-bold text-[#f5f0de] sm:text-lg">
-                    {item.title}
+                    <FilmTitle title={item.title} contentId={item.kind === "logged" ? item.log.content_id : (item.share.content || item.share.movie)?.id} mediaType={item.kind === "logged" ? item.log.content_type : item.share.content_type} />
                   </h3>
                   <p className="mt-1 truncate text-xs text-[#9a9a9a] sm:text-sm">
                     {item.byline}

@@ -1,4 +1,5 @@
 "use client";
+import FilmTitle from "@/components/FilmTitle";
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import Image from "@/components/AppImage";
@@ -175,7 +176,7 @@ function DiaryLogCard({ log, isRewatch }: { log: MovieLogWithContent; isRewatch:
         </span>
         <span className="relative flex items-stretch justify-center py-3"><span className="w-px border-l border-dotted border-white/20" /><span className="absolute left-1/2 top-0 h-3 w-3 -translate-x-1/2 -translate-y-1/2 rounded-full bg-[#1f1f1f]" /><span className="absolute bottom-0 left-1/2 h-3 w-3 -translate-x-1/2 translate-y-1/2 rounded-full bg-[#1f1f1f]" /></span>
         <span className="flex min-w-0 flex-col py-3 pr-2 sm:py-4 sm:pr-4">
-          <span className="break-words text-balance text-lg font-black leading-[1.02] tracking-[-0.04em] text-[#f7f1e3] sm:text-xl">{log.content.title}</span>
+          <span className="break-words text-balance text-lg font-black leading-[1.02] tracking-[-0.04em] text-[#f7f1e3] sm:text-xl"><FilmTitle title={log.content.title} contentId={log.content_id} mediaType={log.content_type} /></span>
           {getSeasonLabel(log) ? <span className="mt-0.5 text-[10px] font-bold uppercase tracking-[0.22em] text-[#ffb36b]/82">{getSeasonLabel(log)}</span> : null}
           {log.reaction != null ? <span className="mt-1.5 self-start rounded-[0.8rem] border border-white/15 bg-white/5 px-2 py-1 text-[10px] font-semibold uppercase tracking-[0.08em] text-[#f5f0de]">{getReactionLabel(log)}</span> : null}
           {(hasReview || isRewatch) ? <span className="mt-1 flex items-center gap-2 text-white/68">{hasReview ? <Pencil className="h-4 w-4" aria-label="Review" /> : null}{isRewatch ? <RotateCcw className="h-4 w-4" aria-label="Rewatch" /> : null}</span> : null}

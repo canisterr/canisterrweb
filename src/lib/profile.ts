@@ -22,6 +22,8 @@ export interface StatDistributionItem {
 
 export interface StatHighlightItem {
   title: string;
+  contentId?: number;
+  contentType?: "movie" | "tv";
   subtitle: string;
   value: string;
   posterUrl: string | null;
@@ -604,6 +606,8 @@ export async function getDetailedUserStats(
       b.log.watched_date.localeCompare(a.log.watched_date) || b.log.created_at.localeCompare(a.log.created_at)
     )[0];
     const recentlyWatched: DetailedUserStats["recentlyWatched"] = recentEntry ? {
+      contentId: recentEntry.log.content_id,
+      contentType: recentEntry.log.content_type,
       title: recentEntry.log.content_summary?.title || recentEntry.log.title_snapshot || recentEntry.content?.title || (recentEntry.content as any)?.name || "Your latest watch",
       subtitle: recentEntry.log.content_type === "tv" ? "TV" : "Movie",
       value: recentEntry.log.watched_date,

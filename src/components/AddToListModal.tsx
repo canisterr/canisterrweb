@@ -1,4 +1,5 @@
 "use client";
+import FilmTitle from "@/components/FilmTitle";
 
 import { useState, useEffect } from "react";
 import { User, List, Content } from "@/types";
@@ -106,7 +107,7 @@ export default function AddToListModal({ isOpen, onClose, content, user }: AddTo
         {/* Header */}
         <div className="flex items-start justify-between gap-3 border-b border-slate-200 p-4 sm:p-5">
           <h2 className="min-w-0 text-base font-semibold text-slate-900 sm:text-lg">
-            Add "{content?.title}" to a list
+            Add "<FilmTitle title={content?.title} contentId={content?.id} mediaType={content?.type} />" to a list
           </h2>
           <button
             onClick={onClose}

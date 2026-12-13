@@ -1,4 +1,5 @@
 "use client";
+import FilmTitle from "@/components/FilmTitle";
 
 import { useEffect, useState, type ReactNode } from "react";
 import { X } from "lucide-react";
@@ -159,7 +160,7 @@ function RecentlyWatchedCard({ stats }: { stats: DetailedUserStats }) {
     </div>
     <div className="min-w-0">
       <p className={LABEL}>Recently watched</p>
-      <h3 className="mt-2 truncate text-lg font-black text-[#f5f0de] sm:text-2xl">{item?.title || "Your latest watch will appear here"}</h3>
+      <h3 className="mt-2 truncate text-lg font-black text-[#f5f0de] sm:text-2xl"><FilmTitle title={item?.title || "Your latest watch will appear here"} contentId={item?.contentId} mediaType={item?.contentType} /></h3>
       {item && <div className="mt-2 flex flex-col items-start gap-1.5">
         {rating && <span className={`${styles.recentBadge} -ml-0.5`}>{rating}</span>}
         <p className="text-xs text-[#f5f0de]/50 sm:text-sm">{item.subtitle} · {new Date(`${item.value}T00:00:00`).toLocaleDateString("en-US", { day: "numeric", month: "short", year: "numeric" })}</p>
