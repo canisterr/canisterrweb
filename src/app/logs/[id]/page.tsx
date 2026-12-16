@@ -1,5 +1,5 @@
 "use client";
-import FilmTitle from "@/components/FilmTitle";
+import FilmDiaryTicket from "@/components/FilmDiaryTicket";
 
 import { useState, useEffect, useMemo, useRef } from "react";
 import { useRouter, useParams, useSearchParams } from "next/navigation";
@@ -726,7 +726,7 @@ export default function LogDetailPage() {
   return (
     <PageLayout user={user} onSignOut={() => router.push("/auth/login")} theme="brutalist">
       <div className="min-h-screen bg-[#0b0b0b] text-[#f5f0de]">
-        <div className="mx-auto w-full max-w-[768px] space-y-6 px-4 py-5 sm:px-6 sm:py-8 lg:px-8">
+        <div className="mx-auto w-full max-w-3xl space-y-6 px-4 py-5 sm:px-6 sm:py-8 lg:px-8">
           <div className="flex items-center justify-between">
             <button
               onClick={() => router.back()}
@@ -788,135 +788,47 @@ export default function LogDetailPage() {
             </div>
           </div>
 
-          <section className="grid grid-cols-[minmax(0,8.5rem)_minmax(0,1fr)] gap-4 sm:grid-cols-[12rem_minmax(0,1fr)] sm:gap-7">
-            <div className="min-w-0">
-              <div className="relative aspect-[2/3] w-full overflow-hidden rounded-lg bg-black shadow-xl">
-                <Link href={contentHref} className="absolute inset-0 block" aria-label={`Open ${log.content.title}`}>
-                  {log.content.poster_url ? (
-                    <img loading="lazy" src={log.content.poster_url} alt={log.content.title} className="h-full w-full object-cover" />
-                  ) : (
-                    <span className="flex h-full w-full items-center justify-center bg-white/3 text-xs text-white/35">No poster</span>
-                  )}
-                </Link>
-              </div>
-            </div>
-
-            <div className="flex min-w-0 flex-col justify-center py-1">
-              <p className="mb-3 text-[10px] font-bold uppercase tracking-[0.2em] text-[#ff9b52]">{log.content_type === "tv" ? "TV show" : "Film"} diary</p>
-              <Link
-                href={contentHref}
-                className="group inline-block max-w-full"
-                aria-label={`Open ${log.content.title}`}
-              >
-                <h1 className="line-clamp-3 text-[clamp(1.65rem,5vw,3.25rem)] font-black leading-[1.05] tracking-tight text-[#f5f0de] transition group-hover:text-[#ffb36b]">
-                  <FilmTitle title={log.content.title} contentId={log.content_id} mediaType={log.content_type} />
-                </h1>
-              </Link>
-
-              <div className="mt-4 space-y-2 text-xs text-white/60 sm:text-sm">
-                {releaseYear && (
-                  <p>{releaseYear}</p>
-                )}
-                {getSeasonLabel(log) && (
-                  <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-[#ffb36b]/80">
-                    {getSeasonLabel(log)}
-                  </p>
-                )}
-                {directorName && (
-                  directorCredit ? (
-                    <Link
-                      href={buildCrewPath(directorCredit)}
-                      className="block w-fit text-[#ff7a1a] transition hover:text-[#ffb36b]"
-                    >
-                      {directorName}
-                    </Link>
-                  ) : (
-                    <p>{directorName}</p>
-                  )
-                )}
-                {log.content.genres?.length ? (
-                  <p className="leading-6 text-[#f5f0de]/76">
-                    {log.content.genres.slice(0, 4).join(", ")}
-                  </p>
-                ) : null}
-              </div>
-            </div>
-          </section>
-
-          {/* Review */}
-          <section className="rounded-2xl bg-[#151515]/55 p-4 sm:p-6">
-            <div className="flex items-start justify-between gap-3 sm:gap-5">
-              <div className="flex min-w-0 items-center gap-3 sm:gap-4">
-                <Link
-                  href={profileHref(log.user)}
-                  className="h-12 w-12 flex-shrink-0 overflow-hidden rounded-lg bg-[#f5f0de] shadow-md sm:h-14 sm:w-14"
-                  aria-label={`Open ${log.user.name}'s profile`}
+          <FilmDiaryTicket
+            title={log.content.title}
+            contentId={log.content_id}
+            mediaType={log.content_type}
+            contentHref={contentHref}
+            posterUrl={log.content.poster_url}
+            year={releaseYear}
+            director={directorName}
+            directorHref={directorCredit ? buildCrewPath(directorCredit) : undefined}
+            review={log.notes}
+            username={log.user.username || log.user.name}
+            avatarUrl={log.user.avatar_url}
+            authorHref={profileHref(log.user)}
+            watchedDate={formatDate(log.watched_date)}
+            verdict={getReactionDisplay(log.reaction).label}
+          />
+          <div>
+            {getSeasonLabel(log) && <p className="mb-2 text-xs text-white/50">{getSeasonLabel(log)}</p>}
+              <div className="flex items-center py-1">
+                <button
+                  onClick={handleLike}
+                  disabled={likeLoading}
+                  className={`inline-flex items-center gap-2 text-sm font-semibold transition-colors disabled:opacity-50 ${
+                    liked
+                      ? "text-rose-300"
+                      : "text-[#f5f0de]/75 hover:text-[#f5f0de]"
+                  }`}
+                  aria-label={liked ? "Unlike" : "Like"}
+                  title={liked ? "Unlike" : "Like"}
                 >
-                  {log.user.avatar_url ? (
-                    <img loading="lazy"
-                      src={log.user.avatar_url}
-                      alt={log.user.name}
-                      className="h-full w-full object-cover"
-                    />
-                  ) : (
-                    <span className="flex h-full w-full items-center justify-center text-base font-black text-black sm:text-lg">
-                      {log.user.name?.charAt(0)?.toUpperCase() || "U"}
-                    </span>
-                  )}
-                </Link>
-
-                <div className="min-w-0">
-                  <Link
-                    href={profileHref(log.user)}
-                    className="block truncate text-base font-black text-[#f5f0de] transition hover:text-[#ffb36b] sm:text-lg"
-                  >
-                    {log.user.name}
-                  </Link>
-                  <p className="mt-0.5 text-xs text-white/45 sm:text-sm">
-                    {formatDate(log.watched_date)}
-                  </p>
-                </div>
+                  <Heart className={`h-5 w-5 ${liked ? "fill-rose-500" : ""}`} />
+                </button>
+                <button
+                  type="button"
+                  onClick={handleOpenLikes}
+                  className="ml-2 text-sm font-semibold text-[#f5f0de]/65 transition hover:text-[#f5f0de]"
+                >
+                  {likeCount}
+                </button>
               </div>
-
-              {(() => {
-                const reaction = getReactionDisplay(log.reaction);
-                return (
-                  <span className={`flex-shrink-0 rounded-full bg-[#ff7a1a]/10 px-3 py-1.5 text-xs font-bold sm:text-sm ${reaction.textClass}`}>
-                    {reaction.label}
-                  </span>
-                );
-              })()}
-            </div>
-
-            {log.notes?.trim() ? (
-              <div className="mt-5 whitespace-pre-wrap text-sm leading-7 text-[#f5f0de]/85 sm:text-base">
-                {log.notes}
-              </div>
-            ) : null}
-
-            <div className="mt-5 flex items-center pt-4">
-              <button
-                onClick={handleLike}
-                disabled={likeLoading}
-                className={`inline-flex items-center gap-2 text-sm font-semibold transition-colors disabled:opacity-50 ${
-                  liked
-                    ? "text-rose-300"
-                    : "text-[#f5f0de]/75 hover:text-[#f5f0de]"
-                }`}
-                aria-label={liked ? "Unlike" : "Like"}
-                title={liked ? "Unlike" : "Like"}
-              >
-                <Heart className={`h-5 w-5 ${liked ? "fill-rose-500" : ""}`} />
-              </button>
-              <button
-                type="button"
-                onClick={handleOpenLikes}
-                className="ml-2 text-sm font-semibold text-[#f5f0de]/65 transition hover:text-[#f5f0de]"
-              >
-                {likeCount}
-              </button>
-            </div>
-          </section>
+          </div>
 
         {/* Context Log */}
           <details className="group mb-8 border-t border-white/10 pt-6">

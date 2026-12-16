@@ -3,15 +3,14 @@
 import { useEffect, useMemo, useState } from "react";
 import { ChevronDown } from "lucide-react";
 import type { WatchProvider, WatchProviderRegions } from "@/lib/watch-providers";
+import { WATCH_REGION_NAMES } from "@/lib/watch-region-names";
 
 const REGION_STORAGE_KEY = "canisterr:watch-region";
 
 function regionName(code: string): string {
-  try {
-    return new Intl.DisplayNames(["en"], { type: "region" }).of(code) || code;
-  } catch {
-    return code;
-  }
+  // Stable labels avoid ICU version differences between Node and browsers,
+  // and repeated Intl constructors while sorting a large region selector.
+  return WATCH_REGION_NAMES[code] || code;
 }
 
 function providerLogo(path: string): string {
@@ -48,7 +47,11 @@ export default function WatchProviders({ regions }: { regions?: WatchProviderReg
       const region = regions?.[code];
       return Boolean(region && [region.flatrate, region.free, region.ads, region.rent, region.buy].some((list) => list?.length));
     })
-    .sort((a, b) => regionName(a).localeCompare(regionName(b))), [regions]);
+    .sort((a, b) => {
+      const first = regionName(a).toLowerCase();
+      const second = regionName(b).toLowerCase();
+      return first < second ? -1 : first > second ? 1 : 0;
+    }), [regions]);
 
   useEffect(() => {
     const saved = window.localStorage.getItem(REGION_STORAGE_KEY);

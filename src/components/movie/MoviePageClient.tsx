@@ -11,8 +11,6 @@ import TopActionBanner from "@/components/TopActionBanner";
 import AddToListModal from "@/components/AddToListModal";
 import LogMovieModal from "@/components/LogMovieModal";
 import { User, Movie, Content, MovieLogWithContent } from "@/types";
-import { getUserProfile } from "@/lib/users";
-import { subscribeToSupabaseAuthChanges } from "@/lib/supabase/auth-listener";
 import { signOut as authSignOut } from "@/lib/auth";
 import { addToWatchlist, getLogsForUser, getVisibleLogNotes, setWatchlistCountdown } from "@/lib/logs";
 import { buildLogUrl } from "@/lib/log-url";
@@ -122,7 +120,7 @@ function MoviePageBody({ initialResolved, queryParams }: {
   queryParams: URLSearchParams;
   initialResolved: Awaited<ReturnType<typeof resolveMovieRouteParam>>;
 }) {
-  const { settings: accountSettings } = useCurrentUser();
+  const { user, loading: authLoading, settings: accountSettings } = useCurrentUser();
   const countryCode = accountSettings.region.countryCode;
   const router = useRouter();
   const params = useParams();
@@ -134,9 +132,8 @@ function MoviePageBody({ initialResolved, queryParams }: {
   const isScanLogFlow = searchParams.get("log") === "1" && searchParams.get("from") === "scan";
   const autoOpenScanLogRef = useRef(false);
 
-  const [user, setUser] = useState<User | null>(null);
-  const [movie, setMovie] = useState<MovieDetails | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [movie, setMovie] = useState<MovieDetails | null>(() => initialResolved ? { ...initialResolved.movie, created_at: new Date().toISOString() } as MovieDetails : null);
+  const [loading, setLoading] = useState(!initialResolved);
   const [reviews, setReviews] = useState<MovieLogWithContent[]>([]);
   const [reviewsEngagement, setReviewsEngagement] = useState<Record<string, LogEngagementSnapshot>>({});
   const [showAddToListModal, setShowAddToListModal] = useState(false);
@@ -153,7 +150,7 @@ function MoviePageBody({ initialResolved, queryParams }: {
   const [watchlistState, setWatchlistState] = useState<"idle" | "saving" | "saved">("idle");
   const [watchlistLogId, setWatchlistLogId] = useState<string | null>(null);
   const [countdownState, setCountdownState] = useState<"idle" | "saving" | "shown">("idle");
-  const [resolvedMoviePath, setResolvedMoviePath] = useState<string | null>(null);
+  const [resolvedMoviePath, setResolvedMoviePath] = useState<string | null>(initialResolved?.canonicalPath || null);
   const [regionalReleaseDate, setRegionalReleaseDate] = useState<string | null | undefined>(undefined);
 
   const applyActivityPayload = (
@@ -224,7 +221,8 @@ function MoviePageBody({ initialResolved, queryParams }: {
   const loadMovieLogData = async (
     movieContentId: number,
     currentUserId: string,
-    movieContent?: MovieDetails | null
+    movieContent?: MovieDetails | null,
+    options: { fresh?: boolean; isCurrent?: () => boolean } = {}
   ) => {
     if (!movieContentId || Number.isNaN(movieContentId)) {
       setReactionBreakdown({ bad: 0, average: 0, good: 0, masterpiece: 0, total: 0 });
@@ -235,7 +233,8 @@ function MoviePageBody({ initialResolved, queryParams }: {
       setAllLogs([]);
       return;
     }
-    const activity = await fetchContentActivity(movieContentId, "movie");
+    const activity = await fetchContentActivity(movieContentId, "movie", options);
+    if (options.isCurrent?.() === false) return;
     const contentLogs = applyActivityPayload(activity, currentUserId, movieContent);
 
     const reviewLogs = contentLogs.filter((log) => getVisibleLogNotes(log).trim().length > 0);
@@ -245,7 +244,7 @@ function MoviePageBody({ initialResolved, queryParams }: {
       reviewLogs.map((log) => log.id),
       currentUserId
     );
-    setReviewsEngagement(engagement);
+    if (options.isCurrent?.() !== false) setReviewsEngagement(engagement);
   };
 
   useEffect(() => {
@@ -257,34 +256,6 @@ function MoviePageBody({ initialResolved, queryParams }: {
 
     return () => window.clearTimeout(timer);
   }, [bannerMessage]);
-
-  useEffect(() => {
-    const unsubscribe = subscribeToSupabaseAuthChanges(async (authUser) => {
-      if (!authUser) {
-        setUser(null);
-        return;
-      }
-
-      try {
-        // Fetch current user
-        const userData = await getUserProfile(authUser.id);
-
-        const currentUser: User = {
-          id: userData?.id || authUser.id,
-          username: userData?.username || "user",
-          name: userData?.name || authUser.user_metadata?.name || "User",
-          avatar_url: userData?.avatar_url || null,
-          created_at: userData?.created_at || new Date().toISOString(),
-        };
-
-        setUser(currentUser);
-      } catch (error) {
-        console.error("Error fetching movie auth state:", error);
-      }
-    });
-
-    return () => unsubscribe();
-  }, []);
 
   useEffect(() => {
     if (!movie || !countryCode) {
@@ -316,12 +287,14 @@ function MoviePageBody({ initialResolved, queryParams }: {
     const loadMoviePage = async () => {
       try {
         setLoading(true);
-        setReviews([]);
-        setReviewsEngagement({});
-        setFriendLogs([]);
-        setAllLogs([]);
-        setReactionBreakdown({ bad: 0, average: 0, good: 0, masterpiece: 0, total: 0 });
-        setMovieStats({ totalLogs: 0, totalWatched: 0 });
+        if (!initialResolved || initialResolved.movie.id !== movie?.id) {
+          setReviews([]);
+          setReviewsEngagement({});
+          setFriendLogs([]);
+          setAllLogs([]);
+          setReactionBreakdown({ bad: 0, average: 0, good: 0, masterpiece: 0, total: 0 });
+          setMovieStats({ totalLogs: 0, totalWatched: 0 });
+        }
         const resolved = initialResolved ?? await resolveMovieRouteParam(movieRouteParam);
 
         if (cancelled) return;
@@ -344,7 +317,7 @@ function MoviePageBody({ initialResolved, queryParams }: {
         } as MovieDetails;
 
         setMovie(nextMovie);
-        setWatchlistState("idle");
+        if (movie?.id !== nextMovie.id) setWatchlistState("idle");
         setResolvedMoviePath(resolved.canonicalPath);
 
         if (pathname !== resolved.canonicalPath) {
@@ -373,12 +346,16 @@ function MoviePageBody({ initialResolved, queryParams }: {
   }, [initialResolved, movieRouteParam, pathname, router, searchParamsString]);
 
   useEffect(() => {
-    if (!movie) return;
+    if (!movie || authLoading || pathname !== resolvedMoviePath) return;
 
+    setReviews([]);
+    setReviewsEngagement({});
+    setFriendLogs([]);
+    setAllLogs([]);
     let cancelled = false;
 
     const timer = window.setTimeout(() => {
-      void loadMovieLogData(movie.id, user?.id || "__guest__", movie).catch((error) => {
+      void loadMovieLogData(movie.id, user?.id || "__guest__", movie, { isCurrent: () => !cancelled }).catch((error) => {
         if (!cancelled) {
           console.error("Error fetching movie activity:", error);
         }
@@ -389,7 +366,7 @@ function MoviePageBody({ initialResolved, queryParams }: {
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [movie, user?.id]);
+  }, [movie?.id, user?.id, authLoading, pathname, resolvedMoviePath]);
 
   const watchlistMovieId = movie?.id;
   const watchlistUserId = user?.id;
@@ -744,7 +721,7 @@ function MoviePageBody({ initialResolved, queryParams }: {
                 </p>
                 {movieTitleHeading}
                 {backdropImageUrl && (
-                  <div className="relative mx-auto mt-2 w-screen max-w-none max-[768px]:left-1/2 max-[768px]:-translate-x-1/2 min-[769px]:w-full min-[769px]:max-w-3xl">
+                  <div className="relative mx-auto mt-6 w-screen max-w-none sm:mt-8 max-[768px]:left-1/2 max-[768px]:-translate-x-1/2 min-[769px]:w-full min-[769px]:max-w-3xl">
                 <div className="overflow-hidden bg-[#171717] shadow-[0_24px_70px_rgba(0,0,0,0.45)]">
                   <img
                     src={backdropImageUrl}
@@ -1126,7 +1103,7 @@ function MoviePageBody({ initialResolved, queryParams }: {
             setBannerMessage(message);
           }
           if (!user || !movie) return;
-          void loadMovieLogData(movie.id, user.id, movie);
+          void loadMovieLogData(movie.id, user.id, movie, { fresh: true });
         }}
       />
 

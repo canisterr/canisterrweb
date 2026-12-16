@@ -203,15 +203,15 @@ export default function TvSeasonsPage() {
             </div>
         </section>
 
-        <section className="mt-7 space-y-4">
+        <section className="mt-6 space-y-3">
           <div className="flex items-end justify-between gap-3">
             <div>
-              <h2 className="text-2xl font-black text-[#f5f0de]">Seasons</h2>
+              <h2 className="text-lg font-bold text-[#f5f0de]">Seasons</h2>
             </div>
             <span className="text-xs text-white/45">{seasons.length} seasons</span>
           </div>
 
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
+          <div className="grid grid-cols-2 gap-2 min-[400px]:grid-cols-3 sm:grid-cols-4 lg:grid-cols-5">
             {seasons.map((season) => {
               const isSelected = selectedSeason?.id === season.id;
               return (
@@ -219,17 +219,19 @@ export default function TvSeasonsPage() {
                   key={season.id}
                   type="button"
                   onClick={() => setSelectedSeason(season)}
-                  className={`min-w-0 border px-4 py-3 text-left transition ${
+                  className={`flex min-w-0 items-center gap-2.5 border px-3 py-2 text-left transition ${
                     isSelected
                       ? "border-[#ff7a1a] bg-[#ff7a1a] text-black"
                       : "border-white/15 bg-[#111111] text-[#f5f0de] hover:border-white/40"
                   }`}
                 >
-                  <p className="text-xl font-black">{String(season.number).padStart(2, "0")}</p>
-                  <p className="mt-1 truncate text-xs font-semibold">{season.name}</p>
-                  <p className={`mt-2 text-xs ${isSelected ? "text-black/65" : "text-white/40"}`}>
+                  <p className="shrink-0 text-base font-black">{String(season.number).padStart(2, "0")}</p>
+                  <div className="min-w-0">
+                  <p className="truncate text-[11px] font-semibold">{season.name}</p>
+                  <p className={`mt-0.5 text-[10px] leading-snug ${isSelected ? "text-black/65" : "text-white/40"}`}>
                     {[season.premiereDate && formatYear(season.premiereDate), season.episodeOrder && `${season.episodeOrder} episodes`].filter(Boolean).join(" · ") || "Season"}
                   </p>
+                  </div>
                 </button>
               );
             })}

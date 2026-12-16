@@ -3,14 +3,13 @@
 import { Suspense, useEffect, useMemo, useState } from "react";
 import { useParams, usePathname, useRouter } from "next/navigation";
 import Link from "next/link";
-import { subscribeToSupabaseAuthChanges } from "@/lib/supabase/auth-listener";
 import { ArrowLeft, Bookmark, Check, Plus, Share2 } from "lucide-react";
 import RouteQueryObserver from "@/components/RouteQueryObserver";
 import PageLayout from "@/components/PageLayout";
+import { useCurrentUser } from "@/components/CurrentUserProvider";
 import TopActionBanner from "@/components/TopActionBanner";
 import AddToListModal from "@/components/AddToListModal";
 import LogMovieModal from "@/components/LogMovieModal";
-import { getUserProfile } from "@/lib/users";
 import { TMDB_TV_ID_OFFSET, type ShowDetails } from "@/lib/tvmaze";
 import { buildLogUrl } from "@/lib/log-url";
 import { setPendingLoadingTitle } from "@/lib/loading-title";
@@ -94,6 +93,7 @@ function getSeasonLabel(log: Pick<MovieLog, "content_type" | "season" | "episode
 type ResolvedShow = NonNullable<Awaited<ReturnType<typeof resolveTvRouteParam>>>;
 
 function TVShowPageBody({ initialResolved, queryParams }: { initialResolved?: ResolvedShow | null; queryParams: URLSearchParams }) {
+  const { user, loading: authLoading } = useCurrentUser();
   const router = useRouter();
   const params = useParams();
   const pathname = usePathname();
@@ -102,7 +102,6 @@ function TVShowPageBody({ initialResolved, queryParams }: { initialResolved?: Re
   const searchParamsString = searchParams.toString();
   const currentUrl = searchParamsString ? `${pathname}?${searchParamsString}` : pathname;
 
-  const [user, setUser] = useState<User | null>(null);
   const [show, setShow] = useState<ShowDetails | null>(initialResolved?.show || null);
   const [loading, setLoading] = useState(!initialResolved);
   const [reviews, setReviews] = useState<MovieLogWithContent[]>([]);
@@ -215,7 +214,8 @@ function TVShowPageBody({ initialResolved, queryParams }: { initialResolved?: Re
     showContentId: number,
     currentUserId: string,
     showContent?: ShowDetails | null,
-    currentUsername?: string
+    currentUsername?: string,
+    options: { fresh?: boolean; isCurrent?: () => boolean } = {}
   ) => {
     if (!showContentId || Number.isNaN(showContentId)) {
       setReactionBreakdown({ bad: 0, average: 0, good: 0, masterpiece: 0, total: 0 });
@@ -226,10 +226,11 @@ function TVShowPageBody({ initialResolved, queryParams }: { initialResolved?: Re
       setFriendLogs([]);
       return;
     }
-    const activity = await fetchContentActivity(showContentId, "tv").catch(() => ({
+    const activity = await fetchContentActivity(showContentId, "tv", options).catch(() => ({
       logs: [] as ContentActivityLog[],
       stats: { bad: 0, average: 0, good: 0, masterpiece: 0, total: 0, totalLogs: 0, totalWatched: 0 },
     }));
+    if (options.isCurrent?.() === false) return;
     applyActivityPayload(activity, currentUserId, showContent, currentUsername);
 
     const contentLogs = activity.logs.map((log) => ({
@@ -251,6 +252,7 @@ function TVShowPageBody({ initialResolved, queryParams }: { initialResolved?: Re
       const ownLogs = (await getLogsForUser(currentUserId))
         .filter((log) => log.content_type === "tv" && matchingShowIds.has(Number(log.content_id)) && !log.watch_later && Boolean(log.watched_date))
         .sort((a, b) => new Date(b.watched_date).getTime() - new Date(a.watched_date).getTime());
+      if (options.isCurrent?.() === false) return;
       setUserLogHistory(ownLogs.map((log) => ({ ...log, notes: getVisibleLogNotes(log) })));
     }
 
@@ -261,7 +263,7 @@ function TVShowPageBody({ initialResolved, queryParams }: { initialResolved?: Re
       reviewLogs.slice(0, 5).map((log) => log.id),
       currentUserId
     );
-    setReviewsEngagement(engagement);
+    if (options.isCurrent?.() !== false) setReviewsEngagement(engagement);
   };
 
   useEffect(() => {
@@ -275,44 +277,19 @@ function TVShowPageBody({ initialResolved, queryParams }: { initialResolved?: Re
   }, [bannerMessage]);
 
   useEffect(() => {
-    const unsubscribe = subscribeToSupabaseAuthChanges(async (signedInUser) => {
-      if (!signedInUser) {
-        setUser(null);
-        return;
-      }
-
-      try {
-        const userData = await getUserProfile(signedInUser.id);
-
-        const currentUser: User = {
-          id: signedInUser.id,
-          username: userData?.username || "user",
-          name: userData?.name || signedInUser.user_metadata?.name || "User",
-          avatar_url: userData?.avatar_url || null,
-          created_at: userData?.created_at || new Date().toISOString(),
-        };
-
-        setUser(currentUser);
-      } catch (error) {
-        console.error("Error fetching TV auth state:", error);
-      }
-    });
-
-    return () => unsubscribe();
-  }, []);
-
-  useEffect(() => {
     let cancelled = false;
 
     const loadShowPage = async () => {
       try {
         setLoading(true);
-        setReviews([]);
-        setReviewsEngagement({});
-        setFriendLogs([]);
-        setUserLogHistory([]);
-        setReactionBreakdown({ bad: 0, average: 0, good: 0, masterpiece: 0, total: 0 });
-        setShowStats({ totalLogs: 0, totalWatched: 0 });
+        if (!initialResolved || initialResolved.show.id !== show?.id) {
+          setReviews([]);
+          setReviewsEngagement({});
+          setFriendLogs([]);
+          setUserLogHistory([]);
+          setReactionBreakdown({ bad: 0, average: 0, good: 0, masterpiece: 0, total: 0 });
+          setShowStats({ totalLogs: 0, totalWatched: 0 });
+        }
         const initialMatches = initialResolved && (
           showRouteParam === String(initialResolved.show.id) || pathname === initialResolved.canonicalPath
         );
@@ -357,15 +334,19 @@ function TVShowPageBody({ initialResolved, queryParams }: { initialResolved?: Re
     return () => {
       cancelled = true;
     };
-  }, [pathname, router, searchParamsString, showRouteParam]);
+  }, [initialResolved, pathname, router, searchParamsString, showRouteParam]);
 
   useEffect(() => {
-    if (!show) return;
+    if (!show || authLoading || pathname !== resolvedShowPath) return;
 
+    setReviews([]);
+    setReviewsEngagement({});
+    setFriendLogs([]);
+    setUserLogHistory([]);
     let cancelled = false;
 
     const timer = window.setTimeout(() => {
-      void loadShowLogData(show.id, user?.id || "__guest__", show, user?.username).catch((error) => {
+      void loadShowLogData(show.id, user?.id || "__guest__", show, user?.username, { isCurrent: () => !cancelled }).catch((error) => {
         if (!cancelled) {
           console.error("Error fetching TV activity:", error);
         }
@@ -376,7 +357,7 @@ function TVShowPageBody({ initialResolved, queryParams }: { initialResolved?: Re
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [show, user?.id]);
+  }, [show?.id, user?.id, authLoading, pathname, resolvedShowPath]);
 
   const handleSignOut = async () => {
     try {
@@ -586,7 +567,7 @@ function TVShowPageBody({ initialResolved, queryParams }: { initialResolved?: Re
 
             <p className="text-center text-xs font-medium normal-case tracking-normal text-white/55 sm:text-sm">
               {[
-                show.runtime ? formatRuntime(show.runtime) : null,
+                show.season_count ? `${show.season_count} ${show.season_count === 1 ? "season" : "seasons"}` : null,
                 show.language?.toUpperCase(),
                 show.network?.name,
               ].filter(Boolean).join("  ·  ") || "CANISTERR SERIES FILE"}
@@ -927,7 +908,7 @@ function TVShowPageBody({ initialResolved, queryParams }: { initialResolved?: Re
         onLogCreated={(message) => {
           setBannerMessage(message);
           if (user && show) {
-            void loadShowLogData(show.id, user.id, show);
+            void loadShowLogData(show.id, user.id, show, user.username, { fresh: true });
           }
         }}
       />

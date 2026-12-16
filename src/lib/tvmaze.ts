@@ -3,6 +3,15 @@ import { readBrowserCacheEntry, writeBrowserCache } from "./browser-cache";
 import type { TmdbWatchProviderAppend, WatchProviderRegions } from "./watch-providers";
 
 const TVMAZE_BASE_URL = "https://api.tvmaze.com";
+
+// Browser calls keep TVMaze's normal HTTP behavior; server renders persist
+// public search/details so aliases and ISR regeneration share upstream reads.
+function fetchTvmaze(path: string) {
+  return fetch(`${TVMAZE_BASE_URL}${path}`, typeof window === "undefined" ? {
+    cache: "force-cache",
+    next: { revalidate: path.startsWith("/search/") ? 600 : 21600 },
+  } : undefined);
+}
 export const LIKELY_TMDB_TV_ID_THRESHOLD = 100000;
 export const TMDB_TV_ID_OFFSET = 1000000000;
 const SHOW_SEARCH_CACHE_VERSION = "v2";
@@ -505,7 +514,7 @@ export async function getSuggestedShowsByGenres(genres: string[], limit: number 
         const pages = [0, 1];
         const pageResults = await Promise.all(
           pages.map(async (page) => {
-            const response = await fetch(`${TVMAZE_BASE_URL}/shows?page=${page}`);
+            const response = await fetchTvmaze(`/shows?page=${page}`);
             if (!response.ok) return [];
             const data = (await response.json()) as TVMazeShow[];
             return data.map(mapBrowseShow);
@@ -563,7 +572,7 @@ function mapTVMazeSearchShow(result: { show: TVMazeShow & { language?: string } 
 }
 
 async function searchTVMazeShowsRaw(query: string): Promise<ShowDetails[]> {
-  const response = await fetch(`${TVMAZE_BASE_URL}/search/shows?q=${encodeURIComponent(query)}`);
+  const response = await fetchTvmaze(`/search/shows?q=${encodeURIComponent(query)}`);
   if (!response.ok) {
     throw new Error("TVMaze search failed");
   }
@@ -628,13 +637,13 @@ function findBestShowMatchByTitle(results: ShowDetails[], titleHint: string, yea
 }
 
 async function fetchTVMazeShowDetailsById(showId: number): Promise<ShowDetails | null> {
-  const response = await fetch(`${TVMAZE_BASE_URL}/shows/${showId}`);
+  const response = await fetchTvmaze(`/shows/${showId}`);
   if (!response.ok) return null;
 
   const show = (await response.json()) as TVMazeShow & { language?: string };
   const [castResult, crewResult] = await Promise.allSettled([
-    fetch(`${TVMAZE_BASE_URL}/shows/${showId}/cast`),
-    fetch(`${TVMAZE_BASE_URL}/shows/${showId}/crew`),
+    fetchTvmaze(`/shows/${showId}/cast`),
+    fetchTvmaze(`/shows/${showId}/crew`),
   ]);
 
   const castDetails: TVMazeMappedCreditPerson[] = [];
@@ -778,7 +787,7 @@ export async function getShowCardSummary(showId: number): Promise<{ title: strin
       return summary;
     }
 
-    const response = await fetch(`${TVMAZE_BASE_URL}/shows/${showId}`);
+    const response = await fetchTvmaze(`/shows/${showId}`);
     if (!response.ok) return null;
     const show = (await response.json()) as TVMazeShow;
     if (!show.name) return null;
