@@ -4,6 +4,7 @@ export default defineConfig({
   worker: defineWorker({
     name: "canisterr-preview",
     workersDev: true,
+    domains: ["www.canisterr.com"],
     entrypoint: "vinext/server/fetch-handler",
     compatibilityDate: "2026-12-29",
     assets: {

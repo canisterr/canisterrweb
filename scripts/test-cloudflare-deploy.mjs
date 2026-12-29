@@ -68,16 +68,24 @@ test("failed uploads remove the temporary secret file and do not hide failure", 
   } finally { f.remove(); }
 });
 
-test("live targets, custom domains, cron, plaintext keys and new resource bindings are rejected before deployment", () => {
+test("unapproved targets, domains, event triggers, plaintext keys and new resource bindings are rejected", () => {
   for (const overrides of [
     { name: "canisterr-live" }, { routes: [{ pattern: "www.canisterr.com/*" }] },
     { customDomains: ["www.canisterr.com"] }, { triggers: { crons: ["0 * * * *"] } },
+    { domains: ["unrelated.example"] }, { domains: ["*.canisterr.com"] },
+    { domains: ["www.canisterr.com", "canisterr.com"] },
+    { triggers: [{ type: "scheduled", schedule: "0 * * * *" }] },
     { env: { TMDB_API_KEY: { type: "text", value: "bad-secret" } } },
     { env: { EXTRA_DATABASE: { type: "d1" } } },
   ]) {
     const f = fixture(overrides);
     try { assert.throws(() => inspectPreview(f.root)); } finally { f.remove(); }
   }
+});
+
+test("the requested www hostname is accepted on the existing Canisterr Worker", () => {
+  const f = fixture({ domains: ["www.canisterr.com"] });
+  try { assert.equal(inspectPreview(f.root), "canisterr-preview"); } finally { f.remove(); }
 });
 
 test("deploy dry runs validate the output without invoking the CLI or creating a secrets file", () => {

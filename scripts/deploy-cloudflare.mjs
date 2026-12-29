@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 import { spawnSync } from "node:child_process";
 
 const WORKER_NAME = "canisterr-preview";
+const APPROVED_DOMAIN = "www.canisterr.com";
 const SECRET_NAMES = ["SUPABASE_SERVICE_ROLE_KEY", "TMDB_API_KEY", "CANISTERR_ADMIN_EMAILS", "VAPID_PRIVATE_KEY"];
 
 export function inspectPreview(root) {
@@ -15,7 +16,8 @@ export function inspectPreview(root) {
   if (workers.length !== 1 || workers[0].name !== "default") throw new Error("Only the single preview Worker may be deployed by this command.");
   const config = JSON.parse(readFileSync(path.join(workersDir, "default/worker.config.json"), "utf8"));
   if (config.name !== WORKER_NAME) throw new Error("Refusing to deploy a Worker other than canisterr-preview.");
-  if ([config.routes, config.domains, config.customDomains, config.crons, config.triggers?.crons].some((value) => value && Object.keys(value).length)) throw new Error("Live domain routes and cron schedules are not allowed in the preview deployment.");
+  if (config.domains !== undefined && (!Array.isArray(config.domains) || config.domains.length > 1 || config.domains.some((domain) => domain !== APPROVED_DOMAIN))) throw new Error("Only the approved www.canisterr.com custom domain may be attached.");
+  if ([config.routes, config.customDomains, config.crons, config.triggers].some((value) => value && Object.keys(value).length)) throw new Error("Additional routes and event triggers are not allowed in this deployment.");
   const allowedBindings = new Set(["assets", "text", "secret"]);
   if (Object.values(config.env ?? {}).some((binding) => !allowedBindings.has(binding.type))) throw new Error("Preview deployment cannot provision additional resource bindings.");
   if (SECRET_NAMES.some((name) => config.env?.[name]?.type !== "secret")) throw new Error("Required private settings must be declared as secrets, not text variables.");
@@ -36,7 +38,7 @@ export function deployPreview({ root = process.cwd(), env = process.env, dryRun 
   inspectPreview(root);
   const secrets = Object.fromEntries(SECRET_NAMES.filter((name) => env[name]?.trim()).map((name) => [name, env[name]]));
   if (dryRun) {
-    log(`Preview deploy plan validated: ${WORKER_NAME}; prebuilt output; no custom routes or new resource bindings.`);
+    log(`Deploy plan validated: ${WORKER_NAME}; prebuilt output; only www.canisterr.com is allowed as a custom domain; no new resource bindings.`);
     log(`Encrypted secret updates available from CI: ${Object.keys(secrets).length}. Other existing runtime secrets will be inherited.`);
     return 0;
   }
@@ -52,7 +54,7 @@ export function deployPreview({ root = process.cwd(), env = process.env, dryRun 
       writeFileSync(secretsFile, JSON.stringify(secrets), { mode: 0o600 });
       args.push("--secrets-file", secretsFile);
     }
-    log("Publishing the canisterr-preview test Worker with the repository configuration.");
+    log("Publishing Canisterr with the repository configuration.");
     const result = run(process.execPath, args, { cwd: root, env, encoding: "utf8", maxBuffer: 16 * 1024 * 1024 });
     if (result.stdout) log(redactOutput(result.stdout, env));
     if (result.stderr) error(redactOutput(result.stderr, env));
