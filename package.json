@@ -18,8 +18,8 @@
     "dev:cloudflare": "vite dev --port 3001",
     "build:cloudflare": "node scripts/build-cloudflare.mjs",
     "preview:cloudflare": "vite preview",
-    "deploy:cloudflare": "vinext-cloudflare deploy --skip-build",
-    "check:cloudflare": "vinext-cloudflare deploy --dry-run --skip-build",
+    "deploy:cloudflare": "node scripts/deploy-cloudflare.mjs",
+    "check:cloudflare": "node scripts/deploy-cloudflare.mjs --dry-run",
     "typecheck": "next typegen && tsc --noEmit"
   },
   "dependencies": {

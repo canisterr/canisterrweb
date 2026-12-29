@@ -21,6 +21,7 @@ export default defineConfig({
       VAPID_PUBLIC_KEY: bindings.text(process.env.VAPID_PUBLIC_KEY ?? process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY ?? ""),
       VAPID_SUBJECT: bindings.text(process.env.VAPID_SUBJECT ?? "mailto:support@canisterr.com"),
       CANISTERR_DIRECT_IMAGES: bindings.text("true"),
+      CANISTERR_ADMIN_UIDS: bindings.text(process.env.CANISTERR_ADMIN_UIDS ?? ""),
       SUPABASE_SERVICE_ROLE_KEY: bindings.secret(),
       TMDB_API_KEY: bindings.secret(),
       CANISTERR_ADMIN_EMAILS: bindings.secret(),

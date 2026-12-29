@@ -2,6 +2,13 @@
 
 **Local preview verified. Hosted preview and live migration are not certified.**
 
+**Deployment follow-up:** a real hosted build succeeded, then CF refused to
+replace conflicting dashboard configuration. `deploy:cloudflare` now uses a
+guarded prebuilt CF deployment instead of vinext's wrapper, which did not forward
+the required synchronization/secret-file flags. It can securely synchronize the
+four existing CI secrets into runtime secret bindings, and leaves the live domain
+outside its allowed targets. See `docs/performance/cloudflare-deploy-sync-verification.json`.
+
 The original `npm run build` still produces the Next.js application. A separate
 `build:cloudflare` path produces a Worker named `canisterr-preview` using pinned
 vinext and Cloudflare tooling. No account resource, credential upload, hosted

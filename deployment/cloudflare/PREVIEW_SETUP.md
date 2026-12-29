@@ -43,7 +43,13 @@ Under the Worker's runtime **Variables and secrets**, add these as **Secrets**:
 - `VAPID_PRIVATE_KEY`
 
 The typed Worker config declares these secrets by name; it never reads their
-values into the generated configuration. Public Supabase and VAPID values are
+values into the generated configuration. If these four values already exist as
+encrypted **Build secrets**, keep them there: the deploy helper can also upload
+them as encrypted runtime secrets with the code. It writes only those four keys
+to a private temporary file outside the app, then removes it after deployment.
+Existing runtime secrets not supplied by CI are inherited. This also replaces
+legacy plaintext bindings under those names; it never uploads SUPABASE_DB_URL.
+Public Supabase and VAPID values are
 copied from the build environment into runtime text bindings. VAPID_SUBJECT
 defaults to `mailto:support@canisterr.com`; set the existing subject at build
 time if different. No credentials have been uploaded by this implementation.
@@ -64,8 +70,14 @@ npm run check:cloudflare
 npm run preview:cloudflare -- --host 127.0.0.1 --port 3141
 ```
 
-`check:cloudflare` is a dry run and never deploys. The deploy command uploads the
-already-built output and requires an authenticated Cloudflare account.
+`check:cloudflare` validates the local deploy plan and never deploys. The deploy
+command uploads the already-built output and requires an authenticated Cloudflare
+account. The helper explicitly allows repository settings to replace dashboard
+drift on `canisterr-preview`, fixing CF's noninteractive configuration-conflict
+abort. It refuses other Worker names, custom domain routes, cron schedules and
+additional resource bindings. Do not substitute an unrestricted `cf --force`
+command for this guarded helper. Public administrator UID configuration is
+carried from the build variables when supplied.
 
 The two build systems generate different route type declarations in `.next`.
 Use `npm run typecheck` when switching between them: it regenerates the normal

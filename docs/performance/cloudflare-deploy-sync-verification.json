@@ -1,0 +1,24 @@
+{
+  "problem": "Hosted builds pass, but CF aborts on dashboard/repository configuration conflicts in noninteractive CI. Legacy runtime variables also collide with required secret names.",
+  "fix": "Guarded prebuilt CF deploy for canisterr-preview only; explicit dashboard synchronization; selected CI secrets uploaded as encrypted runtime bindings via a private temporary JSON file, cleaned after completion.",
+  "tests": {
+    "passed": 63,
+    "failed": 0,
+    "skipped": 0
+  },
+  "build": "Cloudflare build passed",
+  "typecheck": "passed",
+  "changedFileLint": "passed",
+  "deployPlan": "passed without deployment",
+  "secretHandlingTests": [
+    "Temporary file mode 0600 outside assets",
+    "Only four declared secret keys included",
+    "Database URL excluded from uploads and redacted in logs",
+    "Temporary file removed after success and failure",
+    "Existing runtime secrets may be inherited",
+    "Other Workers, custom domains, cron and new resource bindings rejected"
+  ],
+  "hostedUpload": "Not executed locally; requires the connected CI deployment",
+  "dnsChanges": false,
+  "liveDatabaseChanges": false
+}
