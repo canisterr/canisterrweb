@@ -1134,10 +1134,10 @@ export default function ListDetailPage() {
                       prefetch={false}
                       className={
                         viewType === "list"
-                          ? `relative h-20 w-14 flex-shrink-0 overflow-hidden bg-[#1a1a1a] poster-stack-container sm:h-24 sm:w-16 ${
+                          ? `relative aspect-[2/3] w-14 flex-shrink-0 overflow-hidden bg-[#1a1a1a] poster-stack-container sm:w-16 ${
                               canReorder ? "pointer-events-none" : ""
                             }`
-                          : "relative aspect-[3/4] w-full overflow-hidden bg-[#1a1a1a] poster-stack-container sm:aspect-[2/3]"
+                          : "relative aspect-[2/3] w-full overflow-hidden bg-[#1a1a1a] poster-stack-container"
                       }
                       tabIndex={0}
                     >
