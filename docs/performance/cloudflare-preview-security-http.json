@@ -1,0 +1,44 @@
+[
+  {
+    "path": "/.env.local",
+    "status": 404,
+    "expected": 404,
+    "pass": true,
+    "nosniff": "nosniff"
+  },
+  {
+    "path": "/.dev.vars",
+    "status": 404,
+    "expected": 404,
+    "pass": true,
+    "nosniff": "nosniff"
+  },
+  {
+    "path": "/.git/config",
+    "status": 404,
+    "expected": 404,
+    "pass": true,
+    "nosniff": "nosniff"
+  },
+  {
+    "path": "/_vinext/static-cache/index.json",
+    "status": 404,
+    "expected": 404,
+    "pass": true,
+    "nosniff": "nosniff"
+  },
+  {
+    "path": "/api/admin/analytics",
+    "status": 403,
+    "expected": 403,
+    "pass": true,
+    "nosniff": "nosniff"
+  },
+  {
+    "path": "/api/honours",
+    "status": 401,
+    "expected": 401,
+    "pass": true,
+    "nosniff": "nosniff"
+  }
+]

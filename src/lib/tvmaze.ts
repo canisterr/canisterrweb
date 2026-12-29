@@ -8,7 +8,7 @@ const TVMAZE_BASE_URL = "https://api.tvmaze.com";
 // public search/details so aliases and ISR regeneration share upstream reads.
 function fetchTvmaze(path: string) {
   return fetch(`${TVMAZE_BASE_URL}${path}`, typeof window === "undefined" ? {
-    cache: "force-cache",
+    ...(process.env.CANISTERR_RUNTIME === "cloudflare" ? {} : { cache: "force-cache" as const }),
     next: { revalidate: path.startsWith("/search/") ? 600 : 21600 },
   } : undefined);
 }

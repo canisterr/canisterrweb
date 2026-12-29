@@ -1,5 +1,13 @@
 # Cloudflare migration decision
 
+**Preview implementation update:** the separate runtime work now provides a
+compiled local Cloudflare preview using vinext, explicit secret bindings and
+immutable-shell caching. See `deployment/cloudflare/PREVIEW_SETUP.md` and
+`docs/performance/cloudflare-preview-verification.json`. No hosted deployment,
+DNS change, live database migration or scheduler replacement is included.
+The earlier audit and production cutover gates below remain the decision record;
+statements about inactive templates describe the initial audit stage.
+
 ## Decision and approval boundary
 
 Prefer **Architecture A: the full-stack application on Workers with static assets**, subject to a staging compatibility and CPU gate. Architecture B (Pages frontend plus API Workers) requires substantial routing, metadata, SSR and auth coordination changes for this App Router application. It is not a safe blanket `output: "export"` conversion.

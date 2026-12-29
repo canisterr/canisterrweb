@@ -1,5 +1,9 @@
 # Review, validation and deployment guide
 
+**Current preview setup:** see `deployment/cloudflare/PREVIEW_SETUP.md` for the
+implemented Cloudflare build and exact dashboard settings. The audit-stage notes
+below are retained as history; no live hosting cutover has occurred.
+
 Nothing has been deployed or pushed by this optimization task. Changes are on `codex/cloudflare-cost-optimization`. Keep production on its current deployment until the review/approval gates below pass.
 
 ## Local validation

@@ -211,7 +211,9 @@ export async function fetchTmdb(
         ...init,
         signal: AbortSignal.timeout(TMDB_UPSTREAM_TIMEOUT_MS),
         ...(!isClientRuntime() ? {
-          cache: "force-cache" as const,
+          // workerd rejects force-cache on native fetch; the bounded transport
+          // cache above still applies. Keep Next's data-cache hint on Next.
+          ...(process.env.CANISTERR_RUNTIME === "cloudflare" ? {} : { cache: "force-cache" as const }),
           headers: { ...Object.fromEntries(new Headers(init?.headers).entries()), ...(TMDB_BEARER_TOKEN ? { Authorization: `Bearer ${TMDB_BEARER_TOKEN}` } : {}) },
           next: { revalidate: getTmdbCacheTtlSeconds(normalizePath(path)) },
         } : {}),

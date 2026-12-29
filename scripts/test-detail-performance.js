@@ -96,7 +96,7 @@ test("TVMaze public server reads use persistent caching without changing browser
     const api = load("src/lib/tvmaze.ts", {
       "./tmdb-transport": { fetchTmdb: async () => ({ ok: true, json: async () => ({ results: [] }) }) },
       "./browser-cache": { readBrowserCacheEntry: () => null, writeBrowserCache: () => {} },
-    }, { ...(browser ? { window: {} } : {}), fetch: async (url, options) => {
+    }, { process: { env: {} }, ...(browser ? { window: {} } : {}), fetch: async (url, options) => {
       requests.push({ url, options });
       return { ok: true, json: async () => url.includes("/search/") ? [] : { id: 1, name: "Show" } };
     } });

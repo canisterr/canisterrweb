@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import assert from "node:assert/strict";
 
-const [base = "http://127.0.0.1:3123", output = "/private/tmp/canisterr-smoke.json"] = process.argv.slice(2);
+const [base = "http://127.0.0.1:3123", output = "/private/tmp/canisterr-smoke.json", runtime = "node"] = process.argv.slice(2);
 // Read-only routes only: no log edits, game generation, exports, notification writes or cron calls.
 const checks = [
   ["/", 200], ["/privacy", 200], ["/terms", 200], ["/credits", 200],
@@ -33,6 +33,10 @@ for (const [pathname, status, title] of checks) {
       if (["/movie/438631", "/tv/1", "/crew/287"].includes(pathname)) {
         item.jsonLd = body.includes('application/ld+json');
         item.pass &&= item.jsonLd && !item.setCookie;
+        if (pathname === "/movie/438631") {
+          item.renderedTitle = /<h1\b[^>]*>[\s\S]*?Dune[\s\S]*?<\/h1>/i.test(body);
+          item.pass &&= item.renderedTitle && !body.includes("Movie not found");
+        }
       }
       if (pathname === "/api/content-activity") item.pass &&= /private|no-store/.test(item.cacheControl || "");
       if (pathname === "/api/honours") item.pass &&= !body.includes("achievements");
@@ -43,6 +47,6 @@ for (const [pathname, status, title] of checks) {
   }
 }
 fs.mkdirSync(path.dirname(output), { recursive: true });
-fs.writeFileSync(output, JSON.stringify({ methodology: "Local Node production HTTP wall time, response bytes and cache headers; not browser execution, Worker CPU or deployed CDN statistics. Second request includes an invalid audit cookie to check public cache/session isolation.", results }, null, 2) + "\n");
+fs.writeFileSync(output, JSON.stringify({ methodology: `Local ${runtime === "cloudflare" ? "compiled Cloudflare workerd preview" : "Node production server"}: HTTP wall time, response bytes and cache headers; not browser execution, Worker CPU or deployed CDN statistics. Second request includes an invalid audit cookie to check public cache/session isolation.`, results }, null, 2) + "\n");
 console.log(JSON.stringify({ output, passed: results.filter((item) => item.pass).length, total: results.length }));
 assert.ok(results.every((item) => item.pass), "See smoke artifact for failed checks");

@@ -1,0 +1,55 @@
+[
+  {
+    "route": "/auth/login",
+    "status": 200,
+    "title": "Canisterr - Your Cinema Identity",
+    "background": "rgba(0, 0, 0, 0)",
+    "headings": [
+      "Your cinema identity",
+      "Welcome back"
+    ],
+    "horizontalOverflow": false,
+    "stylesheets": 6,
+    "rootText": "Canisterr uses optional analytics to understand site usage. They stay off unless you allow them. See our Privacy Policy ",
+    "errors": []
+  },
+  {
+    "route": "/movie/438631",
+    "status": 200,
+    "title": "Dune (2021) | Canisterr",
+    "background": "rgba(0, 0, 0, 0)",
+    "headings": [
+      "DuneDune"
+    ],
+    "horizontalOverflow": false,
+    "stylesheets": 8,
+    "rootText": "Canisterr uses optional analytics to understand site usage. They stay off unless you allow them. See our Privacy Policy ",
+    "errors": []
+  },
+  {
+    "route": "/tv/1",
+    "status": 200,
+    "title": "Under the Dome (2013) | Canisterr",
+    "background": "rgba(0, 0, 0, 0)",
+    "headings": [
+      "Under the Dome"
+    ],
+    "horizontalOverflow": false,
+    "stylesheets": 8,
+    "rootText": "Canisterr uses optional analytics to understand site usage. They stay off unless you allow them. See our Privacy Policy ",
+    "errors": []
+  },
+  {
+    "route": "/privacy",
+    "status": 200,
+    "title": "Canisterr - Your Cinema Identity",
+    "background": "rgba(0, 0, 0, 0)",
+    "headings": [
+      "Privacy Policy"
+    ],
+    "horizontalOverflow": false,
+    "stylesheets": 7,
+    "rootText": "Canisterr uses optional analytics to understand site usage. They stay off unless you allow them. See our Privacy Policy ",
+    "errors": []
+  }
+]

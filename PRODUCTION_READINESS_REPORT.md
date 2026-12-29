@@ -1,5 +1,10 @@
 # Canisterr production readiness
 
+**Subsequent local preview:** the isolated vinext prototype now builds and runs
+in local workerd. See `CLOUDFLARE_PREVIEW_REPORT.md`. The initial stop decision
+below is historical; hosted authentication, persistent caching, scheduling and
+CPU gates still prevent a production cutover certification.
+
 **Status: NOT READY FOR DEPLOYMENT to Cloudflare Workers.**
 
 Branch: `codex/production-readiness`. All pre-existing uncommitted optimization work and the user's AGENTS.md update were preserved. No deployment, push, DNS change, paid service activation, live SQL migration or user-data deletion occurred.

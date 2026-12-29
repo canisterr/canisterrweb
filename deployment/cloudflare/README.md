@@ -1,4 +1,11 @@
-# Inactive Cloudflare preview configurations
+# Cloudflare configuration
+
+The root `vite.config.mts` and `cloudflare.config.ts` now implement the local
+preview. Follow [PREVIEW_SETUP.md](PREVIEW_SETUP.md) for the exact commands,
+secrets and remaining staging checks. The `.example` files below are historical
+review templates and are not the active configuration.
+
+## Earlier review templates
 
 These templates do not change the current build, hosting, auth, database or DNS. No adapter has been installed into the app. The current official default is **vinext**, which is a beta reimplementation rather than the unchanged Next runtime. The current OpenNext package excluded baseline Next 16.2.2; patched 16.5.3 satisfies its version range but does not certify proxy/runtime/cache behavior. See `CLOUDFLARE_MIGRATION.md` before choosing either.
 

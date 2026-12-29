@@ -21,6 +21,28 @@ function loadTransport() {
   return loadSource("../src/lib/tmdb-transport.ts");
 }
 
+test("Cloudflare public fetches omit unsupported native cache modes and keep transport caching", async () => {
+  const originalFetch = global.fetch;
+  const originalRuntime = process.env.CANISTERR_RUNTIME;
+  let calls = 0;
+  process.env.CANISTERR_RUNTIME = "cloudflare";
+  global.fetch = async (_url, options) => {
+    assert.equal(options.cache, undefined);
+    calls += 1;
+    return Response.json({ id: 7 });
+  };
+  try {
+    const { fetchTmdb } = loadTransport();
+    assert.equal((await fetchTmdb("movie/7")).status, 200);
+    assert.equal((await fetchTmdb("movie/7")).headers.get("x-tmdb-cache"), "hit");
+    assert.equal(calls, 1);
+  } finally {
+    global.fetch = originalFetch;
+    if (originalRuntime === undefined) delete process.env.CANISTERR_RUNTIME;
+    else process.env.CANISTERR_RUNTIME = originalRuntime;
+  }
+});
+
 test("identical requests share one upstream call and later hit cache", async () => {
   const originalFetch = global.fetch;
   let upstreamCalls = 0;

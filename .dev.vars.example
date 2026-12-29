@@ -1,0 +1,12 @@
+# Local Cloudflare runtime only. Copy to .dev.vars; never commit real values.
+# For a hosted preview, enter these in Worker Settings > Variables and secrets.
+# Keep private keys as Secrets. Build variables are configured separately.
+NEXT_PUBLIC_SUPABASE_URL=https://your-project-ref.supabase.co
+NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=your_supabase_publishable_key
+SUPABASE_SERVICE_ROLE_KEY=your_supabase_service_role_key
+TMDB_API_KEY=your_tmdb_api_key
+CANISTERR_ADMIN_EMAILS=editor@example.com
+VAPID_PUBLIC_KEY=your_vapid_public_key
+VAPID_PRIVATE_KEY=your_vapid_private_key
+VAPID_SUBJECT=mailto:support@canisterr.com
+CRON_SECRET=replace_with_your_existing_cron_secret

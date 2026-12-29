@@ -1,0 +1,45 @@
+{
+  "status": "LOCAL PREVIEW VERIFIED; HOSTED PREVIEW AND PRODUCTION CUTOVER NOT CERTIFIED",
+  "baselineCommit": "f89a1b2",
+  "runtime": "vinext 1.4.9 / @vinext/cloudflare 1.5.1 / local compiled workerd preview / Node 22 tooling",
+  "builds": {
+    "cloudflare": "passed",
+    "originalNext": "passed"
+  },
+  "tests": {
+    "passed": 58,
+    "failed": 0,
+    "skipped": 0
+  },
+  "http": {
+    "passed": 50,
+    "total": 50,
+    "includesVisibleMovieHeading": true
+  },
+  "browser": {
+    "pages": 4,
+    "viewport": "496x1006",
+    "pageErrors": 0,
+    "horizontalOverflow": false,
+    "authenticated": false
+  },
+  "securityHttp": {
+    "passed": 6,
+    "total": 6
+  },
+  "typecheck": "passed using next typegen and tsc --noEmit",
+  "lint": "changed code/config/test files passed; existing whole-repository lint failures remain outside this change",
+  "productionDependencyAdvisories": 0,
+  "deploymentDryRun": "passed; no upload/deployment performed",
+  "privateSecretsInAssets": 0,
+  "paidResourceBindings": 0,
+  "productionChanges": false,
+  "notVerified": [
+    "Hosted OAuth/session refresh and authenticated mutations",
+    "Full game play and push delivery",
+    "Worker CPU/memory/subrequest/free-plan limits",
+    "Persistent cross-instance data-cache/tag invalidation",
+    "Replacement cron scheduling",
+    "Cloudflare account token, build settings and runtime secrets"
+  ]
+}
