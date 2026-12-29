@@ -1,0 +1,11 @@
+{
+  "methodology": "Synthetic isolated PostgreSQL fixture, 2005 user rows; serialized users payload versus one population aggregate. Not production egress, CPU or query-plan benchmarks.",
+  "users": 2005,
+  "beforeUserPayloadBytes": 84211,
+  "afterAggregatePayloadBytes": 50,
+  "postgresPermissionsTested": [
+    "anon denied",
+    "authenticated denied",
+    "service_role permitted"
+  ]
+}

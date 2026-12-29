@@ -1,0 +1,26 @@
+[
+  {
+    "path": "/privacy",
+    "status": 200,
+    "nosniff": "nosniff",
+    "referrerPolicy": "strict-origin-when-cross-origin"
+  },
+  {
+    "path": "/.env.local",
+    "status": 404,
+    "nosniff": "nosniff",
+    "referrerPolicy": "strict-origin-when-cross-origin"
+  },
+  {
+    "path": "/.git/config",
+    "status": 404,
+    "nosniff": "nosniff",
+    "referrerPolicy": "strict-origin-when-cross-origin"
+  },
+  {
+    "path": "/api/admin/analytics",
+    "status": 403,
+    "nosniff": "nosniff",
+    "referrerPolicy": "strict-origin-when-cross-origin"
+  }
+]

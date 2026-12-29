@@ -32,6 +32,13 @@ yarn-error.log*
 
 # env files (can opt-in for committing if needed)
 .env*
+!.env.local.example
+.dev.vars*
+!.dev.vars.example
+.open-next/
+.wrangler/
+.cloudflare/
+dist/
 
 # vercel
 .vercel

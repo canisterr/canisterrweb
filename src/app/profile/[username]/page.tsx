@@ -7,7 +7,9 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
-import CinemaCardModal, { type CinemaCardSummary } from "@/components/CinemaCardModal";
+import dynamic from "next/dynamic";
+import MountOnFirstOpen from "@/components/MountOnFirstOpen";
+import type { CinemaCardSummary } from "@/components/CinemaCardModal";
 import { AnimatedBackground } from "@/components/core/animated-background";
 import DOMPurify from 'dompurify';
 import Link from "next/link";
@@ -16,7 +18,6 @@ import { ArrowLeft, Ban, Bell, Filter, Loader2, MoreVertical, Plus, Search, Shar
 import PageLayout from "@/components/PageLayout";
 import { useCurrentUser } from "@/components/CurrentUserProvider";
 import StatsInsights from "@/components/StatsInsights";
-import HonoursPanel from "@/components/profile/HonoursPanel";
 import { readBrowserCache, writeBrowserCache } from "@/lib/browser-cache";
 import { createClient } from "@/lib/supabase/client";
 import { scheduleHonoursRecalculation } from "@/lib/honours-client";
@@ -52,6 +53,9 @@ import {
 } from "@/lib/notifications";
 import { signOut as authSignOut } from "@/lib/auth";
 import type { List, ListItem, ListWithItems, MovieLogWithContent, User } from "@/types";
+
+const CinemaCardModal = dynamic(() => import("@/components/CinemaCardModal"), { ssr: false });
+const HonoursPanel = dynamic(() => import("@/components/profile/HonoursPanel"));
 
 type FollowModalType = "followers" | "following";
 type DateRangePreset = "all" | "month" | "year" | "custom";
@@ -2419,6 +2423,7 @@ function ProfilePageInner() {
           </div>
         )}
 
+        <MountOnFirstOpen open={isCinemaCardOpen}>
         <CinemaCardModal
           isOpen={isCinemaCardOpen}
           onClose={() => setIsCinemaCardOpen(false)}
@@ -2426,6 +2431,7 @@ function ProfilePageInner() {
           loading={cinemaCardLoading}
           error={cinemaCardError}
         />
+        </MountOnFirstOpen>
         {activeProfileTab === "stats" && canShowStatsTab && (
           <div className="space-y-6" aria-busy={statsLoading}>
             {!stats ? (

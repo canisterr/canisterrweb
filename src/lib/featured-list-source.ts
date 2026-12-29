@@ -8,14 +8,15 @@ import type { FeaturedList, FeaturedTitle } from "@/lib/featured-lists";
 export async function resolveFeaturedListSource(featured: FeaturedList): Promise<FeaturedList | null> {
   if (!featured.source_list_id) return featured;
   const db = createAdminClient();
-  const { data: source, error } = await db.from("lists").select("name,description,privacy,expires_at")
-    .eq("id", featured.source_list_id).eq("privacy", "public").maybeSingle();
+  const { data: source, error } = await db.from("lists")
+    .select("name,description,privacy,expires_at,list_items(content_id,content_type,content_summary,poster_url_snapshot)")
+    .eq("id", featured.source_list_id).eq("privacy", "public")
+    .order("position", { referencedTable: "list_items" })
+    .order("added_at", { referencedTable: "list_items" })
+    .limit(3, { referencedTable: "list_items" }).maybeSingle();
   if (error) throw error;
   if (!source || (source.expires_at && Date.parse(source.expires_at) < Date.now())) return null;
-  const { data: rows, error: itemError } = await db.from("list_items")
-    .select("content_id,content_type,content_summary,poster_url_snapshot")
-    .eq("list_id", featured.source_list_id).order("position").order("added_at").limit(3);
-  if (itemError) throw itemError;
+  const rows = source.list_items;
   if (!rows?.length) return null;
   const items = await Promise.all(rows.map(async (row): Promise<FeaturedTitle> => {
     const summary = row.content_summary as { title?: string; name?: string; poster_url?: string } | null;

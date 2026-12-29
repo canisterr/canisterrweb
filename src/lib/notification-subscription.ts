@@ -1,4 +1,5 @@
 import { createClient } from "@/lib/supabase/client";
+import { createInFlightRequests } from "@/lib/in-flight-requests";
 
 type Subscriber = {
   onValue: (value: unknown | null) => void;
@@ -53,9 +54,11 @@ export function subscribeToUserNotifications(userId: string, onValueChange: Subs
     let pollTimer: ReturnType<typeof setInterval> | undefined;
     let disposed = false;
     let authVersion = 0;
-    const refresh = async () => {
-      if (typeof document !== "undefined" && document.hidden) return;
+    const requests = createInFlightRequests<number, void>();
+    const refresh = (fresh = false) => {
       const version = authVersion;
+      return requests(version, async () => {
+      if (typeof document !== "undefined" && document.hidden) return;
       try {
         const { data: { session }, error: sessionError } = await supabase.auth.getSession();
         if (disposed || version !== authVersion) return;
@@ -73,6 +76,7 @@ export function subscribeToUserNotifications(userId: string, onValueChange: Subs
         const normalizedError = normalizeNotificationError(error);
         for (const item of current.subscribers) item.onError?.(normalizedError);
       }
+      }, fresh);
     };
     const { data: { subscription: authSubscription } } = supabase.auth.onAuthStateChange((_event, session) => {
       authVersion += 1;
@@ -92,7 +96,8 @@ export function subscribeToUserNotifications(userId: string, onValueChange: Subs
     const channel = supabase.channel(`notifications:${userId}`)
       .on("postgres_changes", { event: "*", schema: "public", table: "notifications", filter: `user_id=eq.${userId}` }, () => {
         if (refreshTimer) clearTimeout(refreshTimer);
-        refreshTimer = setTimeout(() => void refresh(), 120);
+        // A database change may have happened after an in-flight read's snapshot.
+        refreshTimer = setTimeout(() => void refresh(true), 120);
       })
       .subscribe((status) => {
         if (status === "SUBSCRIBED") {

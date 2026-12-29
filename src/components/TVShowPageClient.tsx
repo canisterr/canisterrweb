@@ -8,8 +8,8 @@ import RouteQueryObserver from "@/components/RouteQueryObserver";
 import PageLayout from "@/components/PageLayout";
 import { useCurrentUser } from "@/components/CurrentUserProvider";
 import TopActionBanner from "@/components/TopActionBanner";
-import AddToListModal from "@/components/AddToListModal";
-import LogMovieModal from "@/components/LogMovieModal";
+import dynamic from "next/dynamic";
+import MountOnFirstOpen from "@/components/MountOnFirstOpen";
 import { TMDB_TV_ID_OFFSET, type ShowDetails } from "@/lib/tvmaze";
 import { buildLogUrl } from "@/lib/log-url";
 import { setPendingLoadingTitle } from "@/lib/loading-title";
@@ -23,6 +23,9 @@ import LogFeedCard from "@/components/LogFeedCard";
 import { buildCrewPath } from "@/lib/crew";
 import { resolveTvRouteParam } from "@/lib/content-slugs";
 import { User, Content, MovieLog, MovieLogWithContent } from "@/types";
+
+const AddToListModal = dynamic(() => import("@/components/AddToListModal"), { ssr: false });
+const LogMovieModal = dynamic(() => import("@/components/LogMovieModal"), { ssr: false });
 
 function formatReleaseYear(releaseDate: string | null | undefined): string {
   if (!releaseDate) return "";
@@ -893,13 +896,16 @@ function TVShowPageBody({ initialResolved, queryParams }: { initialResolved?: Re
         </div>
       </div>
 
+      <MountOnFirstOpen open={showAddToListModal}>
       <AddToListModal
         isOpen={showAddToListModal}
         onClose={() => setShowAddToListModal(false)}
         content={show as Content}
         user={user}
       />
+      </MountOnFirstOpen>
 
+      <MountOnFirstOpen open={showLogMovieModal}>
       <LogMovieModal
         isOpen={showLogMovieModal}
         onClose={() => setShowLogMovieModal(false)}
@@ -912,6 +918,7 @@ function TVShowPageBody({ initialResolved, queryParams }: { initialResolved?: Re
           }
         }}
       />
+      </MountOnFirstOpen>
     </PageLayout>
   );
 }

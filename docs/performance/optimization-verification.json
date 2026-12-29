@@ -1,0 +1,57 @@
+{
+  "branch": "codex/cloudflare-cost-optimization",
+  "baselineCommit": "f856213",
+  "productionBuild": "passed on Node 22 / Next 16.5.3",
+  "typescript": "passed",
+  "tests": {
+    "passed": 56,
+    "failed": 0,
+    "skipped": 0
+  },
+  "http": {
+    "beforePassed": 49,
+    "afterPassed": 50,
+    "total": 50
+  },
+  "lint": {
+    "baselineSameToolchainErrors": 57,
+    "afterErrors": 57,
+    "newErrorGroups": 0
+  },
+  "dependencies": {
+    "finalAll": {
+      "info": 0,
+      "low": 0,
+      "moderate": 9,
+      "high": 2,
+      "critical": 0,
+      "total": 11
+    },
+    "finalProduction": {
+      "info": 0,
+      "low": 0,
+      "moderate": 0,
+      "high": 0,
+      "critical": 0,
+      "total": 0
+    }
+  },
+  "clientJavaScript": {
+    "before": {
+      "bytes": 4522567,
+      "gzipBytes": 1416488
+    },
+    "after": {
+      "bytes": 3985462,
+      "gzipBytes": 1296988
+    }
+  },
+  "workerRuntime": "not built/tested; architectural staging approval pending",
+  "productionChanges": {
+    "deployed": false,
+    "appliedSql": false,
+    "changedDns": false,
+    "enabledPaidResources": false,
+    "pushed": false
+  }
+}

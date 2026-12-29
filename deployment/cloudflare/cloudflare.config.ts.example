@@ -1,0 +1,21 @@
+// REVIEW TEMPLATE ONLY. Do not copy into production or deploy before the migration gates pass.
+// Mirrors vinext 1.4.9's generated Workers Cache configuration. No paid storage/Images bindings.
+import { bindings, defineConfig, defineWorker } from "cf/config";
+import { createWorkersCacheConfig } from "@vinext/cloudflare/cache/config";
+
+const cache = await createWorkersCacheConfig();
+
+export default defineConfig({
+  worker: defineWorker({
+    ...cache,
+    name: "canisterr-preview",
+    entrypoint: "vinext/server/fetch-handler",
+    compatibilityDate: "2026-12-22",
+    assets: {
+      htmlHandling: "none",
+      notFoundHandling: "none",
+      runWorkerFirst: ["/*", "!/_next/static/*", "!/*/_next/static/*"],
+    },
+    env: { ...cache.env, ASSETS: bindings.assets() },
+  }),
+});

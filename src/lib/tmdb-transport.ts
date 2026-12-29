@@ -6,6 +6,11 @@ const TMDB_BEARER_TOKEN = process.env.TMDB_BEARER_TOKEN;
 const TMDB_UPSTREAM_TIMEOUT_MS = 10_000;
 const MAX_UPSTREAM_CONCURRENCY = 8;
 const MAX_CACHE_ENTRIES = 500;
+// Budget UTF-16 string storage as well as entry count; maps are per isolate, not durable.
+const MAX_CACHE_BYTES = 8 * 1024 * 1024;
+const MAX_ENTRY_BYTES = 1024 * 1024;
+const MAX_UPSTREAM_WAITERS = 64;
+let cacheBytes = 0;
 let activeUpstreamRequests = 0;
 let upstreamBlockedUntil = 0;
 const upstreamWaiters: Array<() => void> = [];
@@ -14,12 +19,31 @@ const TMDB_RESPONSE_CACHE = new Map<
   string,
   {
     expiresAt: number;
+    staleUntil: number;
+    bytes: number;
     body: string;
     status: number;
     statusText: string;
     headers: [string, string][];
   }
 >();
+
+function evictResponse(key: string) {
+  const entry = TMDB_RESPONSE_CACHE.get(key);
+  if (entry) cacheBytes -= entry.bytes;
+  TMDB_RESPONSE_CACHE.delete(key);
+}
+
+function rememberResponse(key: string, entry: Omit<NonNullable<ReturnType<typeof TMDB_RESPONSE_CACHE.get>>, "bytes">) {
+  const bytes = entry.body.length * 2;
+  evictResponse(key);
+  if (bytes > MAX_ENTRY_BYTES) return;
+  while (TMDB_RESPONSE_CACHE.size && (TMDB_RESPONSE_CACHE.size >= MAX_CACHE_ENTRIES || cacheBytes + bytes > MAX_CACHE_BYTES)) {
+    evictResponse(TMDB_RESPONSE_CACHE.keys().next().value!);
+  }
+  TMDB_RESPONSE_CACHE.set(key, { ...entry, bytes });
+  cacheBytes += bytes;
+}
 
 type QueryValue = string | number | boolean | null | undefined;
 
@@ -140,6 +164,7 @@ export async function fetchTmdb(
   if (method !== "GET" || init?.cache === "no-store" || init?.signal) {
     return fetch(url, {
       ...init,
+      signal: init?.signal ? AbortSignal.any([init.signal, AbortSignal.timeout(TMDB_UPSTREAM_TIMEOUT_MS)]) : AbortSignal.timeout(TMDB_UPSTREAM_TIMEOUT_MS),
       ...(!isClientRuntime() && TMDB_BEARER_TOKEN
         ? { headers: { ...Object.fromEntries(new Headers(init?.headers).entries()), Authorization: `Bearer ${TMDB_BEARER_TOKEN}` } }
         : {}),
@@ -147,8 +172,9 @@ export async function fetchTmdb(
   }
 
   const cacheKey = `${method}:${url}`;
-  const cached = TMDB_RESPONSE_CACHE.get(cacheKey);
+  let cached = TMDB_RESPONSE_CACHE.get(cacheKey);
   const now = Date.now();
+  if (cached && cached.staleUntil <= now) { evictResponse(cacheKey); cached = undefined; }
 
   if (cached && cached.expiresAt > now) {
     return buildCachedResponse(cached, { "x-tmdb-cache": "hit" });
@@ -174,6 +200,11 @@ export async function fetchTmdb(
     return response;
   }
 
+  if (upstreamWaiters.length >= MAX_UPSTREAM_WAITERS) {
+    return Response.json({ error: "TMDB proxy is busy. Try again shortly." }, {
+      status: 503, headers: { "retry-after": "5", "cache-control": "no-store" },
+    });
+  }
   const request = withUpstreamSlot(async () => {
     try {
       const response = await fetch(url, {
@@ -192,24 +223,22 @@ export async function fetchTmdb(
         upstreamBlockedUntil = Date.now() + Math.min(60_000, Math.max(5_000, Number.isFinite(retryAfter) && retryAfter > 0 ? retryAfter * 1000 : 30_000));
       }
 
-      if (response.status === 429 && cached) {
+      if ((response.status === 429 || response.status >= 500) && cached && cached.status >= 200 && cached.status < 300) {
         return buildCachedResponse(cached, {
           "x-tmdb-cache": "stale",
-          "x-tmdb-stale-reason": "rate-limited",
+          "x-tmdb-stale-reason": response.status === 429 ? "rate-limited" : "upstream-error",
         });
       }
 
       if (response.ok || response.status === 429 || response.status === 404 || response.status === 410) {
-        if (TMDB_RESPONSE_CACHE.size >= MAX_CACHE_ENTRIES) {
-          TMDB_RESPONSE_CACHE.delete(TMDB_RESPONSE_CACHE.keys().next().value!);
-        }
         const retryAfter = Number(response.headers.get("retry-after"));
         const ttlMs = response.status === 429
           ? Math.min(60_000, Math.max(5_000, Number.isFinite(retryAfter) && retryAfter > 0 ? retryAfter * 1000 : 30_000))
           : response.status === 404 || response.status === 410 ? 300_000
           : getTmdbCacheTtlSeconds(normalizePath(path)) * 1000;
-        TMDB_RESPONSE_CACHE.set(cacheKey, {
+        rememberResponse(cacheKey, {
           expiresAt: Date.now() + ttlMs,
+          staleUntil: Date.now() + ttlMs + Math.min(ttlMs, 3_600_000),
           body,
           status: response.status,
           statusText: response.statusText,

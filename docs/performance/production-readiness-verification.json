@@ -1,0 +1,36 @@
+{
+  "branch": "codex/production-readiness",
+  "status": "NOT READY FOR DEPLOYMENT",
+  "productionBuild": "passed Next 16.5.3 / Node 22",
+  "typecheck": "passed",
+  "tests": {
+    "total": 56,
+    "passed": 56,
+    "failed": 0
+  },
+  "http": {
+    "passed": 50,
+    "total": 50
+  },
+  "eslint": {
+    "errors": 57,
+    "warnings": 316,
+    "passed": false
+  },
+  "dependencyAudit": {
+    "info": 0,
+    "low": 0,
+    "moderate": 9,
+    "high": 2,
+    "critical": 0,
+    "total": 11
+  },
+  "workersApplicationRuntime": "NOT EXECUTED: significant adapter/session-proxy compatibility gate; mandatory architectural stop",
+  "authenticatedEndToEnd": "not certified; no browser automation available this pass",
+  "safeChanges": [
+    "security headers",
+    "bounded failed-movie cooldown map",
+    "review-only distributed WAF strategy"
+  ],
+  "productionChanges": false
+}

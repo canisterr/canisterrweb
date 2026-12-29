@@ -1,0 +1,61 @@
+
+  vinext check
+
+  Scanning project...
+
+
+  vinext compatibility report
+  ========================================
+
+  Imports: 9/9 fully supported
+    ✓  next/link (83 files)
+    ✓  next/navigation (50 files)
+    ✓  server-only (17 files)
+    ✓  next/server (40 files) — NextRequest, NextResponse, NextFetchEvent, userAgent, userAgentFromString, after, connection
+    ✓  next/dynamic (8 files)
+    ✓  next/cache (5 files) — revalidateTag, revalidatePath, updateTag, refresh, unstable_cache, unstable_noStore, io, cacheLife, cacheTag
+    ✓  next/image (1 file) — local images served via /_next/image (resized when an images optimizer is configured); remote images with width and height via @unpic/react, other remote images (fill or dimensionless) as a plain <img>
+    ✓  next/font/local (1 file) — className and variable modes both work; @font-face is generated at runtime; no adjusted fallback metrics (adjustFontFallback is ignored)
+    ✓  next/headers (1 file)
+
+  Config: 1/2 options supported
+    ~  images — remotePatterns, deviceSizes/imageSizes, qualities, localPatterns (production only) and SVG/CSP options honoured; resizing needs an optimizer via vinext({ images: { optimizer } }), images are served as-is otherwise; loader/loaderFile are ignored
+    ✓  headers
+
+  Libraries: 4/4 compatible
+    ✓  tailwindcss
+    ✓  lucide-react
+    ✓  framer-motion
+    ✓  zod
+
+  Project structure:
+    ✓  App Router (src/app/)
+    ✓  61 page(s)
+    ✓  12 layout(s)
+    ✓  40 route handler(s)
+    ✓  1 error boundary(ies)
+    ✓  src/proxy.ts (Next.js 16)
+    ✗  __dirname / __filename (CommonJS globals) — vinext only defines them in server code, where they point at the built output rather than your source tree; they are undefined in client bundles and ESM next.config files — use import.meta.dirname / import.meta.filename or fileURLToPath(import.meta.url)
+
+  ----------------------------------------
+  Overall: 93% compatible (20 supported, 1 partial, 1 issues)
+
+  Issues to address:
+    ✗  __dirname / __filename (CommonJS globals) — vinext only defines them in server code, where they point at the built output rather than your source tree; they are undefined in client bundles and ESM next.config files — use import.meta.dirname / import.meta.filename or fileURLToPath(import.meta.url)
+       scripts/test-detail-performance.js
+       scripts/test-honours.js
+       scripts/test-list-access.js
+       scripts/test-performance-audit.js
+       scripts/test-tmdb-transport.js
+
+  Partial support (may need attention):
+    ~  images — remotePatterns, deviceSizes/imageSizes, qualities, localPatterns (production only) and SVG/CSP options honoured; resizing needs an optimizer via vinext({ images: { optimizer } }), images are served as-is otherwise; loader/loaderFile are ignored
+
+  Recommended next steps:
+    Run vinext init to set up your project automatically
+
+  Or manually:
+    1. Add "type": "module" to package.json
+    2. Install: npm install -D vinext vite @vitejs/plugin-react @vitejs/plugin-rsc react-server-dom-webpack
+    3. Create vite.config.ts with plugins: [vinext()]
+    4. Run: npx vite dev

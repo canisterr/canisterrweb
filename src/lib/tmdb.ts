@@ -836,6 +836,7 @@ export async function getMovieDetails(movieId: number) {
   if (blockedUntil > Date.now()) {
     return browserEntry?.value ?? null;
   }
+  movieDetailsBlockedUntil.delete(movieId);
 
   const inFlight = movieDetailsInFlight.get(movieId);
   if (inFlight) {
@@ -854,7 +855,8 @@ export async function getMovieDetails(movieId: number) {
       }
       if (response.status === 429) {
         const retryAfter = Number(response.headers.get("Retry-After"));
-        const waitMs = Number.isFinite(retryAfter) ? retryAfter * 1000 : 60_000;
+        const waitMs = Number.isFinite(retryAfter) && retryAfter > 0 ? Math.min(retryAfter * 1000, 300_000) : 60_000;
+        if (movieDetailsBlockedUntil.size >= 500) movieDetailsBlockedUntil.delete(movieDetailsBlockedUntil.keys().next().value!);
         movieDetailsBlockedUntil.set(movieId, Date.now() + waitMs);
       }
       console.warn(`TMDB movie details unavailable for ${movieId}: ${response.status}`);

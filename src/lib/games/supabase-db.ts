@@ -1,11 +1,21 @@
 import "server-only";
+import { unstable_cache, revalidateTag } from "next/cache";
 
 import { createAdminClient } from "@/lib/supabase/admin";
 import { GAME_MOVIE_COOLDOWN_MS } from "@/lib/games/movie-cooldown";
 import { normalizeGameAnswer } from "@/lib/games/types";
+import { readAllRows } from "@/lib/supabase/read-all";
 
 type Row = Record<string, any>;
 export type GameOwner = { userId: string | null; guestId: string | null };
+
+const CATALOGUE_TAG = "game-title-catalogue-v1";
+// Shared title facts only: daily answers, progress, ownership and cooldowns stay fresh/private.
+const readCatalogue = unstable_cache(async () => {
+  const rows = await readAllRows((from, to) => createAdminClient().from("game_catalogue")
+    .select("id,data").order("id").range(from, to));
+  return Object.fromEntries(rows.map((row) => [row.id, row.data]));
+}, ["game-title-catalogue-v1"], { revalidate: 300, tags: [CATALOGUE_TAG] });
 
 function isMissingRpc(error: unknown): boolean {
   return Boolean(error && typeof error === "object" && "code" in error && ["PGRST202", "42883"].includes(String((error as { code?: unknown }).code)));
@@ -31,6 +41,7 @@ async function getValue(path: string): Promise<any> {
   const [root, key, sub, leaf, kind] = parts;
   if (root !== "games") return null;
   if (key === "catalogue") {
+    if (!sub) return readCatalogue();
     let query = db.from("game_catalogue").select("id,data");
     if (sub) query = query.eq("id", sub);
     const { data, error } = await query;
@@ -56,7 +67,7 @@ async function getValue(path: string): Promise<any> {
     return null;
   }
   if (key === "movieCooldown") {
-    const { data, error } = await db.from("game_movie_cooldown").select("content_id,used_at");
+    const { data, error } = await db.from("game_movie_cooldown").select("content_id,used_at").gt("used_at", new Date(Date.now() - GAME_MOVIE_COOLDOWN_MS).toISOString());
     if (error) throw error;
     const now = Date.now();
     return Object.fromEntries((data || []).flatMap((row: Row) => {
@@ -76,6 +87,8 @@ async function getValue(path: string): Promise<any> {
     query = owner.user_id ? query.eq("user_id", owner.user_id) : query.eq("guest_id", owner.guest_id);
     const sessionDate = parts[4];
     if (sessionDate && /^\d{4}-\d{2}-\d{2}$/.test(sessionDate)) query = query.eq("session_date", sessionDate);
+    if (parts[5]) query = query.eq("category", parts[5]);
+    if (parts[6]) query = query.eq("kind", parts[6]);
     const { data, error } = await query;
     if (error) throw error;
     if (parts.length === 7) return data?.find((row: Row) => row.category === parts[5] && row.kind === parts[6])?.data ?? null;
@@ -107,6 +120,7 @@ async function setValue(path: string, value: any): Promise<void> {
   const [root, key, sub, leaf, kind] = parts;
   if (root !== "games") return;
   if (key === "catalogue") {
+    try {
     if (sub) {
       if (value === null) { const { error } = await db.from("game_catalogue").delete().eq("id", sub); if (error) throw error; }
       else { const { error } = await db.from("game_catalogue").upsert({ id: sub, data: value, updated_at: new Date().toISOString() }); if (error) throw error; }
@@ -117,6 +131,10 @@ async function setValue(path: string, value: any): Promise<void> {
     if (clearError) throw clearError;
     if (rows.length) { const { error } = await db.from("game_catalogue").upsert(rows); if (error) throw error; }
     return;
+    } finally {
+      // No stale-while-revalidate after editorial corrections or failed partial writes.
+      revalidateTag(CATALOGUE_TAG, { expire: 0 });
+    }
   }
   if (key === "daily" && sub) {
     if (parts.length === 3) { await persistDailyGames(sub, value, null); return; }

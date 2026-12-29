@@ -7,6 +7,7 @@ import type { User } from "@/types";
 import { DEFAULT_SETTINGS, mergeSettings, type SettingsData } from "@/lib/settings";
 import { normalizeUserRecord } from "@/lib/users";
 import { getUsernameValidationError } from "@/lib/username-utils";
+import { createInFlightRequests } from "@/lib/in-flight-requests";
 
 type CurrentUserContextValue = {
   user: User | null;
@@ -80,7 +81,9 @@ export function CurrentUserProvider({ children }: { children: ReactNode }) {
     let authVersion = 0;
     let activeUserId: string | null = null;
     const supabase = createClient();
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
+    const readProfile = async (id: string) => await supabase.from("users").select("*").eq("id", id).maybeSingle();
+    const profileRequests = createInFlightRequests<string, Awaited<ReturnType<typeof readProfile>>>();
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
       const authUser = session?.user || null;
       const currentVersion = ++authVersion;
       activeUserId = authUser?.id || null;
@@ -101,9 +104,11 @@ export function CurrentUserProvider({ children }: { children: ReactNode }) {
       queueMicrotask(() => {
         void (async () => {
           try {
-            const { data, error } = await supabase.from("users").select("*").eq("id", authUser.id).maybeSingle();
+            const { data, error } = await profileRequests(`${authUser.id}:${session?.access_token}`, () => readProfile(authUser.id), event === "USER_UPDATED");
+            if (currentVersion !== authVersion || activeUserId !== authUser.id) return;
             if (error) throw error;
             const userData = data || await ensureCurrentUserProfile(authUser);
+            if (currentVersion !== authVersion || activeUserId !== authUser.id) return;
             const hasUsername = typeof userData.username === "string" && !getUsernameValidationError(userData.username);
             if (!hasUsername) {
               setUser(null);

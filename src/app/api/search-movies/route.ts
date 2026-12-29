@@ -4,6 +4,7 @@ import { getSupabaseUserId } from "@/lib/supabase/auth-server";
 import { fetchTmdb } from "@/lib/tmdb-transport";
 import { movieSearchMatchScore, normalizeMovieSearchText, toTmdbMovieSearchQuery } from "@/lib/movie-search-text";
 import type { TMDBMovie } from "@/types";
+import { readRequestJson, RequestBodyTooLarge } from "@/lib/request-json";
 
 const STALE_AFTER_MS = 7 * 24 * 60 * 60 * 1000;
 const RESULT_LIMIT = 20;
@@ -37,8 +38,9 @@ async function readCache(query: string): Promise<TMDBMovie[]> {
     key.replace(/^(a|an|the)\s+/, ""),
   ])].filter(Boolean);
   const db = createAdminClient();
-  const { data, error } = await db.from("movies").select("*")
+  const { data, error } = await db.from("movies").select("id,title,poster_url,genres,director,release_date,overview,runtime,rating,metadata,updated_at")
     .or(variants.map((variant) => `title_lower.ilike.${variant}%`).join(","))
+    .gte("updated_at", new Date(Date.now() - STALE_AFTER_MS).toISOString())
     .limit(RESULT_LIMIT);
   if (error) throw error;
   const freshAfter = Date.now() - STALE_AFTER_MS;
@@ -76,7 +78,11 @@ export const dynamic = "force-dynamic";
 
 export async function GET(request: NextRequest) {
   const query = request.nextUrl.searchParams.get("q")?.trim() || "";
-  const page = Math.max(1, Number(request.nextUrl.searchParams.get("page") || 1));
+  const rawPage = request.nextUrl.searchParams.get("page") || "1";
+  if (!/^\d{1,3}$/.test(rawPage) || Number(rawPage) < 1 || Number(rawPage) > 500) {
+    return NextResponse.json({ error: "Page must be between 1 and 500." }, { status: 400, headers: { "Cache-Control": "no-store" } });
+  }
+  const page = Number(rawPage);
   if (query.length < 2 || query.length > 120) return NextResponse.json([]);
   try {
     const cached = await readCache(query);
@@ -115,7 +121,9 @@ export async function GET(request: NextRequest) {
 export async function POST(request: Request) {
   if (!await getSupabaseUserId(request)) return NextResponse.json({ error: "Sign in to cache catalogue results." }, { status: 401 });
   let body: { movies?: TMDBMovie[] };
-  try { body = await request.json(); } catch { return NextResponse.json({ error: "Invalid request body." }, { status: 400 }); }
+  try { body = await readRequestJson(request, 512 * 1024); } catch (error) {
+    return NextResponse.json({ error: error instanceof RequestBodyTooLarge ? error.message : "Invalid request body." }, { status: error instanceof RequestBodyTooLarge ? 413 : 400, headers: { "Cache-Control": "private, no-store" } });
+  }
   if (!Array.isArray(body.movies) || body.movies.length > 100) return NextResponse.json({ error: "Provide at most 100 movie results." }, { status: 400 });
   const movies = body.movies.filter((item) => item && Number.isSafeInteger(item.id) && item.id > 0 && typeof item.title === "string" && item.title.length <= 300);
   try {

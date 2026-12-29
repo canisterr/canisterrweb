@@ -1,0 +1,109 @@
+route,baseline_build,after_build,decision,reason
+/_global-error,framework/nested,framework/nested,Keep static/prerendered shell,Existing CSR personalized Supabase RLS reads or static informational content; no extra SSR introduced
+/_not-found,○,○,Keep static/prerendered shell,Existing CSR personalized Supabase RLS reads or static informational content; no extra SSR introduced
+/about,○,○,Keep static/prerendered shell,Existing CSR personalized Supabase RLS reads or static informational content; no extra SSR introduced
+/admin,○,○,Keep static/prerendered shell,Existing CSR personalized Supabase RLS reads or static informational content; no extra SSR introduced
+/all-movies,○,○,Keep static/prerendered shell,Existing CSR personalized Supabase RLS reads or static informational content; no extra SSR introduced
+/api/account/data,ƒ,ƒ,Keep dynamic with authorization/private responses,"Viewer privacy, game progress/answers, admin/cron authorization or mutations require request-time execution"
+/api/account/delete,ƒ,ƒ,Keep dynamic with authorization/private responses,"Viewer privacy, game progress/answers, admin/cron authorization or mutations require request-time execution"
+/api/account/logs,ƒ,ƒ,Keep dynamic with authorization/private responses,"Viewer privacy, game progress/answers, admin/cron authorization or mutations require request-time execution"
+/api/admin/access,ƒ,ƒ,Keep dynamic with authorization/private responses,"Viewer privacy, game progress/answers, admin/cron authorization or mutations require request-time execution"
+/api/admin/analytics,ƒ,ƒ,Keep dynamic with authorization/private responses,"Viewer privacy, game progress/answers, admin/cron authorization or mutations require request-time execution"
+/api/admin/api-health,ƒ,ƒ,Keep dynamic with authorization/private responses,"Viewer privacy, game progress/answers, admin/cron authorization or mutations require request-time execution"
+/api/admin/daily-cut,ƒ,ƒ,Keep dynamic with authorization/private responses,"Viewer privacy, game progress/answers, admin/cron authorization or mutations require request-time execution"
+/api/admin/featured-lists,ƒ,ƒ,Keep dynamic with authorization/private responses,"Viewer privacy, game progress/answers, admin/cron authorization or mutations require request-time execution"
+/api/admin/games,ƒ,ƒ,Keep dynamic with authorization/private responses,"Viewer privacy, game progress/answers, admin/cron authorization or mutations require request-time execution"
+/api/admin/login-poster,ƒ,ƒ,Keep dynamic with authorization/private responses,"Viewer privacy, game progress/answers, admin/cron authorization or mutations require request-time execution"
+/api/admin/reports,ƒ,ƒ,Keep dynamic with authorization/private responses,"Viewer privacy, game progress/answers, admin/cron authorization or mutations require request-time execution"
+/api/auth/complete-signup,ƒ,ƒ,Keep dynamic with authorization/private responses,"Viewer privacy, game progress/answers, admin/cron authorization or mutations require request-time execution"
+/api/auth/ensure-profile,ƒ,ƒ,Keep dynamic with authorization/private responses,"Viewer privacy, game progress/answers, admin/cron authorization or mutations require request-time execution"
+/api/auth/username-login,ƒ,ƒ,Keep dynamic with authorization/private responses,"Viewer privacy, game progress/answers, admin/cron authorization or mutations require request-time execution"
+/api/canisterr-collections,ƒ,ƒ,Keep dynamic with authorization/private responses,"Viewer privacy, game progress/answers, admin/cron authorization or mutations require request-time execution"
+/api/content-activity,ƒ,ƒ,Keep dynamic with authorization/private responses,"Viewer privacy, game progress/answers, admin/cron authorization or mutations require request-time execution"
+/api/cron/games,ƒ,ƒ,Keep dynamic with authorization/private responses,"Viewer privacy, game progress/answers, admin/cron authorization or mutations require request-time execution"
+/api/cron/release-reminders,ƒ,ƒ,Keep dynamic with authorization/private responses,"Viewer privacy, game progress/answers, admin/cron authorization or mutations require request-time execution"
+/api/dailycut/preview,○,○,Keep dynamic with authorization/private responses,"Viewer privacy, game progress/answers, admin/cron authorization or mutations require request-time execution"
+/api/dna/[userId],ƒ,ƒ,Keep dynamic with authorization/private responses,"Viewer privacy, game progress/answers, admin/cron authorization or mutations require request-time execution"
+/api/games/daily,ƒ,ƒ,Keep dynamic with authorization/private responses,"Viewer privacy, game progress/answers, admin/cron authorization or mutations require request-time execution"
+/api/games/grid,ƒ,ƒ,Keep dynamic with authorization/private responses,"Viewer privacy, game progress/answers, admin/cron authorization or mutations require request-time execution"
+/api/games/guess,ƒ,ƒ,Keep dynamic with authorization/private responses,"Viewer privacy, game progress/answers, admin/cron authorization or mutations require request-time execution"
+/api/games/search,ƒ,ƒ,Dynamic handler + bounded public data cache,Validate queries; server-only TMDB secret; CDN caching allowed for successful public GETs only; writes never cached
+/api/home-featured-lists,ƒ,ƒ,Keep dynamic with authorization/private responses,"Viewer privacy, game progress/answers, admin/cron authorization or mutations require request-time execution"
+/api/homepage-posters,○,○,Keep public ISR,Shared editorial assets; current build cache TTL preserved
+/api/honours,ƒ,ƒ,Keep dynamic with authorization/private responses,"Viewer privacy, game progress/answers, admin/cron authorization or mutations require request-time execution"
+/api/lists/[id],ƒ,ƒ,Keep dynamic with authorization/private responses,"Viewer privacy, game progress/answers, admin/cron authorization or mutations require request-time execution"
+/api/lists/access,ƒ,ƒ,Keep dynamic with authorization/private responses,"Viewer privacy, game progress/answers, admin/cron authorization or mutations require request-time execution"
+/api/login-poster,○,○,Keep public ISR,Shared editorial assets; current build cache TTL preserved
+/api/push/send,ƒ,ƒ,Keep dynamic with authorization/private responses,"Viewer privacy, game progress/answers, admin/cron authorization or mutations require request-time execution"
+/api/push/subscribe,ƒ,ƒ,Keep dynamic with authorization/private responses,"Viewer privacy, game progress/answers, admin/cron authorization or mutations require request-time execution"
+/api/reports,ƒ,ƒ,Keep dynamic with authorization/private responses,"Viewer privacy, game progress/answers, admin/cron authorization or mutations require request-time execution"
+/api/search-movies,ƒ,ƒ,Dynamic handler + bounded public data cache,Validate queries; server-only TMDB secret; CDN caching allowed for successful public GETs only; writes never cached
+/api/taste-match,ƒ,ƒ,Keep dynamic with authorization/private responses,"Viewer privacy, game progress/answers, admin/cron authorization or mutations require request-time execution"
+/api/taste-signatures,ƒ,ƒ,Keep dynamic with authorization/private responses,"Viewer privacy, game progress/answers, admin/cron authorization or mutations require request-time execution"
+/api/tmdb/[...path],ƒ,ƒ,Dynamic handler + bounded public data cache,Validate queries; server-only TMDB secret; CDN caching allowed for successful public GETs only; writes never cached
+/api/tmdb/import-search,ƒ,ƒ,Dynamic handler + bounded public data cache,Validate queries; server-only TMDB secret; CDN caching allowed for successful public GETs only; writes never cached
+/api/usernames/sync,ƒ,ƒ,Keep dynamic with authorization/private responses,"Viewer privacy, game progress/answers, admin/cron authorization or mutations require request-time execution"
+/apple-icon.png,○,○,Keep static/prerendered shell,Existing CSR personalized Supabase RLS reads or static informational content; no extra SSR introduced
+/auth/action,○,○,Keep static/prerendered shell,Existing CSR personalized Supabase RLS reads or static informational content; no extra SSR introduced
+/auth/callback,ƒ,ƒ,Keep dynamic with authorization/private responses,"Viewer privacy, game progress/answers, admin/cron authorization or mutations require request-time execution"
+/auth/complete-profile,○,○,Keep static/prerendered shell,Existing CSR personalized Supabase RLS reads or static informational content; no extra SSR introduced
+/auth/email-verified,○,○,Keep static/prerendered shell,Existing CSR personalized Supabase RLS reads or static informational content; no extra SSR introduced
+/auth/forgot-password,○,○,Keep static/prerendered shell,Existing CSR personalized Supabase RLS reads or static informational content; no extra SSR introduced
+/auth/login,○,○,Keep static/prerendered shell,Existing CSR personalized Supabase RLS reads or static informational content; no extra SSR introduced
+/auth/reset-password,○,○,Keep static/prerendered shell,Existing CSR personalized Supabase RLS reads or static informational content; no extra SSR introduced
+/auth/signup,○,○,Keep static/prerendered shell,Existing CSR personalized Supabase RLS reads or static informational content; no extra SSR introduced
+/auth/verification-error,○,○,Keep static/prerendered shell,Existing CSR personalized Supabase RLS reads or static informational content; no extra SSR introduced
+/credits,○,○,Keep static/prerendered shell,Existing CSR personalized Supabase RLS reads or static informational content; no extra SSR introduced
+/crew/[id],●,●,Keep public ISR + client personalization,SEO HTML and metadata stay server-generated/cacheable; no shared viewer state
+/dailycut/[date],●,●,Keep public ISR + client personalization,SEO HTML and metadata stay server-generated/cacheable; no shared viewer state
+/dailycut/archive,○,○,Keep public ISR + client personalization,SEO HTML and metadata stay server-generated/cacheable; no shared viewer state
+/dailycut,○,○,Keep public ISR + client personalization,SEO HTML and metadata stay server-generated/cacheable; no shared viewer state
+/dashboard,○,○,Keep static/prerendered shell,Existing CSR personalized Supabase RLS reads or static informational content; no extra SSR introduced
+/favicon.ico,framework/nested,framework/nested,Keep static/prerendered shell,Existing CSR personalized Supabase RLS reads or static informational content; no extra SSR introduced
+/friends/logs,○,○,Keep static/prerendered shell,Existing CSR personalized Supabase RLS reads or static informational content; no extra SSR introduced
+/games/[kind],●,framework/nested,Keep static/prerendered shell,Existing CSR personalized Supabase RLS reads or static informational content; no extra SSR introduced
+/games,○,○,Keep static/prerendered shell,Existing CSR personalized Supabase RLS reads or static informational content; no extra SSR introduced
+/lists/[id]/add-items,ƒ,ƒ,Keep dynamic privacy-aware metadata,Current authorization/visibility must be checked; avoid stale public private-list/log/profile snapshots
+/lists/[id],ƒ,ƒ,Keep dynamic privacy-aware metadata,Current authorization/visibility must be checked; avoid stale public private-list/log/profile snapshots
+/lists,○,○,Keep static/prerendered shell,Existing CSR personalized Supabase RLS reads or static informational content; no extra SSR introduced
+/lists/watchlist,○,○,Keep static/prerendered shell,Existing CSR personalized Supabase RLS reads or static informational content; no extra SSR introduced
+/log/[username]/[slug],●,●,Keep static/prerendered shell,Existing CSR personalized Supabase RLS reads or static informational content; no extra SSR introduced
+/logs/[id],●,●,Keep static/prerendered shell,Existing CSR personalized Supabase RLS reads or static informational content; no extra SSR introduced
+/logs,○,○,Keep static/prerendered shell,Existing CSR personalized Supabase RLS reads or static informational content; no extra SSR introduced
+/manifest.webmanifest,○,○,Keep static/prerendered shell,Existing CSR personalized Supabase RLS reads or static informational content; no extra SSR introduced
+/movie-matcher,○,○,Keep static/prerendered shell,Existing CSR personalized Supabase RLS reads or static informational content; no extra SSR introduced
+/movie/[id],●,●,Keep public ISR + client personalization,SEO HTML and metadata stay server-generated/cacheable; no shared viewer state
+/movie/[id]/reviews,●,●,Keep public ISR + client personalization,SEO HTML and metadata stay server-generated/cacheable; no shared viewer state
+/notifications,○,○,Keep static/prerendered shell,Existing CSR personalized Supabase RLS reads or static informational content; no extra SSR introduced
+/offline,○,○,Keep static/prerendered shell,Existing CSR personalized Supabase RLS reads or static informational content; no extra SSR introduced
+/,framework/nested,framework/nested,Keep static/prerendered shell,Existing CSR personalized Supabase RLS reads or static informational content; no extra SSR introduced
+/passport/discover/[country],●,●,Keep static/prerendered shell,Existing CSR personalized Supabase RLS reads or static informational content; no extra SSR introduced
+/passport/discover,○,○,Keep static/prerendered shell,Existing CSR personalized Supabase RLS reads or static informational content; no extra SSR introduced
+/passport,○,○,Keep static/prerendered shell,Existing CSR personalized Supabase RLS reads or static informational content; no extra SSR introduced
+/privacy,○,○,Keep static/prerendered shell,Existing CSR personalized Supabase RLS reads or static informational content; no extra SSR introduced
+/profile/[username]/movie-personality,●,●,Keep static/prerendered shell,Existing CSR personalized Supabase RLS reads or static informational content; no extra SSR introduced
+/profile/[username],●,●,Keep static/prerendered shell,Existing CSR personalized Supabase RLS reads or static informational content; no extra SSR introduced
+/profile/[username]/shared-movies,●,●,Keep static/prerendered shell,Existing CSR personalized Supabase RLS reads or static informational content; no extra SSR introduced
+/profile/edit,○,○,Keep static/prerendered shell,Existing CSR personalized Supabase RLS reads or static informational content; no extra SSR introduced
+/profile,○,○,Keep static/prerendered shell,Existing CSR personalized Supabase RLS reads or static informational content; no extra SSR introduced
+/profile/settings/account,○,○,Keep static/prerendered shell,Existing CSR personalized Supabase RLS reads or static informational content; no extra SSR introduced
+/profile/settings/appearance,○,○,Keep static/prerendered shell,Existing CSR personalized Supabase RLS reads or static informational content; no extra SSR introduced
+/profile/settings/import,○,○,Keep static/prerendered shell,Existing CSR personalized Supabase RLS reads or static informational content; no extra SSR introduced
+/profile/settings/notifications,○,○,Keep static/prerendered shell,Existing CSR personalized Supabase RLS reads or static informational content; no extra SSR introduced
+/profile/settings,○,○,Keep static/prerendered shell,Existing CSR personalized Supabase RLS reads or static informational content; no extra SSR introduced
+/profile/settings/privacy,○,○,Keep static/prerendered shell,Existing CSR personalized Supabase RLS reads or static informational content; no extra SSR introduced
+/profile/settings/profile,○,○,Keep static/prerendered shell,Existing CSR personalized Supabase RLS reads or static informational content; no extra SSR introduced
+/profile/settings/region,○,○,Keep static/prerendered shell,Existing CSR personalized Supabase RLS reads or static informational content; no extra SSR introduced
+/profile/settings/social,○,○,Keep static/prerendered shell,Existing CSR personalized Supabase RLS reads or static informational content; no extra SSR introduced
+/robots.txt,○,○,Keep static/prerendered shell,Existing CSR personalized Supabase RLS reads or static informational content; no extra SSR introduced
+/scan,○,○,Keep static/prerendered shell,Existing CSR personalized Supabase RLS reads or static informational content; no extra SSR introduced
+/share,○,○,Keep static/prerendered shell,Existing CSR personalized Supabase RLS reads or static informational content; no extra SSR introduced
+/sitemap.xml,○,○,Keep static/prerendered shell,Existing CSR personalized Supabase RLS reads or static informational content; no extra SSR introduced
+/taste,○,○,Keep static/prerendered shell,Existing CSR personalized Supabase RLS reads or static informational content; no extra SSR introduced
+/terms,○,○,Keep static/prerendered shell,Existing CSR personalized Supabase RLS reads or static informational content; no extra SSR introduced
+/tv/[id],●,●,Keep public ISR + client personalization,SEO HTML and metadata stay server-generated/cacheable; no shared viewer state
+/tv/[id]/seasons/[season],●,●,Keep public ISR + client personalization,SEO HTML and metadata stay server-generated/cacheable; no shared viewer state
+/tv/[id]/seasons,●,●,Keep public ISR + client personalization,SEO HTML and metadata stay server-generated/cacheable; no shared viewer state
+/user/[username]/log,●,●,Keep static/prerendered shell,Existing CSR personalized Supabase RLS reads or static informational content; no extra SSR introduced
+/user/[username]/logs,●,●,Keep static/prerendered shell,Existing CSR personalized Supabase RLS reads or static informational content; no extra SSR introduced
+/user/[username],●,●,Keep static/prerendered shell,Existing CSR personalized Supabase RLS reads or static informational content; no extra SSR introduced

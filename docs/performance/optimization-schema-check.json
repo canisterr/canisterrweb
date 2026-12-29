@@ -1,0 +1,15 @@
+{
+  "methodology": "Read-only HEAD requests with limit=0 to the existing configured Supabase project. No row data or credentials captured.",
+  "results": [
+    {
+      "relation": "user_activity_versions",
+      "status": 200,
+      "available": true
+    },
+    {
+      "relation": "user_computation_cache",
+      "status": 200,
+      "available": true
+    }
+  ]
+}

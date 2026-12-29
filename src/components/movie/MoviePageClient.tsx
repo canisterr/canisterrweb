@@ -8,8 +8,8 @@ import PageLayout from "@/components/PageLayout";
 import DivideScoreDisplay from "@/components/DivideScoreDisplay";
 import WatchProviders from "@/components/WatchProviders";
 import TopActionBanner from "@/components/TopActionBanner";
-import AddToListModal from "@/components/AddToListModal";
-import LogMovieModal from "@/components/LogMovieModal";
+import dynamic from "next/dynamic";
+import MountOnFirstOpen from "@/components/MountOnFirstOpen";
 import { User, Movie, Content, MovieLogWithContent } from "@/types";
 import { signOut as authSignOut } from "@/lib/auth";
 import { addToWatchlist, getLogsForUser, getVisibleLogNotes, setWatchlistCountdown } from "@/lib/logs";
@@ -35,6 +35,9 @@ import {
   Share2,
 } from "lucide-react";
 import Link from "next/link";
+
+const AddToListModal = dynamic(() => import("@/components/AddToListModal"), { ssr: false });
+const LogMovieModal = dynamic(() => import("@/components/LogMovieModal"), { ssr: false });
 
 type MovieCreditPerson = {
   id: number;
@@ -1083,14 +1086,17 @@ function MoviePageBody({ initialResolved, queryParams }: {
       </div>
 
       {/* Add to List Modal */}
+      <MountOnFirstOpen open={showAddToListModal}>
       <AddToListModal
         isOpen={showAddToListModal}
         onClose={() => setShowAddToListModal(false)}
         content={movie as Content}
         user={user}
       />
+      </MountOnFirstOpen>
 
       {/* Log Movie Modal */}
+      <MountOnFirstOpen open={showLogMovieModal}>
       <LogMovieModal
         isOpen={showLogMovieModal}
         onClose={() => setShowLogMovieModal(false)}
@@ -1106,6 +1112,7 @@ function MoviePageBody({ initialResolved, queryParams }: {
           void loadMovieLogData(movie.id, user.id, movie, { fresh: true });
         }}
       />
+      </MountOnFirstOpen>
 
       {showScanThanksModal && (
         <div className="fixed inset-0 z-[60] flex items-end justify-center bg-black/65 p-3 backdrop-blur-md sm:items-center">

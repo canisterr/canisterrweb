@@ -1,0 +1,19 @@
+{
+  // ALTERNATIVE REVIEW TEMPLATE, NOT AN ACTIVE DEPLOYMENT CONFIG.
+  // Baseline Next 16.2.2 was excluded; patched 16.5.3 satisfies the peer range.
+  // Proxy/session refresh and the real cache backend still require runtime verification.
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "canisterr-preview",
+  "main": ".open-next/worker.js",
+  "compatibility_date": "2026-12-22",
+  "compatibility_flags": ["nodejs_compat"],
+  "workers_dev": true,
+  "preview_urls": true,
+  "limits": { "cpu_ms": 10 },
+  "assets": { "directory": ".open-next/assets", "binding": "ASSETS" },
+  "vars": { "CANISTERR_DIRECT_IMAGES": "true" },
+  "observability": { "enabled": false }
+  // Deliberately no routes, R2, KV, Images, Durable Objects, queues or cron bindings.
+  // OpenNext's default memory cache is NOT a production ISR replacement.
+  // Select and verify an explicit, approved cache backend before any deployment.
+}

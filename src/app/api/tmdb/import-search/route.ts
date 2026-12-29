@@ -1,14 +1,15 @@
 import { fetchTmdb } from "@/lib/tmdb-transport";
 import { validateTmdbProxyRequest } from "@/lib/tmdb-proxy-policy";
+import { readRequestJson, RequestBodyTooLarge } from "@/lib/request-json";
 
 type ImportSearch = { query: string; year?: number };
 
 export async function POST(request: Request) {
   let body: { searches?: ImportSearch[] };
   try {
-    body = await request.json();
-  } catch {
-    return Response.json({ error: "Invalid request body" }, { status: 400 });
+    body = await readRequestJson(request, 32 * 1024);
+  } catch (error) {
+    return Response.json({ error: error instanceof RequestBodyTooLarge ? error.message : "Invalid request body" }, { status: error instanceof RequestBodyTooLarge ? 413 : 400, headers: { "cache-control": "no-store" } });
   }
 
   const searches = body.searches;

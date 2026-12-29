@@ -1,6 +1,6 @@
 // Bump this whenever the caching strategy below changes so old cache
 // contents don't linger across deploys.
-const CACHE_VERSION = "v1";
+const CACHE_VERSION = "v2";
 const STATIC_CACHE = `canisterr-static-${CACHE_VERSION}`;
 const IMAGE_CACHE = `canisterr-images-${CACHE_VERSION}`;
 const API_CACHE = `canisterr-api-${CACHE_VERSION}`;
@@ -32,6 +32,19 @@ function isTmdbApiProxy(url) {
   return url.origin === self.location.origin && url.pathname.startsWith("/api/tmdb/");
 }
 
+function isFreshPublicResponse(response) {
+  const control = response.headers.get("cache-control") || "";
+  if (/\b(?:private|no-store)\b/i.test(control)) return false;
+  const maxAge = control.match(/(?:^|,)\s*max-age=(\d+)/i);
+  const created = Date.parse(response.headers.get("date") || "");
+  const age = Math.max(Number(response.headers.get("age") || 0), (Date.now() - created) / 1000);
+  return Boolean(maxAge && Number.isFinite(age) && age >= 0 && age < Number(maxAge[1]));
+}
+
+function canStorePublicResponse(response) {
+  return response.ok && !/\b(?:private|no-store)\b/i.test(response.headers.get("cache-control") || "");
+}
+
 // Immutable, content-hashed build assets: safe to serve from cache forever
 // once fetched, since a changed file always gets a new URL.
 async function handleStaticAsset(request) {
@@ -52,10 +65,11 @@ async function handleStaticAsset(request) {
 async function handleImage(request) {
   const cache = await caches.open(IMAGE_CACHE);
   const cached = await cache.match(request);
+  if (cached && isFreshPublicResponse(cached)) return cached;
 
   const networkFetch = fetch(request)
     .then(async (response) => {
-      if (response.ok) {
+      if (canStorePublicResponse(response)) {
         await cache.put(request, response.clone());
         trimCache(IMAGE_CACHE, MAX_IMAGE_ENTRIES);
       }
@@ -77,10 +91,11 @@ async function handleImage(request) {
 async function handleApiRequest(request) {
   const cache = await caches.open(API_CACHE);
   const cached = await cache.match(request);
+  if (cached && isFreshPublicResponse(cached)) return cached;
 
   const networkFetch = fetch(request)
     .then(async (response) => {
-      if (response.ok) {
+      if (canStorePublicResponse(response)) {
         await cache.put(request, response.clone());
         trimCache(API_CACHE, MAX_API_ENTRIES);
       }

@@ -18,7 +18,7 @@ interface SearchData {
 
 interface SearchBarProps {
   placeholder?: string;
-  onSearch: (query: string) => Promise<SearchData[]>;
+  onSearch: (query: string, signal?: AbortSignal) => Promise<SearchData[]>;
   onSelect: (item: SearchData) => void;
   debounceMs?: number;
   disabled?: boolean;
@@ -44,6 +44,8 @@ export default function SearchBar({
   const debounceTimer = useRef<NodeJS.Timeout | null>(null);
   const requestIdRef = useRef(0);
   const dropdownRef = useRef<HTMLDivElement>(null);
+  const searchRef = useRef(onSearch);
+  useEffect(() => { searchRef.current = onSearch; }, [onSearch]);
   const isBrutalist = theme === "brutalist";
 
   const rankResults = (items: SearchData[], rawQuery: string) => {
@@ -70,7 +72,9 @@ export default function SearchBar({
       clearTimeout(debounceTimer.current);
     }
 
-    if (query.length < minChars) {
+    const requestId = ++requestIdRef.current;
+    const controller = new AbortController();
+    if (disabled || query.trim().length < minChars) {
       setResults([]);
       setIsOpen(false);
       setIsLoading(false);
@@ -78,16 +82,14 @@ export default function SearchBar({
     }
 
     setIsLoading(true);
-    const requestId = requestIdRef.current + 1;
-    requestIdRef.current = requestId;
 
     debounceTimer.current = setTimeout(async () => {
       try {
-        const data = await onSearch(query);
+        const data = await searchRef.current(query, controller.signal);
         if (requestId !== requestIdRef.current) return;
         setResults(rankResults(data, query));
         setIsOpen(true);
-      } catch (error) {
+      } catch {
         // Silently ignore search errors
         if (requestId === requestIdRef.current) {
           setResults([]);
@@ -100,11 +102,13 @@ export default function SearchBar({
     }, debounceMs);
 
     return () => {
+      controller.abort();
+      requestIdRef.current += 1;
       if (debounceTimer.current) {
         clearTimeout(debounceTimer.current);
       }
     };
-  }, [query, onSearch, debounceMs, minChars]);
+  }, [query, debounceMs, minChars, disabled]);
 
   // Close dropdown on outside click
   useEffect(() => {

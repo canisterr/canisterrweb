@@ -1,31 +1,29 @@
 import { NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getAdminIdentity } from "@/lib/admin-auth";
+import { readAllRows as readAll } from "@/lib/supabase/read-all";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 let cached: { expires: number; value: Record<string, unknown> } | null = null;
-
-async function readAll<T>(query: (from: number, to: number) => PromiseLike<{ data: T[] | null; error: { message: string } | null }>) {
-  const result: T[] = [];
-  for (let from = 0; ; from += 1000) {
-    const { data, error } = await query(from, from + 999);
-    if (error) throw new Error(error.message);
-    result.push(...(data || []));
-    if (!data || data.length < 1000) return result;
-  }
-}
 
 export async function GET(request: Request) {
   if (!await getAdminIdentity(request)) return NextResponse.json({ error: "Admin access required." }, { status: 403 });
   if (cached && cached.expires > Date.now()) return NextResponse.json(cached.value, { headers: { "Cache-Control": "private, max-age=60" } });
   try {
     const db = createAdminClient();
-    const [users, logs] = await Promise.all([
-      readAll((from, to) => db.from("users").select("id,created_at").range(from, to)),
-      readAll((from, to) => db.from("movie_logs").select("user_id,content_type,watched_date,watch_later").eq("watch_later", false).not("watched_date", "is", null).range(from, to)),
-    ]);
     const since = Date.now() - 30 * 86_400_000;
+    const { data: aggregate, error: aggregateError } = await db.rpc("admin_analytics_snapshot", { p_since: new Date(since).toISOString() });
+    if (!aggregateError && aggregate) {
+      cached = { value: aggregate as Record<string, unknown>, expires: Date.now() + 5 * 60 * 1000 };
+      return NextResponse.json(aggregate, { headers: { "Cache-Control": "private, max-age=60" } });
+    }
+    // Rolling deployment: only a missing RPC may use the original, authorized path.
+    if (aggregateError && !["PGRST202", "42883"].includes(aggregateError.code)) throw aggregateError;
+    const [users, logs] = await Promise.all([
+      readAll((from, to) => db.from("users").select("id,created_at").order("id").range(from, to)),
+      readAll((from, to) => db.from("movie_logs").select("user_id,content_type,watched_date,watch_later").eq("watch_later", false).not("watched_date", "is", null).order("id").range(from, to)),
+    ]);
     const activeIds = new Set<string>();
     const byUser = new Map<string, Set<string>>();
     let movieLogs = 0; let tvLogs = 0;

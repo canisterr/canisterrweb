@@ -1,0 +1,6 @@
+// Alternative only, after resolving the documented Next/adapter compatibility blocker.
+import { defineCloudflareConfig } from "@opennextjs/cloudflare";
+
+export default defineCloudflareConfig();
+// Production ISR/data caching needs an explicit approved backend. Do not silently
+// replace it with per-isolate memory or provision paid storage to make this compile.

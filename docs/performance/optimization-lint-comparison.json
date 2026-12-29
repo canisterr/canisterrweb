@@ -1,0 +1,374 @@
+{
+  "methodology": "Same upgraded ESLint toolchain run on an untouched f856213 source snapshot and the optimized working tree; errors grouped by relative file and diagnostic first line. No rules disabled.",
+  "baseline": {
+    "errors": 57,
+    "grouped": [
+      {
+        "file": "src/app/admin/page.tsx",
+        "message": "Error: Calling setState synchronously within an effect can trigger cascading renders",
+        "count": 1
+      },
+      {
+        "file": "src/app/auth/signup/page.tsx",
+        "message": "Error: Calling setState synchronously within an effect can trigger cascading renders",
+        "count": 1
+      },
+      {
+        "file": "src/app/dashboard/page.tsx",
+        "message": "Error: Calling setState synchronously within an effect can trigger cascading renders",
+        "count": 6
+      },
+      {
+        "file": "src/app/games/page.tsx",
+        "message": "Compilation Skipped: Existing memoization could not be preserved",
+        "count": 1
+      },
+      {
+        "file": "src/app/games/page.tsx",
+        "message": "Error: Calling setState synchronously within an effect can trigger cascading renders",
+        "count": 1
+      },
+      {
+        "file": "src/app/lists/[id]/page.tsx",
+        "message": "Error: Calling setState synchronously within an effect can trigger cascading renders",
+        "count": 1
+      },
+      {
+        "file": "src/app/lists/[id]/page.tsx",
+        "message": "Error: Cannot access variable before it is declared",
+        "count": 1
+      },
+      {
+        "file": "src/app/logs/page.tsx",
+        "message": "Error: Calling setState synchronously within an effect can trigger cascading renders",
+        "count": 4
+      },
+      {
+        "file": "src/app/movie-matcher/page.tsx",
+        "message": "Error: Calling setState synchronously within an effect can trigger cascading renders",
+        "count": 1
+      },
+      {
+        "file": "src/app/profile/[username]/page.tsx",
+        "message": "Error: Calling setState synchronously within an effect can trigger cascading renders",
+        "count": 7
+      },
+      {
+        "file": "src/app/profile/[username]/shared-movies/page.tsx",
+        "message": "Error: Cannot create components during render",
+        "count": 2
+      },
+      {
+        "file": "src/app/profile/edit/page.tsx",
+        "message": "Error: Calling setState synchronously within an effect can trigger cascading renders",
+        "count": 1
+      },
+      {
+        "file": "src/app/taste/page.tsx",
+        "message": "Error: Cannot access refs during render",
+        "count": 1
+      },
+      {
+        "file": "src/app/tv/[id]/seasons/[season]/page.tsx",
+        "message": "Error: Calling setState synchronously within an effect can trigger cascading renders",
+        "count": 1
+      },
+      {
+        "file": "src/app/tv/[id]/seasons/page.tsx",
+        "message": "Error: Calling setState synchronously within an effect can trigger cascading renders",
+        "count": 1
+      },
+      {
+        "file": "src/app/user/[username]/log/page.tsx",
+        "message": "Error: Calling setState synchronously within an effect can trigger cascading renders",
+        "count": 2
+      },
+      {
+        "file": "src/components/AddToListModal.tsx",
+        "message": "Error: Cannot access variable before it is declared",
+        "count": 1
+      },
+      {
+        "file": "src/components/LogFeedCard.tsx",
+        "message": "Error: Calling setState synchronously within an effect can trigger cascading renders",
+        "count": 1
+      },
+      {
+        "file": "src/components/LogMovieModal.tsx",
+        "message": "Error: Calling setState synchronously within an effect can trigger cascading renders",
+        "count": 2
+      },
+      {
+        "file": "src/components/LogMovieModal.tsx",
+        "message": "Error: Cannot access refs during render",
+        "count": 4
+      },
+      {
+        "file": "src/components/MobileInstallPrompt.tsx",
+        "message": "Error: Calling setState synchronously within an effect can trigger cascading renders",
+        "count": 1
+      },
+      {
+        "file": "src/components/SearchBar.tsx",
+        "message": "Error: Calling setState synchronously within an effect can trigger cascading renders",
+        "count": 1
+      },
+      {
+        "file": "src/components/ShareModal.tsx",
+        "message": "Error: Calling setState synchronously within an effect can trigger cascading renders",
+        "count": 1
+      },
+      {
+        "file": "src/components/Sidebar.tsx",
+        "message": "Error: Calling setState synchronously within an effect can trigger cascading renders",
+        "count": 1
+      },
+      {
+        "file": "src/components/TVShowPageClient.tsx",
+        "message": "Error: Calling setState synchronously within an effect can trigger cascading renders",
+        "count": 1
+      },
+      {
+        "file": "src/components/admin/AdminDailyCut.tsx",
+        "message": "Error: Calling setState synchronously within an effect can trigger cascading renders",
+        "count": 1
+      },
+      {
+        "file": "src/components/admin/AdminDailyGames.tsx",
+        "message": "Error: Calling setState synchronously within an effect can trigger cascading renders",
+        "count": 1
+      },
+      {
+        "file": "src/components/admin/AdminFeatureExistingLists.tsx",
+        "message": "Error: Calling setState synchronously within an effect can trigger cascading renders",
+        "count": 1
+      },
+      {
+        "file": "src/components/admin/AdminReports.tsx",
+        "message": "Error: Calling setState synchronously within an effect can trigger cascading renders",
+        "count": 1
+      },
+      {
+        "file": "src/components/games/TmdbSearchInput.tsx",
+        "message": "Error: Calling setState synchronously within an effect can trigger cascading renders",
+        "count": 1
+      },
+      {
+        "file": "src/components/home/CountdownBar.tsx",
+        "message": "Error: Calling setState synchronously within an effect can trigger cascading renders",
+        "count": 1
+      },
+      {
+        "file": "src/components/home/HomeStatsBento.tsx",
+        "message": "Error: Calling setState synchronously within an effect can trigger cascading renders",
+        "count": 1
+      },
+      {
+        "file": "src/components/home/HomeStatsBento.tsx",
+        "message": "Error: Cannot call impure function during render",
+        "count": 1
+      },
+      {
+        "file": "src/components/movie/MoviePageClient.tsx",
+        "message": "Error: Calling setState synchronously within an effect can trigger cascading renders",
+        "count": 2
+      },
+      {
+        "file": "src/hooks/useMovieSearch.ts",
+        "message": "Error: Calling setState synchronously within an effect can trigger cascading renders",
+        "count": 1
+      },
+      {
+        "file": "src/lib/games/supabase-db.ts",
+        "message": "'query' is never reassigned. Use 'const' instead  prefer-const",
+        "count": 1
+      }
+    ]
+  },
+  "after": {
+    "errors": 57,
+    "grouped": [
+      {
+        "file": "src/app/admin/page.tsx",
+        "message": "Error: Calling setState synchronously within an effect can trigger cascading renders",
+        "count": 1
+      },
+      {
+        "file": "src/app/auth/signup/page.tsx",
+        "message": "Error: Calling setState synchronously within an effect can trigger cascading renders",
+        "count": 1
+      },
+      {
+        "file": "src/app/dashboard/page.tsx",
+        "message": "Error: Calling setState synchronously within an effect can trigger cascading renders",
+        "count": 6
+      },
+      {
+        "file": "src/app/games/page.tsx",
+        "message": "Compilation Skipped: Existing memoization could not be preserved",
+        "count": 1
+      },
+      {
+        "file": "src/app/games/page.tsx",
+        "message": "Error: Calling setState synchronously within an effect can trigger cascading renders",
+        "count": 1
+      },
+      {
+        "file": "src/app/lists/[id]/page.tsx",
+        "message": "Error: Calling setState synchronously within an effect can trigger cascading renders",
+        "count": 1
+      },
+      {
+        "file": "src/app/lists/[id]/page.tsx",
+        "message": "Error: Cannot access variable before it is declared",
+        "count": 1
+      },
+      {
+        "file": "src/app/logs/page.tsx",
+        "message": "Error: Calling setState synchronously within an effect can trigger cascading renders",
+        "count": 4
+      },
+      {
+        "file": "src/app/movie-matcher/page.tsx",
+        "message": "Error: Calling setState synchronously within an effect can trigger cascading renders",
+        "count": 1
+      },
+      {
+        "file": "src/app/profile/[username]/page.tsx",
+        "message": "Error: Calling setState synchronously within an effect can trigger cascading renders",
+        "count": 7
+      },
+      {
+        "file": "src/app/profile/[username]/shared-movies/page.tsx",
+        "message": "Error: Cannot create components during render",
+        "count": 2
+      },
+      {
+        "file": "src/app/profile/edit/page.tsx",
+        "message": "Error: Calling setState synchronously within an effect can trigger cascading renders",
+        "count": 1
+      },
+      {
+        "file": "src/app/taste/page.tsx",
+        "message": "Error: Cannot access refs during render",
+        "count": 1
+      },
+      {
+        "file": "src/app/tv/[id]/seasons/[season]/page.tsx",
+        "message": "Error: Calling setState synchronously within an effect can trigger cascading renders",
+        "count": 1
+      },
+      {
+        "file": "src/app/tv/[id]/seasons/page.tsx",
+        "message": "Error: Calling setState synchronously within an effect can trigger cascading renders",
+        "count": 1
+      },
+      {
+        "file": "src/app/user/[username]/log/page.tsx",
+        "message": "Error: Calling setState synchronously within an effect can trigger cascading renders",
+        "count": 2
+      },
+      {
+        "file": "src/components/AddToListModal.tsx",
+        "message": "Error: Cannot access variable before it is declared",
+        "count": 1
+      },
+      {
+        "file": "src/components/LogFeedCard.tsx",
+        "message": "Error: Calling setState synchronously within an effect can trigger cascading renders",
+        "count": 1
+      },
+      {
+        "file": "src/components/LogMovieModal.tsx",
+        "message": "Error: Calling setState synchronously within an effect can trigger cascading renders",
+        "count": 2
+      },
+      {
+        "file": "src/components/LogMovieModal.tsx",
+        "message": "Error: Cannot access refs during render",
+        "count": 4
+      },
+      {
+        "file": "src/components/MobileInstallPrompt.tsx",
+        "message": "Error: Calling setState synchronously within an effect can trigger cascading renders",
+        "count": 1
+      },
+      {
+        "file": "src/components/SearchBar.tsx",
+        "message": "Error: Calling setState synchronously within an effect can trigger cascading renders",
+        "count": 1
+      },
+      {
+        "file": "src/components/ShareModal.tsx",
+        "message": "Error: Calling setState synchronously within an effect can trigger cascading renders",
+        "count": 1
+      },
+      {
+        "file": "src/components/Sidebar.tsx",
+        "message": "Error: Calling setState synchronously within an effect can trigger cascading renders",
+        "count": 1
+      },
+      {
+        "file": "src/components/TVShowPageClient.tsx",
+        "message": "Error: Calling setState synchronously within an effect can trigger cascading renders",
+        "count": 1
+      },
+      {
+        "file": "src/components/admin/AdminDailyCut.tsx",
+        "message": "Error: Calling setState synchronously within an effect can trigger cascading renders",
+        "count": 1
+      },
+      {
+        "file": "src/components/admin/AdminDailyGames.tsx",
+        "message": "Error: Calling setState synchronously within an effect can trigger cascading renders",
+        "count": 1
+      },
+      {
+        "file": "src/components/admin/AdminFeatureExistingLists.tsx",
+        "message": "Error: Calling setState synchronously within an effect can trigger cascading renders",
+        "count": 1
+      },
+      {
+        "file": "src/components/admin/AdminReports.tsx",
+        "message": "Error: Calling setState synchronously within an effect can trigger cascading renders",
+        "count": 1
+      },
+      {
+        "file": "src/components/games/TmdbSearchInput.tsx",
+        "message": "Error: Calling setState synchronously within an effect can trigger cascading renders",
+        "count": 1
+      },
+      {
+        "file": "src/components/home/CountdownBar.tsx",
+        "message": "Error: Calling setState synchronously within an effect can trigger cascading renders",
+        "count": 1
+      },
+      {
+        "file": "src/components/home/HomeStatsBento.tsx",
+        "message": "Error: Calling setState synchronously within an effect can trigger cascading renders",
+        "count": 1
+      },
+      {
+        "file": "src/components/home/HomeStatsBento.tsx",
+        "message": "Error: Cannot call impure function during render",
+        "count": 1
+      },
+      {
+        "file": "src/components/movie/MoviePageClient.tsx",
+        "message": "Error: Calling setState synchronously within an effect can trigger cascading renders",
+        "count": 2
+      },
+      {
+        "file": "src/hooks/useMovieSearch.ts",
+        "message": "Error: Calling setState synchronously within an effect can trigger cascading renders",
+        "count": 1
+      },
+      {
+        "file": "src/lib/games/supabase-db.ts",
+        "message": "'query' is never reassigned. Use 'const' instead  prefer-const",
+        "count": 1
+      }
+    ]
+  },
+  "newErrorGroups": []
+}
