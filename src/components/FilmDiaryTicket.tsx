@@ -58,9 +58,13 @@ export default function FilmDiaryTicket(props: Props) {
                 <Link href={props.directorHref}>{props.director}</Link>
               ) : <span>{props.director}</span>)}
             </div>
-            {props.review?.trim() && <p ref={reviewRef} className={styles.review}>{props.review}</p>}
+            <div className={styles.ratingAndDate}>
+              <span className={styles.verdict}>{props.verdict}</span>
+              <span className={styles.date}>{props.watchedDate}</span>
+            </div>
           </div>
         </div>
+        {props.review?.trim() && <p ref={reviewRef} className={styles.review}>{props.review}</p>}
         <footer className={styles.footer}>
           <Link href={props.authorHref} className={styles.author}>
             <span className={styles.avatar}>
@@ -68,10 +72,9 @@ export default function FilmDiaryTicket(props: Props) {
             </span>
             <span className={styles.identity}>
               <span className={styles.username}>{props.username}</span>
-              <span className={styles.date}>{props.watchedDate}</span>
             </span>
           </Link>
-          <span className={styles.verdict}>{props.verdict}</span>
+          <span className={styles.brand}>canisterr.</span>
         </footer>
       </article>
       {reviewOverflows && (

@@ -1,8 +1,9 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { sendResetPasswordEmail } from "@/lib/auth";
+import { getResetEmailFailure, RESET_EMAIL_COOLDOWN_KEY, RESET_EMAIL_COOLDOWN_MS } from "@/lib/password-reset";
 import AuthShell, { authInputClass, authLabelClass } from "@/components/auth/AuthShell";
 
 export default function ForgotPasswordPage() {
@@ -10,26 +11,42 @@ export default function ForgotPasswordPage() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
+  const [remaining, setRemaining] = useState(0);
+  const sending = useRef(false);
+  const retryAt = useRef(0);
+
+  useEffect(() => {
+    try { retryAt.current = Number(sessionStorage.getItem(RESET_EMAIL_COOLDOWN_KEY)) || 0; } catch { /* Storage can be unavailable. */ }
+    const tick = () => setRemaining(Math.max(0, Math.ceil((retryAt.current - Date.now()) / 1000)));
+    tick();
+    const timer = window.setInterval(tick, 1000);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  const startCooldown = () => {
+    retryAt.current = Date.now() + RESET_EMAIL_COOLDOWN_MS;
+    setRemaining(RESET_EMAIL_COOLDOWN_MS / 1000);
+    try { sessionStorage.setItem(RESET_EMAIL_COOLDOWN_KEY, String(retryAt.current)); } catch { /* Keep the in-memory cooldown. */ }
+  };
 
   const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
+    if (sending.current || Date.now() < retryAt.current) return;
+    sending.current = true;
     setError("");
     setSuccess("");
     setLoading(true);
 
     try {
       await sendResetPasswordEmail(email);
-      setSuccess("Password reset email sent. Please check your inbox and spam folder.");
+      startCooldown();
+      setSuccess("If an account uses this email, a reset link has been requested. Check your inbox and spam folder.");
     } catch (err) {
-      const code = (err as { code?: string } | null)?.code;
-      if (code === "auth/invalid-email") {
-        setError("Please enter a valid email address.");
-      } else if (code === "auth/user-not-found") {
-        setError("No account found with this email.");
-      } else {
-        setError("Could not send reset email. Please try again.");
-      }
+      const failure = getResetEmailFailure(err);
+      setError(failure.message);
+      if (failure.cooldown) startCooldown();
     } finally {
+      sending.current = false;
       setLoading(false);
     }
   };
@@ -57,8 +74,8 @@ export default function ForgotPasswordPage() {
               className={authInputClass}
             />
           </div>
-          <button type="submit" disabled={loading} className="w-full rounded-xl bg-[#f5f0de] px-4 py-3.5 text-base font-bold text-[#211f20] transition hover:bg-white disabled:opacity-60 lg:mx-auto lg:block lg:w-56 lg:rounded-full lg:bg-[#ff7a1a] lg:text-[#0b0b0b] lg:shadow-[0_6px_15px_rgba(255,122,26,0.25)] lg:hover:bg-[#ff8c35]">
-            {loading ? "Sending…" : "Send reset link"}
+          <button type="submit" disabled={loading || remaining > 0} className="w-full rounded-xl bg-[#f5f0de] px-4 py-3.5 text-base font-bold text-[#211f20] transition hover:bg-white disabled:opacity-60 lg:mx-auto lg:block lg:w-56 lg:rounded-full lg:bg-[#ff7a1a] lg:text-[#0b0b0b] lg:shadow-[0_6px_15px_rgba(255,122,26,0.25)] lg:hover:bg-[#ff8c35]">
+            {loading ? "Sending…" : remaining > 0 ? `Try again in ${remaining}s` : "Send reset link"}
           </button>
         </form>
 

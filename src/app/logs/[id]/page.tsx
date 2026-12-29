@@ -725,7 +725,7 @@ export default function LogDetailPage() {
 
   return (
     <PageLayout user={user} onSignOut={() => router.push("/auth/login")} theme="brutalist">
-      <div className="min-h-screen bg-[#0b0b0b] text-[#f5f0de]">
+      <div className="min-h-screen bg-black text-[#f5f0de]">
         <div className="mx-auto w-full max-w-3xl space-y-6 px-4 py-5 sm:px-6 sm:py-8 lg:px-8">
           <div className="flex items-center justify-between">
             <button
@@ -831,6 +831,7 @@ export default function LogDetailPage() {
           </div>
 
         {/* Context Log */}
+          {(log.context_log?.location || log.context_log?.watched_with || log.context_log?.mood) && (
           <details className="group mb-8 border-t border-white/10 pt-6">
             <summary className="flex cursor-pointer list-none items-center justify-between gap-3 text-lg font-semibold text-[#f5f0de] [&::-webkit-details-marker]:hidden">
               <span>Context log</span>
@@ -857,46 +858,42 @@ export default function LogDetailPage() {
                   <p>{log.context_log.mood}</p>
                 </div>
               )}
-              {!log.context_log?.location && !log.context_log?.watched_with && !log.context_log?.mood && (
-                <p className="text-sm text-white/45">No context log added.</p>
-              )}
             </div>
           </details>
+          )}
 
         {/* Log History for this user and movie/show */}
         {userLogs.length > 1 && (
-          <section className="mt-8 overflow-hidden rounded-2xl border border-white/10 bg-[#111]">
-            <div className="flex items-center justify-between gap-4 px-4 py-4 sm:px-5">
-              <div>
-                <p className="text-[10px] font-black uppercase tracking-[0.22em] text-[#ff9b52]">Watch history</p>
-                <h3 className="mt-1 text-base font-bold text-[#f5f0de] sm:text-lg">Your logs <span className="ml-1 text-sm font-medium text-white/40">{userLogs.length}</span></h3>
-              </div>
+          <section className="mt-8">
+            <div className="flex items-center justify-between gap-4 border-b border-white/10 pb-3">
+              <h3 className="text-base font-semibold text-[#f5f0de] sm:text-lg">
+                Logs by {log.user.username || log.user.name} <span className="ml-1 text-sm font-normal text-white/45">· {userLogs.length}</span>
+              </h3>
               <button
-                className="shrink-0 rounded-full border border-white/15 px-3 py-2 text-xs font-semibold text-[#f5f0de]/75 transition hover:border-[#ff7a1a]/50 hover:text-[#ffb36b] sm:px-4 sm:text-sm"
+                className="shrink-0 px-1 py-2 text-xs font-medium text-white/60 transition hover:text-[#f5f0de] sm:text-sm"
                 onClick={() => setShowUserLogs((v) => !v)}
                 aria-expanded={showUserLogs}
               >
-                {showUserLogs ? "Hide history" : `See all ${userLogs.length}`}
+                {showUserLogs ? "Hide" : `Show all ${userLogs.length}`}
               </button>
             </div>
             {showUserLogs && (
-              <div className="border-t border-white/10 p-3 sm:p-4">
-                <div className="space-y-2">
+              <div className="pt-1">
                 {userLogs.map((l, index) => {
                   const reaction = getReactionDisplay(l.reaction);
                   const isCurrentLog = l.id === log.id;
                   return (
-                    <div key={l.id} className={`flex items-center gap-3 rounded-xl border px-3 py-3 sm:gap-4 sm:px-4 ${isCurrentLog ? "border-[#ff7a1a]/55 bg-[#ff7a1a]/[0.09] shadow-[inset_3px_0_0_#ff7a1a]" : "border-white/[0.08] bg-white/[0.02]"}`}>
+                    <div key={l.id} className="flex items-center gap-3 border-b border-white/[0.08] py-3 sm:gap-4">
                       <div className="min-w-0 flex-1">
                         <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                           <span className="text-sm font-bold text-[#f5f0de] sm:text-base">{formatDate(l.watched_date)}</span>
-                          {isCurrentLog ? <span className="rounded-full bg-[#ff7a1a] px-2 py-0.5 text-[9px] font-black uppercase tracking-[0.12em] text-black">Current log</span> : <span className="text-[10px] font-semibold uppercase tracking-[0.14em] text-white/30">Log {userLogs.length - index}</span>}
+                          {isCurrentLog ? <span className="text-[10px] font-semibold text-[#ff9b52]">Current</span> : <span className="text-[10px] text-white/35">#{userLogs.length - index}</span>}
                         </div>
                         {l.notes?.trim() && (
                           <p className="mt-1 line-clamp-2 text-xs leading-5 text-white/60 sm:text-sm">{l.notes}</p>
                         )}
                       </div>
-                      <span className={`shrink-0 rounded-full border border-white/10 bg-black/30 px-2.5 py-1 text-[10px] font-bold sm:text-xs ${reaction.textClass}`}>
+                      <span className={`shrink-0 text-[10px] font-semibold sm:text-xs ${reaction.textClass}`}>
                         {reaction.label}
                       </span>
                       <button
@@ -913,7 +910,6 @@ export default function LogDetailPage() {
                     </div>
                   );
                 })}
-                </div>
               </div>
             )}
           </section>

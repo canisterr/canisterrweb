@@ -3,18 +3,18 @@
 }
 
 .ticket {
-  aspect-ratio: 16 / 9;
+  aspect-ratio: 2.2 / 1;
   display: flex;
   flex-direction: column;
-  padding: 3.2cqw;
-  gap: 3cqw;
-  background: #0b0b0b;
+  padding: 3.2cqw 0;
+  gap: 2.5cqw;
+  background: #000;
   color: #f5f0de;
 }
 
 .main {
   display: grid;
-  grid-template-columns: 24% minmax(0, 1fr);
+  grid-template-columns: 18% minmax(0, 1fr);
   gap: 4.5cqw;
   flex: 1;
   min-height: 0;
@@ -64,7 +64,7 @@
   gap: 1.5cqw;
   min-width: 0;
   margin-top: 1.7cqw;
-  color: #96938c;
+  color: #aaa;
   font-size: clamp(10px, 2.7cqw, 15px);
   line-height: 1.4;
 }
@@ -75,13 +75,36 @@
   text-overflow: ellipsis;
 }
 
+.ratingAndDate {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1.3cqw;
+  margin-top: 2.4cqw;
+}
+
+.ratingAndDate .date {
+  display: block;
+}
+
+.verdict {
+  color: #ff7a1a;
+  font-size: clamp(12px, 3cqw, 18px);
+  font-weight: 600;
+}
+
+.date {
+  color: #aaa;
+  font-size: clamp(10px, 2.7cqw, 15px);
+}
+
 .review {
-  min-height: 0;
-  margin-top: 3cqw;
-  font-size: clamp(11px, 3cqw, 17px);
-  line-height: 1.5;
-  font-style: italic;
-  color: #c5c1b5;
+  flex: 0 0 auto;
+  max-height: 2.9em;
+  margin: 0;
+  font-size: clamp(11px, 2.8cqw, 17px);
+  line-height: 1.45;
+  color: #d0d0d0;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   overflow: hidden;
@@ -92,8 +115,8 @@
   align-items: center;
   justify-content: space-between;
   gap: 2cqw;
-  border-top: 2px dashed #f5f0de55;
-  padding-top: 2.5cqw;
+  border-top: 1px solid #454545;
+  padding-top: 2cqw;
 }
 
 .author {
@@ -108,18 +131,22 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  width: clamp(24px, 7cqw, 40px);
+  width: clamp(24px, 6cqw, 40px);
   aspect-ratio: 1;
   overflow: hidden;
   border-radius: 50%;
-  background: #272722;
+  background: #151515;
   font-size: 3cqw;
 }
 
-.identity { display: flex; flex-direction: column; min-width: 0; gap: .5cqw; }
-.username { font-size: clamp(11px, 3cqw, 16px); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.date { color: #96938c; font-size: clamp(9px, 2.4cqw, 13px); }
-.verdict { color: #ff7a1a; font-size: clamp(11px, 3cqw, 17px); font-weight: 600; flex-shrink: 0; }
+.identity { display: flex; flex-direction: column; min-width: 0; }
+.username { font-size: clamp(11px, 2.8cqw, 16px); font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.brand { color: #ff7a1a; font-size: clamp(11px, 2.8cqw, 16px); font-weight: 600; }
 .fullReview { margin-top: 12px; color: #c5c1b5; font-size: 14px; }
 .fullReview summary { cursor: pointer; color: #96938c; }
 .fullReview p { margin-top: 12px; white-space: pre-wrap; overflow-wrap: anywhere; font-style: italic; line-height: 1.7; }
+
+@container (min-width: 700px) {
+  .main { grid-template-columns: 12% minmax(0, 1fr); }
+  .ratingAndDate { margin-top: 2cqw; }
+}
