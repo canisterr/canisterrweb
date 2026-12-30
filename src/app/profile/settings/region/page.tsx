@@ -5,6 +5,7 @@ import SettingsPageFrame from "@/components/SettingsPageFrame";
 import { DISCOVERY_COUNTRIES } from "@/lib/passport-discovery";
 import { createClient } from "@/lib/supabase/client";
 import { getMovieReleaseDateForRegion } from "@/lib/tmdb-release-dates";
+import { invalidateUserLogsCache } from "@/lib/logs";
 import { useSettingsUser } from "../settings-shared";
 import { SettingLine, SettingsGroup, SettingsMessage } from "../settings-ui";
 
@@ -31,12 +32,10 @@ export default function SettingsRegionPage() {
     try {
       const supabase = createClient();
       const { data: trackedMovies, error: trackedError } = await supabase.from("movie_logs")
-        .select("id,content_id")
+        .select("id,content_id,countdown_date")
         .eq("user_id", user.id)
         .eq("content_type", "movie")
-        .eq("watch_later", true)
-        .eq("release_notify", true)
-        .is("release_reminded_at", null);
+        .eq("watch_later", true);
       if (trackedError) throw trackedError;
 
       let updated = 0;
@@ -46,8 +45,15 @@ export default function SettingsRegionPage() {
         const results = await Promise.all(batch.map(async (trackedMovie) => {
           try {
             const releaseDate = await getMovieReleaseDateForRegion(Number(trackedMovie.content_id), countryCode);
+            const isUpcoming = Boolean(releaseDate && releaseDate > new Date().toISOString().slice(0, 10));
             const { error } = await supabase.from("movie_logs")
-              .update({ release_date_snapshot: releaseDate })
+              .update({
+                release_date_snapshot: releaseDate,
+                release_notify: isUpcoming,
+                countdown_date: trackedMovie.countdown_date ? (isUpcoming ? releaseDate : null) : null,
+                release_reminder_claimed_at: null,
+                ...(isUpcoming ? { release_reminded_at: null } : {}),
+              })
               .eq("id", trackedMovie.id)
               .eq("user_id", user.id);
             if (error) throw error;
@@ -60,10 +66,11 @@ export default function SettingsRegionPage() {
         updated += results.filter(Boolean).length;
         failed += results.filter((result) => !result).length;
       }
+      invalidateUserLogsCache(user.id);
 
       setMessage(failed
-        ? `Your region is saved. ${updated} release reminder${updated === 1 ? " was" : "s were"} updated; ${failed} could not be refreshed.`
-        : `Your region is saved. ${updated ? `${updated} release reminder${updated === 1 ? " was" : "s were"} updated.` : "Movie release dates will use this country when available."}`);
+        ? `Your region is saved. ${updated} tracked movie${updated === 1 ? " date was" : " dates were"} updated; ${failed} could not be refreshed.`
+        : `Your region is saved. ${updated ? `${updated} tracked movie${updated === 1 ? " date was" : " dates were"} updated.` : "Movie release dates will use this country when available."}`);
     } catch {
       setMessage("Your region is saved, but existing release reminders could not be refreshed. Try changing the country again.");
     } finally {
