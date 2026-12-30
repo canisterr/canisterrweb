@@ -84,7 +84,7 @@ function TopGenres({ items, onItemClick }: { items: StatDistributionItem[]; onIt
     {top.length ? <div className="mt-2 grid flex-1 grid-cols-4 items-end gap-2 sm:mt-3 sm:gap-3" aria-label="Top genres by share">
       {top.map((item, index) => <button key={item.label} type="button" onClick={onItemClick ? () => onItemClick(item.label) : undefined} className="flex min-w-0 flex-col items-center justify-end gap-1.5 focus-visible:outline-2 focus-visible:outline-[#0e0d0b]" aria-label={`${item.label}: ${item.percentage}%`}>
         <span className={`text-xs font-black tabular-nums sm:text-base ${index === 0 ? "text-[#0e0d0b]" : "text-[#0e0d0b]/70"}`}>{item.percentage}%</span>
-        <span className="flex h-12 w-full items-end justify-center border-b border-black/20 bg-black/[0.06] sm:h-16" aria-hidden="true"><span className={`block w-2/3 min-w-2 transition-[height] ${index === 0 ? "bg-[#0e0d0b]" : "bg-[#0e0d0b]/65"}`} style={{ height: `${(item.percentage / maxPercentage) * 100}%` }} /></span>
+        <span className="flex h-12 w-full items-end justify-center border-b border-black/20 sm:h-16" aria-hidden="true"><span className={`block w-2/3 min-w-2 transition-[height] ${index === 0 ? "bg-[#0e0d0b]" : "bg-[#0e0d0b]/65"}`} style={{ height: `${(item.percentage / maxPercentage) * 100}%` }} /></span>
         <span className="w-full truncate text-center text-[11px] font-bold text-[#0e0d0b] sm:text-sm">{item.label}</span>
       </button>)}
     </div> : <p className="mt-8 text-sm text-[#0e0d0b]/55">Genres will appear as you log titles.</p>}
@@ -138,14 +138,14 @@ function TheatreRunRate({ stats }: { stats: DetailedUserStats }) {
     ? Math.round((stats.theatreWatchCount / stats.movieWatchCount) * 100)
     : null;
 
-  return <div className={`${CARD} ${SURFACE.charcoal} col-span-1 flex min-h-48 flex-col justify-center p-3 sm:min-h-56 sm:p-5`}>
-    <div className="flex flex-col gap-3">
+  return <div className={`${CARD} ${SURFACE.charcoal} col-span-1 flex min-h-48 flex-col items-center justify-center p-3 text-center sm:min-h-56 sm:p-5`}>
+    <div className="flex flex-col items-center gap-3">
       <div>
         <h3 className={LABEL}>Theatre run rate</h3>
       </div>
       <span className="text-3xl font-black tabular-nums text-[#f5f0de] sm:text-4xl">{percentage === null ? "—" : `${percentage}%`}</span>
     </div>
-    <div className="mt-4 h-1 overflow-hidden bg-[#f5f0de]/10" aria-hidden="true">
+    <div className="mt-4 h-1 w-full overflow-hidden bg-[#f5f0de]/10" aria-hidden="true">
       <div className="h-full bg-[#c45b2a]" style={{ width: `${percentage ?? 0}%` }} />
     </div>
   </div>;
@@ -179,7 +179,24 @@ function MostWatchedTitleCard({ item }: { item: DetailedUserStats["mostWatchedTi
 }
 
 function TopCountriesCard({ items }: { items: StatDistributionItem[] }) {
-  const countries = items.slice(0, 3);
+  const combinedCountries = new Map<string, { label: string; count: number }>();
+  for (const item of items) {
+    const normalizedLabel = item.label.trim();
+    const countryCode = /^[a-z]{2}$/i.test(normalizedLabel)
+      ? normalizedLabel.toUpperCase()
+      : getCountryCode(normalizedLabel);
+    const key = countryCode || normalizedLabel.toLocaleLowerCase();
+    const existing = combinedCountries.get(key);
+    if (existing) {
+      existing.count += item.count;
+    } else {
+      const label = countryCode && typeof Intl !== "undefined" && "DisplayNames" in Intl
+        ? new Intl.DisplayNames(["en"], { type: "region" }).of(countryCode) || normalizedLabel
+        : normalizedLabel;
+      combinedCountries.set(key, { label, count: item.count });
+    }
+  }
+  const countries = [...combinedCountries.values()].sort((a, b) => b.count - a.count).slice(0, 3);
   return <Link href="/passport" className={`${CARD} col-span-2 flex h-full min-h-48 flex-col justify-center border-[#A49D90] bg-[#A49D90] p-3 transition hover:border-[#f5f0de]/70 focus-visible:outline-2 focus-visible:outline-[#c45b2a] sm:min-h-56 sm:p-5`}>
     <h3 className="text-center text-base font-black text-[#0e0d0b] sm:text-lg">Most watched countries</h3>
     {countries.length ? <div className="mt-4 flex w-full justify-center sm:mt-5">
@@ -255,7 +272,7 @@ function LanguagesCard({ items, onItemClick }: { items: StatDistributionItem[]; 
     {languages.length ? <div className="mt-2 grid grid-cols-5 items-end gap-2 sm:mt-3 sm:gap-3" aria-label="Top languages by title count">
       {languages.map((item, index) => <button key={item.label} type="button" onClick={onItemClick ? () => onItemClick(item.label) : undefined} className="flex min-w-0 flex-col items-center justify-end gap-1 focus-visible:outline-2 focus-visible:outline-[#0e0d0b]" aria-label={`${item.label}: ${item.count} titles`}>
         <span className="text-[10px] font-black tabular-nums text-[#0e0d0b] sm:text-xs">{item.count}</span>
-        <span className="flex h-10 w-full items-end justify-center border-b border-black/20 bg-black/[0.06] sm:h-12" aria-hidden="true"><span className={`block w-2/3 min-w-1 transition-[height] ${index === 0 ? "bg-[#0e0d0b]" : "bg-[#0e0d0b]/65"}`} style={{ height: `${(item.count / maxCount) * 100}%` }} /></span>
+        <span className="flex h-10 w-full items-end justify-center border-b border-black/20 sm:h-12" aria-hidden="true"><span className={`block w-2/3 min-w-1 transition-[height] ${index === 0 ? "bg-[#0e0d0b]" : "bg-[#0e0d0b]/65"}`} style={{ height: `${(item.count / maxCount) * 100}%` }} /></span>
         <span title={item.label} className="w-full truncate text-center text-[9px] font-bold text-[#0e0d0b] sm:text-[11px]">{item.label}</span>
       </button>)}
     </div> : <p className="mt-3 text-sm text-[#0e0d0b]/60">Language data isn&apos;t available yet.</p>}

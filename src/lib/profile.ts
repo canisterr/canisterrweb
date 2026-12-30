@@ -12,6 +12,7 @@ import { readBrowserCacheEntry } from "./browser-cache";
 import { getAuthorizedListData } from "./authorized-list-data";
 import { scheduleHonoursRecalculation } from "@/lib/honours-client";
 import { createClient } from "@/lib/supabase/client";
+import { getCountryCode } from "./passport";
 
 export interface StatDistributionItem {
   label: string;
@@ -172,12 +173,15 @@ function formatCountryName(value: string | null | undefined): string {
   const trimmed = (value || "").trim();
   if (!trimmed) return "Unknown";
 
-  if (trimmed.length === 2 && /^[a-z]{2}$/i.test(trimmed) && typeof Intl !== "undefined" && "DisplayNames" in Intl) {
+  const countryCode = trimmed.length === 2 && /^[a-z]{2}$/i.test(trimmed)
+    ? trimmed.toUpperCase()
+    : getCountryCode(trimmed);
+  if (countryCode && typeof Intl !== "undefined" && "DisplayNames" in Intl) {
     try {
       const displayNames = new Intl.DisplayNames(["en"], { type: "region" });
-      return displayNames.of(trimmed.toUpperCase()) || trimmed.toUpperCase();
+      return displayNames.of(countryCode) || countryCode;
     } catch {
-      return trimmed.toUpperCase();
+      return countryCode;
     }
   }
 
@@ -678,12 +682,13 @@ export async function getDetailedUserStats(
 
       const countriesContent = content as Content & {
         country?: string | null;
-        countries?: Array<string | { name?: string | null }> | null;
-        production_countries?: Array<string | { name?: string | null }> | null;
+        countries?: Array<string | { name?: string | null; iso_3166_1?: string | null }> | null;
+        production_countries?: Array<string | { name?: string | null; iso_3166_1?: string | null }> | null;
         origin_countries?: string[] | null;
       };
       const rawCountry = content ? countriesContent.country || countriesContent.countries?.[0] || countriesContent.production_countries?.[0] || countriesContent.origin_countries?.[0] || null : null;
-      const countryLabel = formatCountryName(typeof rawCountry === "string" ? rawCountry : rawCountry?.name || null);
+      const rawCountryName = typeof rawCountry === "string" ? rawCountry : rawCountry?.name || rawCountry?.iso_3166_1 || null;
+      const countryLabel = formatCountryName(rawCountryName);
       const titleKey = `${log.content_type}-${log.content_id}`;
       if (countryLabel !== "Unknown" && !countryCountedTitleIds.has(titleKey)) {
         countryCounts[countryLabel] = (countryCounts[countryLabel] || 0) + 1;
