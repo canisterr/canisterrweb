@@ -101,13 +101,13 @@ export default function AdminFeaturedLists() {
     const covers = (hasExplicitFrames ? selectedFrames : featured.items).slice(0, 3);
     const listHref = featuredListPath(featured);
     const perforations = Array.from({ length: 14 }, (_, index) => <span key={index} className="h-1.5 w-2 shrink-0 rounded-[2px] bg-[#d8d0bb]/70 sm:h-2 sm:w-2.5" />);
-    return <article key={featured.id} className="mx-auto w-full max-w-2xl py-1" aria-live="polite">
-      <div className="flex flex-col gap-2 px-2 sm:gap-3">
+    return <article key={featured.id} className="w-full py-1" aria-live="polite">
+      <div className="flex w-full flex-col gap-2 sm:gap-3">
         <div className="min-w-0 w-full text-center">
           <p className="text-[8px] font-bold uppercase tracking-[.16em] text-[#ff9b52]">Canister collection</p>
           <h2 className="mt-1 truncate font-serif text-lg font-bold leading-tight text-[#f4efdf] sm:text-xl"><Link href={listHref} className="transition-colors hover:text-[#ffb36b]">{featured.title}</Link></h2>
         </div>
-        <div className="overflow-hidden rounded-md border border-white/10 bg-[#080808] p-1.5 sm:p-2" aria-label={`${covers.length} featured title stills`}>
+        <div className="w-full overflow-hidden rounded-md border border-white/10 bg-[#080808] p-0" aria-label={`${covers.length} featured title stills`}>
           <div className="flex items-center justify-around gap-1 pb-1.5" aria-hidden="true">{perforations}</div>
           <div className="grid grid-cols-3 gap-1.5 bg-black">
           {covers.map((item) => {
