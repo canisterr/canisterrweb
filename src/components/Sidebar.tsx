@@ -5,7 +5,7 @@ import Link from "next/link";
 import Image from "@/components/AppImage";
 import { usePathname } from "next/navigation";
 import type { User } from "@/types";
-import { ChevronRight, Clapperboard, Gamepad2, House, LibraryBig, Send, ShieldCheck } from "lucide-react";
+import { ArrowDownToLine, ChevronRight, Clapperboard, Gamepad2, House, LibraryBig, Monitor, Send, Share, ShieldCheck, Smartphone, X } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 
 interface SidebarProps {
@@ -15,6 +15,21 @@ interface SidebarProps {
   onCloseMobile?: () => void;
   sidebarStartsAtXl?: boolean;
   theme?: "default" | "brutalist";
+}
+
+type InstallPlatform = "android" | "ios" | "desktop";
+
+interface InstallPromptEvent extends Event {
+  prompt(): Promise<void>;
+  userChoice: Promise<{ outcome: "accepted" | "dismissed"; platform: string }>;
+}
+
+function preferredInstallPlatform(): InstallPlatform {
+  if (typeof navigator === "undefined") return "android";
+  const agent = navigator.userAgent;
+  if (/iPad|iPhone|iPod/i.test(agent)) return "ios";
+  if (/Android/i.test(agent)) return "android";
+  return "desktop";
 }
 
 export default function Sidebar({
@@ -28,8 +43,27 @@ export default function Sidebar({
   const pathname = usePathname();
   const isBrutalist = theme === "brutalist";
   const [showInstallHelp, setShowInstallHelp] = useState(false);
+  const [installPlatform, setInstallPlatform] = useState<InstallPlatform>("android");
+  const [installPrompt, setInstallPrompt] = useState<InstallPromptEvent | null>(null);
+  const [installMessage, setInstallMessage] = useState("");
   const [isAdmin, setIsAdmin] = useState(false);
   const userId = user?.id;
+
+  useEffect(() => {
+    const handleInstallAvailable = (event: Event) => {
+      setInstallPrompt((event as CustomEvent<InstallPromptEvent>).detail);
+    };
+    const handleInstalled = () => {
+      setInstallPrompt(null);
+      setInstallMessage("Canisterr is installed. Open it from your home screen or apps.");
+    };
+    window.addEventListener("canisterr:install-available", handleInstallAvailable);
+    window.addEventListener("appinstalled", handleInstalled);
+    return () => {
+      window.removeEventListener("canisterr:install-available", handleInstallAvailable);
+      window.removeEventListener("appinstalled", handleInstalled);
+    };
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -51,7 +85,22 @@ export default function Sidebar({
   const isActive = (path: string) => pathname.startsWith(path);
 
   const handleInstallClick = () => {
+    setInstallPlatform(preferredInstallPlatform());
+    setInstallMessage("");
     setShowInstallHelp(true);
+  };
+
+  const startInstall = async () => {
+    if (!installPrompt) return;
+    try {
+      await installPrompt.prompt();
+      const choice = await installPrompt.userChoice;
+      setInstallMessage(choice.outcome === "accepted" ? "Installing Canisterr…" : "Install was dismissed. You can try again from this screen.");
+      setInstallPrompt(null);
+    } catch {
+      setInstallMessage("Use your browser menu to install Canisterr.");
+      setInstallPrompt(null);
+    }
   };
 
   const handleSignOutClick = () => {
@@ -153,62 +202,59 @@ export default function Sidebar({
       )}
 
       {showInstallHelp && (
-        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/70 px-4 py-6 backdrop-blur-sm">
-          <div className={`w-full max-w-md rounded-[1.5rem] border p-5 shadow-2xl ${
-            isBrutalist ? "border-white/10 bg-[#111111] text-[#f5f0de]" : "border-slate-200 bg-white text-slate-900"
-          }`}>
-            <div className="flex items-start justify-between gap-3">
-              <div>
-                <p className="text-xs font-black uppercase tracking-[0.28em] text-[#ffb36b]">Install app</p>
-                <h2 className="mt-2 text-2xl font-black">Add Canisterr to Home Screen</h2>
-              </div>
-              <button
-                type="button"
-                onClick={() => setShowInstallHelp(false)}
-                className={`rounded-full px-3 py-1 text-sm font-semibold ${
-                  isBrutalist ? "bg-white/5 text-[#f5f0de] hover:bg-white/10" : "bg-slate-100 text-slate-700 hover:bg-slate-200"
-                }`}
-              >
-                Close
-              </button>
+        <div className="fixed inset-0 z-[100] flex min-h-dvh flex-col overflow-y-auto bg-black text-[#f5f0de]" role="dialog" aria-modal="true" aria-labelledby="install-title">
+          <header className="flex min-h-16 items-center justify-between border-b border-white/10 px-4 pt-[env(safe-area-inset-top)] sm:px-8">
+            <div className="flex items-center gap-2.5">
+              <span className="grid h-8 w-8 place-items-center rounded-full border border-[#ff7a1a]/40 text-[#ff7a1a]"><ArrowDownToLine className="h-4 w-4" /></span>
+              <span className="text-sm font-bold">Canisterr app</span>
+            </div>
+            <button type="button" onClick={() => setShowInstallHelp(false)} aria-label="Close install guide" className="grid h-10 w-10 place-items-center rounded-full border border-white/10 text-white/65 transition hover:bg-white/5 hover:text-white"><X className="h-5 w-5" /></button>
+          </header>
+
+          <main className="mx-auto flex w-full max-w-3xl flex-1 flex-col px-4 pb-[calc(1.5rem+env(safe-area-inset-bottom))] pt-8 sm:px-8 sm:pt-12">
+            <div className="mx-auto w-full max-w-xl text-center">
+              <p className="text-[10px] font-black uppercase tracking-[.24em] text-[#ff9b52]">Install Canisterr</p>
+              <h2 id="install-title" className="mt-3 text-3xl font-black tracking-tight sm:text-4xl">Take your film diary with you.</h2>
+              <p className="mt-3 text-sm leading-6 text-white/55">Choose your device for quick setup steps.</p>
             </div>
 
-            <div className="mt-4 space-y-3 text-sm leading-6">
-              <p className={isBrutalist ? "text-[#f5f0de]/70" : "text-slate-600"}>
-                Use the browser menu and choose the install or add-to-home-screen option.
-              </p>
+            <nav className="mx-auto mt-8 grid w-full max-w-xl grid-cols-3 border-b border-white/10" aria-label="Choose your device">
+              {([
+                ["android", "Android", Smartphone],
+                ["ios", "iPhone / iPad", Share],
+                ["desktop", "Desktop", Monitor],
+              ] as const).map(([platform, label, Icon]) => (
+                <button key={platform} type="button" onClick={() => { setInstallPlatform(platform); setInstallMessage(""); }} aria-current={installPlatform === platform ? "page" : undefined} className={`flex min-h-14 flex-col items-center justify-center gap-1 border-b-2 px-1 text-[11px] font-semibold transition sm:flex-row sm:gap-2 sm:text-sm ${installPlatform === platform ? "border-[#ff7a1a] text-[#ff9b52]" : "border-transparent text-white/45 hover:text-white/75"}`}>
+                  <Icon className="h-4 w-4" />{label}
+                </button>
+              ))}
+            </nav>
 
-              <ol className="space-y-2 pl-5">
-                <li>Open Canisterr in your browser.</li>
-                <li>Tap the browser menu.</li>
-                <li>Choose <span className="font-semibold text-[#ffb36b]">Add to Home Screen</span> or <span className="font-semibold text-[#ffb36b]">Install app</span>.</li>
-                <li>Confirm the install.</li>
-              </ol>
-
-              <p className={isBrutalist ? "text-[#f5f0de]/60" : "text-slate-500"}>
-                On iPhone: tap Share, then Add to Home Screen. On Android: tap the menu, then Install app.
-              </p>
-            </div>
-
-            <div className="mt-5 flex flex-col gap-3 sm:flex-row">
-              <button
-                type="button"
-                onClick={() => setShowInstallHelp(false)}
-                className="rounded-full bg-[#ff7a1a] px-4 py-2.5 text-sm font-black text-black transition hover:bg-[#ff8d3b]"
-              >
-                Got it
-              </button>
-              <button
-                type="button"
-                onClick={() => setShowInstallHelp(false)}
-                className={`rounded-full border px-4 py-2.5 text-sm font-semibold ${
-                  isBrutalist ? "border-white/10 bg-white/5 text-[#f5f0de] hover:bg-white/10" : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
-                }`}
-              >
-                Not now
-              </button>
-            </div>
-          </div>
+            <section className="mx-auto mt-6 w-full max-w-xl" aria-live="polite">
+              <h3 className="text-lg font-bold">{installPlatform === "android" ? "Install on Android" : installPlatform === "ios" ? "Add to your iPhone or iPad" : "Install on desktop"}</h3>
+              {installPlatform === "android" ? (
+                <ol className="mt-4 space-y-3 text-sm leading-6 text-white/70">
+                  <li className="flex gap-3"><span className="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-white/10 text-xs font-bold text-[#ff9b52]">1</span><span>Open this page in Chrome.</span></li>
+                  <li className="flex gap-3"><span className="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-white/10 text-xs font-bold text-[#ff9b52]">2</span><span>Tap the browser menu <strong className="text-[#f5f0de]">⋮</strong>, then choose <strong className="text-[#f5f0de]">Install app</strong> or <strong className="text-[#f5f0de]">Add to Home screen</strong>.</span></li>
+                  <li className="flex gap-3"><span className="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-white/10 text-xs font-bold text-[#ff9b52]">3</span><span>Confirm. Canisterr will appear with your apps.</span></li>
+                </ol>
+              ) : installPlatform === "ios" ? (
+                <ol className="mt-4 space-y-3 text-sm leading-6 text-white/70">
+                  <li className="flex gap-3"><span className="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-white/10 text-xs font-bold text-[#ff9b52]">1</span><span>Open this page in Safari.</span></li>
+                  <li className="flex gap-3"><span className="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-white/10 text-xs font-bold text-[#ff9b52]">2</span><span>Tap <strong className="text-[#f5f0de]">Share</strong> <Share className="inline h-4 w-4 align-[-2px] text-[#ff9b52]" /> and choose <strong className="text-[#f5f0de]">Add to Home Screen</strong>.</span></li>
+                  <li className="flex gap-3"><span className="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-white/10 text-xs font-bold text-[#ff9b52]">3</span><span>Tap <strong className="text-[#f5f0de]">Add</strong> to finish.</span></li>
+                </ol>
+              ) : (
+                <ol className="mt-4 space-y-3 text-sm leading-6 text-white/70">
+                  <li className="flex gap-3"><span className="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-white/10 text-xs font-bold text-[#ff9b52]">1</span><span>Open Canisterr in Chrome or Edge.</span></li>
+                  <li className="flex gap-3"><span className="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-white/10 text-xs font-bold text-[#ff9b52]">2</span><span>Use the install icon in the address bar, or open the browser menu and choose <strong className="text-[#f5f0de]">Install Canisterr</strong>.</span></li>
+                  <li className="flex gap-3"><span className="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-white/10 text-xs font-bold text-[#ff9b52]">3</span><span>Confirm to open Canisterr in its own window.</span></li>
+                </ol>
+              )}
+              {installMessage ? <p className="mt-4 text-sm text-[#ffb36b]">{installMessage}</p> : null}
+              {installPrompt && installPlatform !== "ios" ? <button type="button" onClick={() => void startInstall()} className="mt-6 inline-flex min-h-11 items-center justify-center gap-2 rounded-full bg-[#ff7a1a] px-5 text-sm font-bold text-black transition hover:bg-[#ff9b52]"><ArrowDownToLine className="h-4 w-4" />Install Canisterr</button> : null}
+            </section>
+          </main>
         </div>
       )}
     </div>
