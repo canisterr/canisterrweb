@@ -672,10 +672,9 @@ function MoviePageBody({ initialResolved, queryParams }: {
       <button
         type="button"
         onClick={() => setOverviewExpanded((expanded) => !expanded)}
-        disabled={movie.overview.length <= 180}
         aria-expanded={overviewExpanded}
         aria-label={overviewExpanded ? "Collapse movie overview" : "Expand movie overview"}
-        className="block w-full text-justify text-sm leading-6 text-white/60 transition hover:text-white/80 disabled:cursor-default sm:text-base"
+        className="block w-full cursor-pointer text-justify text-sm leading-6 text-white/60 transition hover:text-white/80 sm:text-base"
       >
         <span className={overviewExpanded ? "block" : "line-clamp-2"}>{movie.overview}</span>
       </button>
