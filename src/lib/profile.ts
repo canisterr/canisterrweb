@@ -23,9 +23,9 @@ export interface StatDistributionItem {
 
 export interface RatedStatItem {
   label: string;
-  averageRating: number;
+  totalScore: number;
   titleCount: number;
-  films: Array<{ title: string; rating: number }>;
+  films: Array<{ title: string; rating: number; score: number }>;
 }
 
 export interface StatHighlightItem {
@@ -67,7 +67,7 @@ export interface DetailedUserStats {
   topRatedLeadActors: RatedStatItem[];
   averageMovieRuntimeMinutes: number | null;
   runtimeMovieCount: number;
-  cinemaCardRatingScaleVersion: 2;
+  cinemaCardRatingScaleVersion: 3;
   topActors: StatDistributionItem[];
   topDirectors: StatDistributionItem[];
   topTvDirectors: StatDistributionItem[];
@@ -167,16 +167,16 @@ function createDistribution(
 }
 
 function createRatedDistribution(
-  counts: Map<string, { total: number; titleCount: number; films: Array<{ title: string; rating: number }> }>
+  counts: Map<string, { total: number; titleCount: number; films: Array<{ title: string; rating: number; score: number }> }>
 ): RatedStatItem[] {
   return [...counts.entries()]
     .map(([label, value]) => ({
       label,
-      averageRating: value.total / value.titleCount,
+      totalScore: value.total,
       titleCount: value.titleCount,
-      films: value.films.slice().sort((a, b) => b.rating - a.rating || a.title.localeCompare(b.title)),
+      films: value.films.slice().sort((a, b) => b.score - a.score || a.title.localeCompare(b.title)),
     }))
-    .sort((a, b) => b.averageRating - a.averageRating || b.titleCount - a.titleCount || a.label.localeCompare(b.label));
+    .sort((a, b) => b.totalScore - a.totalScore || a.label.localeCompare(b.label));
 }
 
 function formatLanguageName(value: string | null | undefined): string {
@@ -516,7 +516,7 @@ export async function getDetailedUserStats(
             .every((items) => items.every((item) => Array.isArray(item.films))) &&
           Object.prototype.hasOwnProperty.call(cachedStats, "averageMovieRuntimeMinutes") &&
           typeof cachedStats.runtimeMovieCount === "number" &&
-          cachedStats.cinemaCardRatingScaleVersion === 2;
+          cachedStats.cinemaCardRatingScaleVersion === 3;
         if (!options.fresh && data.payload?.day === localDay && cachedStats && hasCinemaCardStats) return cachedStats as DetailedUserStats;
       }
     }
@@ -655,11 +655,11 @@ export async function getDetailedUserStats(
       }
     }
 
-    const ratedGenreCounts = new Map<string, { total: number; titleCount: number; films: Array<{ title: string; rating: number }> }>();
-    const ratedDirectorCounts = new Map<string, { total: number; titleCount: number; films: Array<{ title: string; rating: number }> }>();
-    const ratedLeadActorCounts = new Map<string, { total: number; titleCount: number; films: Array<{ title: string; rating: number }> }>();
+    const ratedGenreCounts = new Map<string, { total: number; titleCount: number; films: Array<{ title: string; rating: number; score: number }> }>();
+    const ratedDirectorCounts = new Map<string, { total: number; titleCount: number; films: Array<{ title: string; rating: number; score: number }> }>();
+    const ratedLeadActorCounts = new Map<string, { total: number; titleCount: number; films: Array<{ title: string; rating: number; score: number }> }>();
     const addRatedTitle = (
-      counts: Map<string, { total: number; titleCount: number; films: Array<{ title: string; rating: number }> }>,
+      counts: Map<string, { total: number; titleCount: number; films: Array<{ title: string; rating: number; score: number }> }>,
       label: string,
       title: string,
       score: number,
@@ -668,7 +668,7 @@ export async function getDetailedUserStats(
       const current = counts.get(label) || { total: 0, titleCount: 0, films: [] };
       current.total += score;
       current.titleCount += 1;
-      current.films.push({ title, rating: reaction });
+      current.films.push({ title, rating: reaction, score });
       counts.set(label, current);
     };
     for (const entry of latestRatedMovieEntries.values()) {
@@ -1001,7 +1001,7 @@ export async function getDetailedUserStats(
       topRatedLeadActors,
       averageMovieRuntimeMinutes,
       runtimeMovieCount,
-      cinemaCardRatingScaleVersion: 2,
+      cinemaCardRatingScaleVersion: 3,
       topActors: createDistribution(actorCounts, Number.MAX_SAFE_INTEGER, actorImageUrls),
       topDirectors: createDistribution(directorCounts, Number.MAX_SAFE_INTEGER, directorImageUrls),
       topTvDirectors: createDistribution(tvDirectorCounts, Number.MAX_SAFE_INTEGER, tvDirectorImageUrls),
@@ -1064,7 +1064,7 @@ export async function getDetailedUserStats(
       topRatedLeadActors: [],
       averageMovieRuntimeMinutes: null,
       runtimeMovieCount: 0,
-      cinemaCardRatingScaleVersion: 2,
+      cinemaCardRatingScaleVersion: 3,
       topActors: [],
       topDirectors: [],
       topTvDirectors: [],

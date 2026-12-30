@@ -4,9 +4,9 @@ import { X } from "lucide-react";
 
 export type CinemaCardTaste = {
   label: string;
-  averageRating: number;
+  totalScore: number;
   titleCount: number;
-  films: Array<{ title: string; rating: number }>;
+  films: Array<{ title: string; rating: number; score: number }>;
 };
 
 export type CinemaCardSummary = {
@@ -45,6 +45,10 @@ function formatMovieRating(rating: number) {
   return `${rating} / 2`;
 }
 
+function formatScore(score: number) {
+  return Number.isInteger(score) ? String(score) : score.toFixed(1);
+}
+
 function TasteEvidence({ item }: { item: CinemaCardTaste }) {
   return (
     <details className="mt-2 text-left">
@@ -55,7 +59,7 @@ function TasteEvidence({ item }: { item: CinemaCardTaste }) {
         {item.films.map((film, index) => (
           <li key={`${film.title}-${index}`} className="flex items-baseline justify-between gap-3 text-xs">
             <span className="min-w-0 truncate text-[#f5f0de]/75">{film.title}</span>
-            <span className="shrink-0 font-semibold text-[#f5f0de]/45">{formatMovieRating(film.rating)}</span>
+            <span className="shrink-0 font-semibold text-[#f5f0de]/45">{formatMovieRating(film.rating)} · {formatScore(film.score)} pts</span>
           </li>
         ))}
       </ul>
@@ -74,9 +78,9 @@ function TasteRow({ number, label, item }: { number: string; label: string; item
             <>
               <div className="mt-1 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
                 <h3 className="text-lg font-bold tracking-tight text-[#f5f0de]">{item.label}</h3>
-                <span className="text-sm font-semibold tabular-nums text-[#f5f0de]/75">{item.averageRating.toFixed(1)} / 2</span>
+                <span className="text-sm font-semibold tabular-nums text-[#f5f0de]/75">{formatScore(item.totalScore)} pts</span>
               </div>
-              <p className="mt-0.5 text-xs text-white/40">Average rating · {item.titleCount} {item.titleCount === 1 ? "film" : "films"}</p>
+              <p className="mt-0.5 text-xs text-white/40">{item.films.map((film) => formatScore(film.score)).join(" + ")} = {formatScore(item.totalScore)} points · {item.titleCount} {item.titleCount === 1 ? "film" : "films"}</p>
               <TasteEvidence item={item} />
             </>
           ) : (
@@ -133,9 +137,9 @@ export default function CinemaCardModal({ isOpen, onClose, summary, loading, err
                     <div key={item.label} className="mt-2 border-l border-white/10 pl-3">
                       <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
                         <h3 className="text-lg font-bold tracking-tight text-[#f5f0de]">{item.label}</h3>
-                        <span className="text-sm font-semibold tabular-nums text-[#f5f0de]/75">{item.averageRating.toFixed(1)} / 2</span>
+                        <span className="text-sm font-semibold tabular-nums text-[#f5f0de]/75">{formatScore(item.totalScore)} pts</span>
                       </div>
-                      <p className="mt-0.5 text-xs text-white/40">Average rating · {item.titleCount} {item.titleCount === 1 ? "film" : "films"}</p>
+                      <p className="mt-0.5 text-xs text-white/40">{item.films.map((film) => formatScore(film.score)).join(" + ")} = {formatScore(item.totalScore)} points · {item.titleCount} {item.titleCount === 1 ? "film" : "films"}</p>
                       <TasteEvidence item={item} />
                     </div>
                   )) : <p className="mt-1 text-sm text-white/45">Not enough rated films yet</p>}
