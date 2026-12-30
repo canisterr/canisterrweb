@@ -2,10 +2,16 @@
 
 import { X } from "lucide-react";
 
+export type CinemaCardTaste = {
+  label: string;
+  averageRating: number;
+  titleCount: number;
+};
+
 export type CinemaCardSummary = {
-  topGenres: string[];
-  topDirector: string | null;
-  topActor: string | null;
+  topGenres: CinemaCardTaste[];
+  topDirector: CinemaCardTaste | null;
+  topActor: CinemaCardTaste | null;
   topLanguage: string | null;
   averageRuntimeMinutes: number | null;
   totalLoggedTitles: number;
@@ -29,6 +35,21 @@ function formatRuntime(minutes: number | null): string {
   if (!hours) return `${mins}m average`;
   if (!mins) return `${hours}h average`;
   return `${hours}h ${mins}m average`;
+}
+
+function formatTasteRating(item: CinemaCardTaste) {
+  return `${item.averageRating.toFixed(1)} / 2 average · ${item.titleCount} ${item.titleCount === 1 ? "film" : "films"}`;
+}
+
+function renderTasteValue(value: CinemaCardTaste | null) {
+  return value ? (
+    <div>
+      <p className="text-base font-black text-[#f5f0de] sm:text-lg">{value.label}</p>
+      <p className="mt-1 text-xs font-medium text-[#f5f0de]/45">{formatTasteRating(value)}</p>
+    </div>
+  ) : (
+    <p className="text-sm font-medium text-[#f5f0de]/45">Not enough rated films yet</p>
+  );
 }
 
 function renderValue(value: string | null, emptyLabel = "Not enough data yet") {
@@ -60,7 +81,7 @@ export default function CinemaCardModal({
         role="dialog"
         aria-modal="true"
         aria-labelledby="cinema-card-title"
-        className="relative w-full max-w-xl overflow-hidden rounded-[2rem] border border-white/10 bg-[#0c0c0c] text-[#f5f0de] shadow-[0_28px_90px_rgba(0,0,0,0.65)]"
+        className="relative max-h-[calc(100dvh-1.5rem)] w-full max-w-xl overflow-y-auto overflow-x-hidden rounded-[2rem] border border-white/10 bg-[#0c0c0c] text-[#f5f0de] shadow-[0_28px_90px_rgba(0,0,0,0.65)]"
       >
         <div className="absolute inset-0 bg-[radial-gradient(circle_at_top,rgba(255,122,26,0.22),transparent_36%),linear-gradient(180deg,rgba(255,255,255,0.04),transparent_28%)]" />
         <div className="relative p-5 text-center sm:p-7">
@@ -107,24 +128,29 @@ export default function CinemaCardModal({
             <>
               <div className="mt-8 space-y-6">
                 <div>
-                  <p className="text-[11px] font-black uppercase tracking-[0.24em] text-white/45">Genres</p>
-                  <div className="mt-2">
+                  <p className="text-[11px] font-black uppercase tracking-[0.24em] text-white/45">Top rated genres</p>
+                  <div className="mt-2 space-y-2">
                     {summary.topGenres.length > 0 ? (
-                      <p className="text-base font-black text-[#f5f0de] sm:text-lg">{summary.topGenres.join(" • ")}</p>
+                      summary.topGenres.map((item) => (
+                        <div key={item.label} className="flex flex-col items-center gap-0.5 sm:flex-row sm:items-baseline sm:justify-center sm:gap-2">
+                          <p className="text-base font-black text-[#f5f0de] sm:text-lg">{item.label}</p>
+                          <p className="text-xs font-medium text-[#f5f0de]/45">{formatTasteRating(item)}</p>
+                        </div>
+                      ))
                     ) : (
-                      <p className="text-sm font-medium text-[#f5f0de]/45">Log a bit more to surface your top genres.</p>
+                      <p className="text-sm font-medium text-[#f5f0de]/45">Log rated films to surface your top genres.</p>
                     )}
                   </div>
                 </div>
 
                 <div>
-                  <p className="text-[11px] font-black uppercase tracking-[0.24em] text-white/45">Director</p>
-                  <div className="mt-2">{renderValue(summary.topDirector)}</div>
+                  <p className="text-[11px] font-black uppercase tracking-[0.24em] text-white/45">Top rated director</p>
+                  <div className="mt-2">{renderTasteValue(summary.topDirector)}</div>
                 </div>
 
                 <div>
-                  <p className="text-[11px] font-black uppercase tracking-[0.24em] text-white/45">Lead actor</p>
-                  <div className="mt-2">{renderValue(summary.topActor)}</div>
+                  <p className="text-[11px] font-black uppercase tracking-[0.24em] text-white/45">Top rated lead actor</p>
+                  <div className="mt-2">{renderTasteValue(summary.topActor)}</div>
                 </div>
 
                 <div>

@@ -1394,13 +1394,12 @@ function ProfilePageInner() {
       setCinemaCardLoading(true);
       setCinemaCardError(null);
       const stats = await getDetailedUserStats(targetUser.id);
-      const mostCommon = (items: Array<{ label: string }>) => items[0]?.label || null;
       setCinemaCardSummary({
-        topGenres: stats.genreDistribution.slice(0, 2).map((item) => item.label),
-        topDirector: mostCommon(stats.topDirectors),
-        topActor: mostCommon(stats.topActors),
-        topLanguage: mostCommon(stats.languageDistribution),
-        averageRuntimeMinutes: null,
+        topGenres: stats.topRatedGenres.slice(0, 2),
+        topDirector: stats.topRatedDirectors[0] || null,
+        topActor: stats.topRatedLeadActors[0] || null,
+        topLanguage: stats.languageDistribution[0]?.label || null,
+        averageRuntimeMinutes: stats.averageMovieRuntimeMinutes,
         totalLoggedTitles: stats.movieCount + stats.tvCount,
         totalMovieLogs: stats.movieCount,
       });
