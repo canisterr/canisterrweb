@@ -1400,6 +1400,7 @@ function ProfilePageInner() {
         topActor: stats.topRatedLeadActors[0] || null,
         topLanguage: stats.languageDistribution[0]?.label || null,
         averageRuntimeMinutes: stats.averageMovieRuntimeMinutes,
+        runtimeMovieCount: stats.runtimeMovieCount,
         totalLoggedTitles: stats.movieCount + stats.tvCount,
         totalMovieLogs: stats.movieCount,
       });
@@ -1416,7 +1417,7 @@ function ProfilePageInner() {
     if (!profileUser) return;
 
     setIsCinemaCardOpen(true);
-    if (!cinemaCardSummary && !cinemaCardLoading) {
+    if ((!cinemaCardSummary || typeof cinemaCardSummary.runtimeMovieCount !== "number") && !cinemaCardLoading) {
       void loadCinemaCard(profileUser);
     }
   };

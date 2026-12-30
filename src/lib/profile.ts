@@ -66,6 +66,7 @@ export interface DetailedUserStats {
   topRatedDirectors: RatedStatItem[];
   topRatedLeadActors: RatedStatItem[];
   averageMovieRuntimeMinutes: number | null;
+  runtimeMovieCount: number;
   topActors: StatDistributionItem[];
   topDirectors: StatDistributionItem[];
   topTvDirectors: StatDistributionItem[];
@@ -164,7 +165,9 @@ function createDistribution(
     }));
 }
 
-function createRatedDistribution(counts: Map<string, { total: number; titleCount: number; films: Array<{ title: string; rating: number }> }>): RatedStatItem[] {
+function createRatedDistribution(
+  counts: Map<string, { total: number; titleCount: number; films: Array<{ title: string; rating: number }> }>
+): RatedStatItem[] {
   return [...counts.entries()]
     .map(([label, value]) => ({
       label,
@@ -510,7 +513,8 @@ export async function getDetailedUserStats(
           Array.isArray(cachedStats?.topRatedLeadActors) &&
           [cachedStats.topRatedGenres, cachedStats.topRatedDirectors, cachedStats.topRatedLeadActors]
             .every((items) => items.every((item) => Array.isArray(item.films))) &&
-          Object.prototype.hasOwnProperty.call(cachedStats, "averageMovieRuntimeMinutes");
+          Object.prototype.hasOwnProperty.call(cachedStats, "averageMovieRuntimeMinutes") &&
+          typeof cachedStats.runtimeMovieCount === "number";
         if (!options.fresh && data.payload?.day === localDay && cachedStats && hasCinemaCardStats) return cachedStats as DetailedUserStats;
       }
     }
@@ -652,7 +656,12 @@ export async function getDetailedUserStats(
     const ratedGenreCounts = new Map<string, { total: number; titleCount: number; films: Array<{ title: string; rating: number }> }>();
     const ratedDirectorCounts = new Map<string, { total: number; titleCount: number; films: Array<{ title: string; rating: number }> }>();
     const ratedLeadActorCounts = new Map<string, { total: number; titleCount: number; films: Array<{ title: string; rating: number }> }>();
-    const addRatedTitle = (counts: Map<string, { total: number; titleCount: number; films: Array<{ title: string; rating: number }> }>, label: string, title: string, rating: number) => {
+    const addRatedTitle = (
+      counts: Map<string, { total: number; titleCount: number; films: Array<{ title: string; rating: number }> }>,
+      label: string,
+      title: string,
+      rating: number
+    ) => {
       const current = counts.get(label) || { total: 0, titleCount: 0, films: [] };
       current.total += rating;
       current.titleCount += 1;
@@ -681,8 +690,9 @@ export async function getDetailedUserStats(
     const movieRuntimes = [...uniqueMovieEntries.values()]
       .map(({ content }) => Number(content?.runtime))
       .filter((runtime) => Number.isFinite(runtime) && runtime > 0);
-    const averageMovieRuntimeMinutes = movieRuntimes.length
-      ? Math.round(movieRuntimes.reduce((total, runtime) => total + runtime, 0) / movieRuntimes.length)
+    const runtimeMovieCount = movieRuntimes.length;
+    const averageMovieRuntimeMinutes = runtimeMovieCount
+      ? Math.round(movieRuntimes.reduce((total, runtime) => total + runtime, 0) / runtimeMovieCount)
       : null;
     const topRatedGenres = createRatedDistribution(ratedGenreCounts);
     const topRatedDirectors = createRatedDistribution(ratedDirectorCounts);
@@ -986,6 +996,7 @@ export async function getDetailedUserStats(
       topRatedDirectors,
       topRatedLeadActors,
       averageMovieRuntimeMinutes,
+      runtimeMovieCount,
       topActors: createDistribution(actorCounts, Number.MAX_SAFE_INTEGER, actorImageUrls),
       topDirectors: createDistribution(directorCounts, Number.MAX_SAFE_INTEGER, directorImageUrls),
       topTvDirectors: createDistribution(tvDirectorCounts, Number.MAX_SAFE_INTEGER, tvDirectorImageUrls),
@@ -1047,6 +1058,7 @@ export async function getDetailedUserStats(
       topRatedDirectors: [],
       topRatedLeadActors: [],
       averageMovieRuntimeMinutes: null,
+      runtimeMovieCount: 0,
       topActors: [],
       topDirectors: [],
       topTvDirectors: [],
