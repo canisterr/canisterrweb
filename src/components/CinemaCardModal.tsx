@@ -47,14 +47,14 @@ export default function CinemaCardModal({ isOpen, onClose, summary, loading, err
         role="dialog"
         aria-modal="true"
         aria-labelledby="cinema-card-title"
-        className="relative max-h-[calc(100dvh-1.5rem)] w-full max-w-xl overflow-y-auto border border-white/12 bg-[#090909] text-[#f5f0de] shadow-2xl"
+        className="relative max-h-[calc(100dvh-1.5rem)] w-full max-w-xl overflow-y-auto rounded-2xl border border-white/12 bg-[#090909] text-[#f5f0de] shadow-2xl"
       >
         <header className="flex items-center justify-between gap-4 border-b border-white/10 px-5 py-4 sm:px-7">
           <h2 id="cinema-card-title" className="text-xl font-bold tracking-tight sm:text-2xl">Cinema card</h2>
           <button
             type="button"
             onClick={onClose}
-            className="inline-flex h-9 w-9 shrink-0 items-center justify-center border border-white/15 text-white/70 transition hover:border-[#ff9b52] hover:text-[#f5f0de]"
+            className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-white/15 text-white/70 transition hover:border-[#ff9b52] hover:text-[#f5f0de]"
             aria-label="Close cinema card"
           >
             <X className="h-4 w-4" />
