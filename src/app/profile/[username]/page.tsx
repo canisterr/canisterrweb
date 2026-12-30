@@ -1395,14 +1395,12 @@ function ProfilePageInner() {
       setCinemaCardError(null);
       const stats = await getDetailedUserStats(targetUser.id);
       setCinemaCardSummary({
-        topGenres: stats.topRatedGenres.slice(0, 2),
-        topDirector: stats.topRatedDirectors[0] || null,
-        topActor: stats.topRatedLeadActors[0] || null,
-        topLanguage: stats.languageDistribution[0]?.label || null,
+        genres: stats.topRatedGenres.slice(0, 2).map((item) => item.label),
+        director: stats.topRatedDirectors[0]?.label || null,
+        leadActor: stats.topRatedLeadActors[0]?.label || null,
+        language: stats.languageDistribution[0]?.label || null,
         averageRuntimeMinutes: stats.averageMovieRuntimeMinutes,
-        runtimeMovieCount: stats.runtimeMovieCount,
         totalLoggedTitles: stats.movieCount + stats.tvCount,
-        totalMovieLogs: stats.movieCount,
       });
     } catch (error) {
       console.error("[PROFILE] Error loading cinema card:", error);
@@ -1417,7 +1415,7 @@ function ProfilePageInner() {
     if (!profileUser) return;
 
     setIsCinemaCardOpen(true);
-    if ((!cinemaCardSummary || typeof cinemaCardSummary.runtimeMovieCount !== "number") && !cinemaCardLoading) {
+    if ((!cinemaCardSummary || !Array.isArray(cinemaCardSummary.genres)) && !cinemaCardLoading) {
       void loadCinemaCard(profileUser);
     }
   };
