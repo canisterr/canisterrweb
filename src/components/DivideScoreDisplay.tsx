@@ -10,7 +10,7 @@ export default function DivideScoreDisplay({ counts }: { counts: RatingCounts })
         ? "#ffb36b"
         : "#f5f0de";
   return (
-    <div className="mt-5 flex items-center justify-between gap-3 rounded-xl border border-white/10 bg-white/[0.035] px-3.5 py-3 text-left sm:px-4">
+    <div className="mt-5 flex items-center justify-between gap-3 px-1 py-2 text-left sm:px-0">
       <div className="min-w-0">
         <p className="text-[9px] font-bold uppercase tracking-[0.2em] text-white/40">Verdict</p>
         <p className="mt-1 truncate text-sm font-bold text-[#f5f0de]">{result?.verdict ?? "Waiting for ratings"}</p>

@@ -541,30 +541,6 @@ function MoviePageBody({ initialResolved, queryParams }: {
       new Date(b.watched_date).getTime() - new Date(a.watched_date).getTime()
     );
   }, [friendLogs, user?.id]);
-  const ratingCategories = [
-    { label: "Bad", key: "bad", count: reactionBreakdown.bad, color: "#595959", text: "text-[#777]" },
-    { label: "Average", key: "average", count: reactionBreakdown.average, color: "#918a7c", text: "text-[#a49d90]" },
-    { label: "Good", key: "good", count: reactionBreakdown.good, color: "#f5f0de", text: "text-[#f5f0de]" },
-    { label: "Masterpiece", key: "masterpiece", count: reactionBreakdown.masterpiece, color: "#ff7a1a", text: "text-[#ff7a1a]" },
-  ];
-  const ratedCount = ratingCategories.reduce((total, category) => total + category.count, 0);
-  const ratingSegmentCount = 40;
-  const ratingSegments = ratingCategories.map((category) => ({
-    ...category,
-    segments: ratedCount ? Math.floor((category.count / ratedCount) * ratingSegmentCount) : 0,
-    percentage: ratedCount ? Math.round((category.count / ratedCount) * 100) : 0,
-  }));
-  if (ratedCount > 0) {
-    const remainingSegments = ratingSegmentCount - ratingSegments.reduce((total, category) => total + category.segments, 0);
-    const byRemainder = ratingCategories.map((category, index) => ({
-      index,
-      remainder: ((category.count / ratedCount) * ratingSegmentCount) % 1,
-    })).sort((a, b) => b.remainder - a.remainder);
-    for (let index = 0; index < remainingSegments; index += 1) {
-      ratingSegments[byRemainder[index % byRemainder.length].index].segments += 1;
-    }
-  }
-
   const renderCastRow = (person: MovieCreditPerson) => (
     <Link
       key={person.id}
@@ -792,22 +768,7 @@ function MoviePageBody({ initialResolved, queryParams }: {
                   </div>
                 ) : null}
 
-                <div className="mt-7 w-full text-center">
-                  <div className="mb-2 flex items-center justify-between gap-3 text-[10px] uppercase tracking-[0.16em] text-white/45 sm:text-[11px]">
-                    <span>Rating distribution</span>
-                    <span>{reactionBreakdown.total} rating{reactionBreakdown.total === 1 ? "" : "s"}</span>
-                  </div>
-                  <div className="grid gap-1.5 sm:gap-2" style={{ gridTemplateColumns: `repeat(${ratingSegmentCount}, minmax(0, 1fr))` }} role="img" aria-label={`Rating distribution across ${ratedCount} ratings`}>
-                    {ratedCount > 0
-                      ? ratingSegments.flatMap((category) => Array.from({ length: category.segments }, (_, index) => <span key={`${category.key}-${index}`} className="h-8 rounded-[2px] sm:h-10" style={{ backgroundColor: category.color }} />))
-                      : Array.from({ length: ratingSegmentCount }, (_, index) => <span key={index} className="h-8 rounded-[2px] bg-white/10 sm:h-10" />)}
-                  </div>
-                  <div className="mt-5 grid grid-cols-4 gap-2 text-center sm:mt-6 sm:gap-4">
-                    {ratingSegments.map((category) => <button key={category.key} type="button" onClick={() => setBannerMessage(`${category.count} ${category.label.toLowerCase()} rating${category.count === 1 ? "" : "s"}`)} className="min-w-0 text-center focus-visible:outline-2 focus-visible:outline-[#ff7a1a]">
-                      <span className={`block text-base font-black tabular-nums sm:text-2xl ${category.text}`}>{category.percentage}%</span>
-                      <span className="mt-1 block truncate text-[10px] text-white/55 sm:mt-2 sm:text-xs">{category.label}</span>
-                    </button>)}
-                  </div>
+                <div className="mt-7 w-full">
                   <DivideScoreDisplay counts={reactionBreakdown} />
                   <div className="mt-6">
                     <div className="grid grid-cols-3 gap-2 text-center">
