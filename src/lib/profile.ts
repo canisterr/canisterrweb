@@ -67,6 +67,7 @@ export interface DetailedUserStats {
   topRatedLeadActors: RatedStatItem[];
   averageMovieRuntimeMinutes: number | null;
   runtimeMovieCount: number;
+  cinemaCardRatingScaleVersion: 2;
   topActors: StatDistributionItem[];
   topDirectors: StatDistributionItem[];
   topTvDirectors: StatDistributionItem[];
@@ -514,7 +515,8 @@ export async function getDetailedUserStats(
           [cachedStats.topRatedGenres, cachedStats.topRatedDirectors, cachedStats.topRatedLeadActors]
             .every((items) => items.every((item) => Array.isArray(item.films))) &&
           Object.prototype.hasOwnProperty.call(cachedStats, "averageMovieRuntimeMinutes") &&
-          typeof cachedStats.runtimeMovieCount === "number";
+          typeof cachedStats.runtimeMovieCount === "number" &&
+          cachedStats.cinemaCardRatingScaleVersion === 2;
         if (!options.fresh && data.payload?.day === localDay && cachedStats && hasCinemaCardStats) return cachedStats as DetailedUserStats;
       }
     }
@@ -660,20 +662,22 @@ export async function getDetailedUserStats(
       counts: Map<string, { total: number; titleCount: number; films: Array<{ title: string; rating: number }> }>,
       label: string,
       title: string,
-      rating: number
+      score: number,
+      reaction: number
     ) => {
       const current = counts.get(label) || { total: 0, titleCount: 0, films: [] };
-      current.total += rating;
+      current.total += score;
       current.titleCount += 1;
-      current.films.push({ title, rating });
+      current.films.push({ title, rating: reaction });
       counts.set(label, current);
     };
     for (const entry of latestRatedMovieEntries.values()) {
       if (!entry.content || entry.log.reaction === null) continue;
-      const rating = entry.log.reaction;
+      const reaction = entry.log.reaction;
+      const score = reaction === 1.5 ? 1 : reaction === 1 ? 1.5 : reaction;
       const title = entry.log.content_summary?.title || entry.log.title_snapshot || entry.content.title || "Unknown film";
       for (const genre of new Set((entry.content.genres || []).map((value) => value.trim()).filter(Boolean))) {
-        addRatedTitle(ratedGenreCounts, genre, title, rating);
+        addRatedTitle(ratedGenreCounts, genre, title, score, reaction);
       }
 
       const crew = ((entry.content as Content & { crew_details?: Array<{ name?: string | null; job?: string | null }> }).crew_details || []);
@@ -681,11 +685,11 @@ export async function getDetailedUserStats(
         entry.content.director?.trim(),
         ...crew.filter((person) => person.job?.toLowerCase() === "director").map((person) => person.name?.trim()),
       ].filter((name): name is string => Boolean(name)));
-      directors.forEach((director) => addRatedTitle(ratedDirectorCounts, director, title, rating));
+      directors.forEach((director) => addRatedTitle(ratedDirectorCounts, director, title, score, reaction));
 
       const cast = ((entry.content as Content & { cast_details?: Array<{ name?: string | null }> }).cast_details || []);
       const leadActor = cast[0]?.name?.trim() || entry.content.actors?.[0]?.trim();
-      if (leadActor) addRatedTitle(ratedLeadActorCounts, leadActor, title, rating);
+      if (leadActor) addRatedTitle(ratedLeadActorCounts, leadActor, title, score, reaction);
     }
     const movieRuntimes = [...uniqueMovieEntries.values()]
       .map(({ content }) => Number(content?.runtime))
@@ -997,6 +1001,7 @@ export async function getDetailedUserStats(
       topRatedLeadActors,
       averageMovieRuntimeMinutes,
       runtimeMovieCount,
+      cinemaCardRatingScaleVersion: 2,
       topActors: createDistribution(actorCounts, Number.MAX_SAFE_INTEGER, actorImageUrls),
       topDirectors: createDistribution(directorCounts, Number.MAX_SAFE_INTEGER, directorImageUrls),
       topTvDirectors: createDistribution(tvDirectorCounts, Number.MAX_SAFE_INTEGER, tvDirectorImageUrls),
@@ -1059,6 +1064,7 @@ export async function getDetailedUserStats(
       topRatedLeadActors: [],
       averageMovieRuntimeMinutes: null,
       runtimeMovieCount: 0,
+      cinemaCardRatingScaleVersion: 2,
       topActors: [],
       topDirectors: [],
       topTvDirectors: [],
