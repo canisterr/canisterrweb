@@ -6,6 +6,7 @@ export type CinemaCardTaste = {
   label: string;
   averageRating: number;
   titleCount: number;
+  films: Array<{ title: string; rating: number }>;
 };
 
 export type CinemaCardSummary = {
@@ -41,11 +42,36 @@ function formatTasteRating(item: CinemaCardTaste) {
   return `${item.averageRating.toFixed(1)} / 2 average · ${item.titleCount} ${item.titleCount === 1 ? "film" : "films"}`;
 }
 
+function formatMovieRating(rating: number) {
+  if (rating === 2) return "Masterpiece";
+  if (rating === 1.5) return "Average";
+  if (rating === 1) return "Good";
+  if (rating === 0) return "Bad";
+  return `${rating} / 2`;
+}
+
+function RatedFilms({ item }: { item: CinemaCardTaste }) {
+  return (
+    <details className="mt-2 text-left">
+      <summary className="cursor-pointer text-xs font-semibold text-[#ff9b52]">See rated films</summary>
+      <ul className="mt-2 space-y-1.5">
+        {item.films.map((film, index) => (
+          <li key={`${film.title}-${index}`} className="flex items-baseline justify-between gap-3 text-xs">
+            <span className="min-w-0 truncate text-[#f5f0de]/75">{film.title}</span>
+            <span className="shrink-0 font-semibold text-[#f5f0de]/45">{formatMovieRating(film.rating)}</span>
+          </li>
+        ))}
+      </ul>
+    </details>
+  );
+}
+
 function renderTasteValue(value: CinemaCardTaste | null) {
   return value ? (
     <div>
       <p className="text-base font-black text-[#f5f0de] sm:text-lg">{value.label}</p>
       <p className="mt-1 text-xs font-medium text-[#f5f0de]/45">{formatTasteRating(value)}</p>
+      <RatedFilms item={value} />
     </div>
   ) : (
     <p className="text-sm font-medium text-[#f5f0de]/45">Not enough rated films yet</p>
@@ -133,8 +159,11 @@ export default function CinemaCardModal({
                     {summary.topGenres.length > 0 ? (
                       summary.topGenres.map((item) => (
                         <div key={item.label} className="flex flex-col items-center gap-0.5 sm:flex-row sm:items-baseline sm:justify-center sm:gap-2">
-                          <p className="text-base font-black text-[#f5f0de] sm:text-lg">{item.label}</p>
-                          <p className="text-xs font-medium text-[#f5f0de]/45">{formatTasteRating(item)}</p>
+                          <div>
+                            <p className="text-base font-black text-[#f5f0de] sm:text-lg">{item.label}</p>
+                            <p className="text-xs font-medium text-[#f5f0de]/45">{formatTasteRating(item)}</p>
+                            <RatedFilms item={item} />
+                          </div>
                         </div>
                       ))
                     ) : (

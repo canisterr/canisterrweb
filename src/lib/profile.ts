@@ -25,6 +25,7 @@ export interface RatedStatItem {
   label: string;
   averageRating: number;
   titleCount: number;
+  films: Array<{ title: string; rating: number }>;
 }
 
 export interface StatHighlightItem {
@@ -163,12 +164,13 @@ function createDistribution(
     }));
 }
 
-function createRatedDistribution(counts: Map<string, { total: number; titleCount: number }>): RatedStatItem[] {
+function createRatedDistribution(counts: Map<string, { total: number; titleCount: number; films: Array<{ title: string; rating: number }> }>): RatedStatItem[] {
   return [...counts.entries()]
     .map(([label, value]) => ({
       label,
       averageRating: value.total / value.titleCount,
       titleCount: value.titleCount,
+      films: value.films.slice().sort((a, b) => b.rating - a.rating || a.title.localeCompare(b.title)),
     }))
     .sort((a, b) => b.averageRating - a.averageRating || b.titleCount - a.titleCount || a.label.localeCompare(b.label));
 }
@@ -506,6 +508,8 @@ export async function getDetailedUserStats(
         const hasCinemaCardStats = Array.isArray(cachedStats?.topRatedGenres) &&
           Array.isArray(cachedStats?.topRatedDirectors) &&
           Array.isArray(cachedStats?.topRatedLeadActors) &&
+          [cachedStats.topRatedGenres, cachedStats.topRatedDirectors, cachedStats.topRatedLeadActors]
+            .every((items) => items.every((item) => Array.isArray(item.films))) &&
           Object.prototype.hasOwnProperty.call(cachedStats, "averageMovieRuntimeMinutes");
         if (!options.fresh && data.payload?.day === localDay && cachedStats && hasCinemaCardStats) return cachedStats as DetailedUserStats;
       }
@@ -645,20 +649,22 @@ export async function getDetailedUserStats(
       }
     }
 
-    const ratedGenreCounts = new Map<string, { total: number; titleCount: number }>();
-    const ratedDirectorCounts = new Map<string, { total: number; titleCount: number }>();
-    const ratedLeadActorCounts = new Map<string, { total: number; titleCount: number }>();
-    const addRatedTitle = (counts: Map<string, { total: number; titleCount: number }>, label: string, rating: number) => {
-      const current = counts.get(label) || { total: 0, titleCount: 0 };
+    const ratedGenreCounts = new Map<string, { total: number; titleCount: number; films: Array<{ title: string; rating: number }> }>();
+    const ratedDirectorCounts = new Map<string, { total: number; titleCount: number; films: Array<{ title: string; rating: number }> }>();
+    const ratedLeadActorCounts = new Map<string, { total: number; titleCount: number; films: Array<{ title: string; rating: number }> }>();
+    const addRatedTitle = (counts: Map<string, { total: number; titleCount: number; films: Array<{ title: string; rating: number }> }>, label: string, title: string, rating: number) => {
+      const current = counts.get(label) || { total: 0, titleCount: 0, films: [] };
       current.total += rating;
       current.titleCount += 1;
+      current.films.push({ title, rating });
       counts.set(label, current);
     };
     for (const entry of latestRatedMovieEntries.values()) {
       if (!entry.content || entry.log.reaction === null) continue;
       const rating = entry.log.reaction;
+      const title = entry.log.content_summary?.title || entry.log.title_snapshot || entry.content.title || "Unknown film";
       for (const genre of new Set((entry.content.genres || []).map((value) => value.trim()).filter(Boolean))) {
-        addRatedTitle(ratedGenreCounts, genre, rating);
+        addRatedTitle(ratedGenreCounts, genre, title, rating);
       }
 
       const crew = ((entry.content as Content & { crew_details?: Array<{ name?: string | null; job?: string | null }> }).crew_details || []);
@@ -666,11 +672,11 @@ export async function getDetailedUserStats(
         entry.content.director?.trim(),
         ...crew.filter((person) => person.job?.toLowerCase() === "director").map((person) => person.name?.trim()),
       ].filter((name): name is string => Boolean(name)));
-      directors.forEach((director) => addRatedTitle(ratedDirectorCounts, director, rating));
+      directors.forEach((director) => addRatedTitle(ratedDirectorCounts, director, title, rating));
 
       const cast = ((entry.content as Content & { cast_details?: Array<{ name?: string | null }> }).cast_details || []);
       const leadActor = cast[0]?.name?.trim() || entry.content.actors?.[0]?.trim();
-      if (leadActor) addRatedTitle(ratedLeadActorCounts, leadActor, rating);
+      if (leadActor) addRatedTitle(ratedLeadActorCounts, leadActor, title, rating);
     }
     const movieRuntimes = [...uniqueMovieEntries.values()]
       .map(({ content }) => Number(content?.runtime))
