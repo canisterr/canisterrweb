@@ -107,7 +107,7 @@ export default function AdminFeaturedLists() {
           <p className="text-[8px] font-bold uppercase tracking-[.16em] text-[#ff9b52]">Canister collection</p>
           <h2 className="mt-1 truncate font-serif text-lg font-bold leading-tight text-[#f4efdf] sm:text-xl"><Link href={listHref} className="transition-colors hover:text-[#ffb36b]">{featured.title}</Link></h2>
         </div>
-        <div className="w-full overflow-hidden rounded-md border border-white/10 bg-[#080808] p-0" aria-label={`${covers.length} featured title stills`}>
+        <div className="w-full overflow-hidden border border-white/10 bg-[#080808] p-0" aria-label={`${covers.length} featured title stills`}>
           <div className="flex items-center justify-around gap-1 pb-1.5" aria-hidden="true">{perforations}</div>
           <div className="grid grid-cols-3 gap-1.5 bg-black">
           {covers.map((item) => {
