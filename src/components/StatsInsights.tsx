@@ -7,6 +7,7 @@ import Link from "next/link";
 import Image from "@/components/AppImage";
 import { getCountryCode } from "@/lib/passport";
 import { getReactionAverageLabel, type DetailedUserStats, type StatDistributionItem } from "@/lib/profile";
+import styles from "./StatsInsights.module.css";
 
 interface StatsInsightsProps {
   stats: DetailedUserStats;
@@ -16,21 +17,22 @@ interface StatsInsightsProps {
 }
 
 function SectionHeading({ number, children }: { number: string; children: string }) {
-  return <div className="col-span-3 mb-1 flex items-baseline gap-2.5 border-t border-white/10 pt-4 sm:pt-5">
-    <span className="text-[10px] font-semibold tabular-nums text-[#c45b2a]">{number}</span>
-    <h3 className="font-serif text-lg tracking-tight text-[#f5f0de] sm:text-xl">{children}</h3>
+  return <div className="col-span-3 mb-0 flex items-center gap-2.5 border-t border-[#55e4d4]/20 pt-3 sm:pt-4">
+    <span className="font-mono text-[10px] font-bold tabular-nums text-[#ff9b52]">{number} /</span>
+    <h3 className="font-mono text-sm font-bold uppercase tracking-[0.1em] text-[#f5f0de] sm:text-base">{children}</h3>
   </div>;
 }
 
 function CollectionOverview({ stats, onStatClick }: { stats: DetailedUserStats; onStatClick?: StatsInsightsProps["onStatClick"] }) {
-  return <div className="col-span-3 flex items-center gap-4 border-y border-white/10 py-4 sm:gap-6 sm:py-5">
-    <button type="button" onClick={onStatClick ? () => onStatClick("all") : undefined} className="font-serif text-6xl leading-none tracking-[-0.06em] text-[#f5f0de] focus-visible:outline-2 focus-visible:outline-[#c45b2a] sm:text-7xl">{stats.totalLogged}</button>
-    <div className="min-w-0 flex-1 border-l border-white/10 pl-4 sm:pl-6">
-      <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-[#f5f0de]/45 sm:text-xs">Titles logged</p>
-      <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs sm:text-sm">
-        <button type="button" onClick={onStatClick ? () => onStatClick("movie") : undefined} className="text-[#f5f0de]/80 transition hover:text-[#f5f0de]"><strong className="font-semibold text-[#f5f0de]">{stats.movieCount}</strong> movies</button>
+  return <div className="col-span-3 flex items-center gap-4 border-y border-[#55e4d4]/25 bg-[#0b1c22]/75 px-3 py-4 sm:gap-6 sm:px-5 sm:py-5">
+    <button type="button" onClick={onStatClick ? () => onStatClick("all") : undefined} className={`${styles.displayNumber} text-5xl font-bold leading-none tracking-[-0.08em] focus-visible:outline-2 focus-visible:outline-[#55e4d4] sm:text-6xl`}>{stats.totalLogged}</button>
+    <div className="min-w-0 flex-1 border-l border-[#55e4d4]/25 pl-4 sm:pl-6">
+      <p className="font-mono text-[9px] font-bold uppercase tracking-[0.16em] text-[#55e4d4] sm:text-[10px]">Archive index</p>
+      <p className="mt-1 font-mono text-[9px] uppercase tracking-[0.12em] text-[#f5f0de]/40 sm:text-[10px]">Titles logged</p>
+      <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm sm:text-base">
+        <button type="button" onClick={onStatClick ? () => onStatClick("movie") : undefined} className="font-mono text-xs text-[#f5f0de]/75 transition hover:text-[#f5f0de]"><strong className="font-bold text-[#f5f0de]">{stats.movieCount}</strong> films</button>
         <span className="h-3 w-px bg-white/15" aria-hidden="true" />
-        <button type="button" onClick={onStatClick ? () => onStatClick("tv") : undefined} className="text-[#f5f0de]/80 transition hover:text-[#f5f0de]"><strong className="font-semibold text-[#d46b35]">{stats.tvCount}</strong> shows</button>
+        <button type="button" onClick={onStatClick ? () => onStatClick("tv") : undefined} className="font-mono text-xs text-[#f5f0de]/75 transition hover:text-[#f5f0de]"><strong className="font-bold text-[#ff9b52]">{stats.tvCount}</strong> {stats.tvCount === 1 ? "show" : "shows"}</button>
       </div>
     </div>
   </div>;
@@ -38,10 +40,10 @@ function CollectionOverview({ stats, onStatClick }: { stats: DetailedUserStats; 
 
 function RatingDistribution({ stats, onStatClick }: { stats: DetailedUserStats; onStatClick?: StatsInsightsProps["onStatClick"] }) {
   const categories = [
-    { label: "Bad", key: "bad" as const, count: stats.badCount, color: "#595959", text: "text-[#777]" },
-    { label: "Average", key: "average" as const, count: stats.averageCount, color: "#918a7c", text: "text-[#a49d90]" },
-    { label: "Good", key: "good" as const, count: stats.goodCount, color: "#f5f0de", text: "text-[#f5f0de]" },
-    { label: "Masterpiece", key: "masterpiece" as const, count: stats.masterpieceCount, color: "#c45b2a", text: "text-[#c45b2a]" },
+    { label: "Bad", key: "bad" as const, count: stats.badCount, color: "#a85b55", text: "text-[#c98278]" },
+    { label: "Average", key: "average" as const, count: stats.averageCount, color: "#c5a15a", text: "text-[#d3b976]" },
+    { label: "Good", key: "good" as const, count: stats.goodCount, color: "#55e4d4", text: "text-[#55e4d4]" },
+    { label: "Masterpiece", key: "masterpiece" as const, count: stats.masterpieceCount, color: "#ff9b52", text: "text-[#ff9b52]" },
   ];
   const total = categories.reduce((sum, item) => sum + item.count, 0);
   const segmentCount = 40;
@@ -77,12 +79,12 @@ function RatingDistribution({ stats, onStatClick }: { stats: DetailedUserStats; 
 function TopGenres({ items, onItemClick }: { items: StatDistributionItem[]; onItemClick?: (value: string) => void }) {
   const top = items.slice(0, 4);
   const maxPercentage = Math.max(1, ...top.map((item) => item.percentage));
-  return <div className="col-span-2 flex min-h-32 flex-col border-t border-white/10 pt-3 sm:min-h-40 sm:pt-4">
-    <h3 className="text-[10px] font-semibold uppercase tracking-[0.16em] text-[#f5f0de]/45 sm:text-xs">Genres</h3>
+  return <div className="col-span-2 flex min-h-32 flex-col border-l-2 border-[#55e4d4]/55 bg-[#0b1c22]/45 py-3 pl-3 sm:min-h-40 sm:py-4 sm:pl-4">
+    <h3 className="font-mono text-[9px] font-bold uppercase tracking-[0.16em] text-[#55e4d4]/80 sm:text-[10px]">Genres</h3>
     {top.length ? <div className="mt-3 space-y-2.5" aria-label="Top genres by share">
       {top.map((item) => <button key={item.label} type="button" onClick={onItemClick ? () => onItemClick(item.label) : undefined} className="block w-full text-left focus-visible:outline-2 focus-visible:outline-[#c45b2a]" aria-label={`${item.label}: ${item.percentage}%`}>
         <span className="flex items-baseline justify-between gap-2 text-xs"><span className="truncate font-medium text-[#f5f0de]/85">{item.label}</span><span className="shrink-0 tabular-nums text-[#f5f0de]/50">{item.percentage}%</span></span>
-        <span className="mt-1.5 block h-px bg-white/10"><span className="block h-px bg-[#c45b2a]" style={{ width: `${(item.percentage / maxPercentage) * 100}%` }} /></span>
+        <span className="mt-1.5 block h-1 bg-[#f5f0de]/[0.07]"><span className="block h-full bg-[#55e4d4]" style={{ width: `${(item.percentage / maxPercentage) * 100}%` }} /></span>
       </button>)}
     </div> : <p className="mt-8 text-xs text-white/45">Genre details will appear as you log titles.</p>}
   </div>;
@@ -106,7 +108,7 @@ function VerdictCard({ stats, onStatClick }: { stats: DetailedUserStats; onStatC
     { label: "Masterpiece", count: stats.masterpieceCount, key: "masterpiece" as const },
   ];
   return <div className="col-span-2 min-w-0 pt-1 text-[#f5f0de]">
-    <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-[#f5f0de]/45 sm:text-xs">Your verdict</p>
+    <p className="font-mono text-[9px] font-bold uppercase tracking-[0.16em] text-[#55e4d4]/75 sm:text-[10px]">Your verdict</p>
     <div className="mt-3 flex min-w-0 flex-col gap-3 sm:gap-4">
       <h3 className="min-w-0 max-w-full break-words text-2xl font-semibold leading-tight text-[#f5f0de] sm:text-3xl">{overallVerdict}</h3>
       <div className="grid grid-cols-4 gap-2">
@@ -121,10 +123,10 @@ function VerdictCard({ stats, onStatClick }: { stats: DetailedUserStats; onStatC
 
 function MonthCard({ stats }: { stats: DetailedUserStats }) {
   return <div className="flex min-h-32 flex-col pt-1 text-center">
-    <h3 className="text-[10px] font-semibold uppercase tracking-[0.16em] text-[#f5f0de]/45 sm:text-xs">This month</h3>
+    <h3 className="font-mono text-[9px] font-bold uppercase tracking-[0.16em] text-[#55e4d4]/75 sm:text-[10px]">This month</h3>
     <div className="mt-3 grid w-full grid-cols-2 gap-2">
-      <div><p className="text-2xl font-semibold leading-none text-[#d46b35] sm:text-3xl">{stats.movieCountThisMonth}</p><p className="mt-2 text-[10px] text-[#f5f0de]/45 sm:text-xs">Movies</p></div>
-      <div><p className="text-2xl font-semibold leading-none text-[#d46b35] sm:text-3xl">{stats.tvCountThisMonth}</p><p className="mt-2 text-[10px] text-[#f5f0de]/45 sm:text-xs">TV</p></div>
+      <div><p className="font-mono text-2xl font-bold leading-none text-[#ff9b52] sm:text-3xl">{stats.movieCountThisMonth}</p><p className="mt-2 text-[10px] text-[#f5f0de]/45 sm:text-xs">Movies</p></div>
+      <div><p className="font-mono text-2xl font-bold leading-none text-[#ff9b52] sm:text-3xl">{stats.tvCountThisMonth}</p><p className="mt-2 text-[10px] text-[#f5f0de]/45 sm:text-xs">TV</p></div>
     </div>
   </div>;
 }
@@ -135,10 +137,10 @@ function TheatreRunRate({ stats }: { stats: DetailedUserStats }) {
     : null;
 
   return <div className="col-span-1 flex min-h-24 flex-col justify-center pt-1 text-left sm:min-h-32">
-    <h3 className="text-[10px] font-semibold uppercase tracking-[0.16em] text-[#f5f0de]/45 sm:text-xs">In theatres</h3>
-    <span className="mt-2 text-3xl font-semibold tabular-nums text-[#f5f0de] sm:text-4xl">{percentage === null ? "—" : `${percentage}%`}</span>
-    <div className="mt-3 h-px w-full overflow-hidden bg-[#f5f0de]/10" aria-hidden="true">
-      <div className="h-full bg-[#c45b2a]" style={{ width: `${percentage ?? 0}%` }} />
+    <h3 className="font-mono text-[9px] font-bold uppercase tracking-[0.16em] text-[#55e4d4]/75 sm:text-[10px]">In theatres</h3>
+    <span className="mt-2 font-mono text-3xl font-bold tabular-nums text-[#f5f0de] sm:text-4xl">{percentage === null ? "—" : `${percentage}%`}</span>
+    <div className="mt-3 h-1 w-full overflow-hidden bg-[#f5f0de]/10" aria-hidden="true">
+      <div className="h-full bg-[#55e4d4]" style={{ width: `${percentage ?? 0}%` }} />
     </div>
   </div>;
 }
@@ -151,8 +153,8 @@ function RecentlyWatchedCard({ stats }: { stats: DetailedUserStats }) {
       {item?.posterUrl ? <Image src={item.posterUrl} alt="" fill sizes="80px" className="object-cover" /> : <span className="flex h-full items-center justify-center px-2 text-center text-[9px] font-bold uppercase tracking-wider text-[#f5f0de]/30">No poster</span>}
     </div>
     <div className="min-w-0">
-      <p className="text-[9px] font-semibold uppercase tracking-[0.16em] text-[#f5f0de]/45">Recently watched</p>
-      <h3 className="mt-2 truncate text-lg font-semibold text-[#f5f0de] sm:text-2xl"><FilmTitle title={item?.title || "Your latest watch"} contentId={item?.contentId} mediaType={item?.contentType} /></h3>
+    <p className="font-mono text-[9px] font-bold uppercase tracking-[0.16em] text-[#55e4d4]/75">Recently watched</p>
+      <h3 className="mt-2 truncate font-mono text-base font-bold text-[#f5f0de] sm:text-xl"><FilmTitle title={item?.title || "Your latest watch"} contentId={item?.contentId} mediaType={item?.contentType} /></h3>
       {item && <div className="mt-2 flex flex-col items-start gap-1">
         <p className="text-xs text-[#f5f0de]/50 sm:text-sm">{rating ? `${rating} · ` : ""}{item.subtitle} · {new Date(`${item.value}T00:00:00`).toLocaleDateString("en-US", { day: "numeric", month: "short", year: "numeric" })}</p>
       </div>}
@@ -162,10 +164,10 @@ function RecentlyWatchedCard({ stats }: { stats: DetailedUserStats }) {
 
 function MostWatchedTitleCard({ item }: { item: DetailedUserStats["mostWatchedTitle"] }) {
   const href = item ? `/${item.contentType === "tv" ? "tv" : "movie"}/${item.contentId}` : "/logs";
-  return <Link href={href} aria-label={item ? `Open most watched title: ${item.title}` : "Log your first title"} className="relative col-span-1 row-span-2 h-full min-h-48 overflow-hidden text-center focus-visible:outline-2 focus-visible:outline-[#c45b2a] sm:min-h-56">
-    {item?.posterUrl ? <Image src={item.posterUrl} alt="" fill sizes="(max-width: 639px) 33vw, 240px" className="object-cover" /> : <span className="absolute inset-0 flex items-center justify-center text-xs text-[#f5f0de]/45">No title yet</span>}
+  return <Link href={href} aria-label={item ? `Open most watched title: ${item.title}` : "Log your first title"} className="relative col-span-1 row-span-2 h-full min-h-48 overflow-hidden border border-[#55e4d4]/35 bg-[#071116] text-center focus-visible:outline-2 focus-visible:outline-[#ff9b52] sm:min-h-56">
+    {item?.posterUrl ? <Image src={item.posterUrl} alt="" fill sizes="(max-width: 639px) 33vw, 240px" className="bg-[#0b0b0b] object-contain" /> : <span className="absolute inset-0 flex items-center justify-center text-xs text-[#f5f0de]/45">No title yet</span>}
     <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-black/65 via-transparent to-black/75" />
-    <p className="absolute inset-x-2 top-3 z-10 text-[9px] font-black uppercase tracking-[0.16em] text-[#f5f0de] sm:inset-x-3 sm:top-4 sm:text-[10px]">Most watched title</p>
+    <p className="absolute inset-x-2 top-3 z-10 font-mono text-[9px] font-bold uppercase tracking-[0.12em] text-[#55e4d4] sm:inset-x-3 sm:top-4 sm:text-[10px]">Most watched title</p>
   </Link>;
 }
 
@@ -188,14 +190,14 @@ function TopCountriesCard({ items }: { items: StatDistributionItem[] }) {
     }
   }
   const countries = [...combinedCountries.values()].sort((a, b) => b.count - a.count).slice(0, 3);
-  return <Link href="/passport" className="col-span-2 flex h-full min-h-24 flex-col justify-center pt-1 transition focus-visible:outline-2 focus-visible:outline-[#c45b2a] sm:min-h-32">
-    <h3 className="text-[10px] font-semibold uppercase tracking-[0.16em] text-[#f5f0de]/45 sm:text-xs">Countries</h3>
+  return <Link href="/passport" className="col-span-2 flex h-full min-h-24 flex-col justify-center border-l-2 border-[#ff9b52]/55 bg-[#111a1b]/65 py-3 pl-3 transition focus-visible:outline-2 focus-visible:outline-[#ff9b52] sm:min-h-32 sm:py-4 sm:pl-4">
+    <h3 className="font-mono text-[9px] font-bold uppercase tracking-[0.16em] text-[#ff9b52] sm:text-[10px]">Countries</h3>
     {countries.length ? <div className="mt-4 flex w-full justify-start sm:mt-5">
       {countries.map((item) => {
         const countryCode = getCountryCode(item.label);
         return <div key={item.label} className="flex w-1/3 min-w-0 flex-col items-center justify-center gap-2 px-1 text-center sm:gap-3 sm:px-2">
-          {countryCode ? <span className="relative size-10 overflow-hidden rounded-full border border-white/10 sm:size-12"><Image src={`https://flagcdn.com/w160/${countryCode.toLowerCase()}.png`} alt={`${item.label} flag`} fill sizes="(max-width: 639px) 40px, 48px" className="object-cover" /></span> : <span className="flex size-10 items-center justify-center rounded-full bg-white/10 px-1 text-center text-[8px] font-semibold text-[#f5f0de] sm:size-12 sm:text-[10px]">{item.label}</span>}
-          <p className="text-[10px] text-[#f5f0de]/50 sm:text-xs">{item.count}</p>
+          {countryCode ? <span className="relative size-10 overflow-hidden border border-[#f5f0de]/20 sm:size-12"><Image src={`https://flagcdn.com/w160/${countryCode.toLowerCase()}.png`} alt={`${item.label} flag`} fill sizes="(max-width: 639px) 40px, 48px" className="object-cover" /></span> : <span className="flex size-10 items-center justify-center border border-[#55e4d4]/30 bg-[#071116] px-1 text-center text-[8px] font-semibold text-[#f5f0de] sm:size-12 sm:text-[10px]">{item.label}</span>}
+          <p className="font-mono text-[10px] text-[#55e4d4] sm:text-xs">{item.count} titles</p>
         </div>;
       })}
     </div> : <p className="mt-3 text-xs text-[#f5f0de]/45">Country details appear as you log titles.</p>}
@@ -211,12 +213,12 @@ function PeopleCard({ title, items, onItemClick, onViewMore }: { title: string; 
       <button type="button" onClick={onViewMore} className="text-[10px] font-semibold uppercase tracking-[0.12em] text-white/40 transition hover:text-white/75">View all</button>
     </div>
     {top.length ? <div className="-mx-1 mt-3 flex snap-x snap-mandatory gap-3 overflow-x-auto px-1 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:gap-4">
-      {top.map((item, index) => <button key={item.label} type="button" onClick={onItemClick ? () => onItemClick(item.label) : undefined} className={`relative aspect-square shrink-0 snap-start overflow-hidden border border-white/10 bg-[#29211e] text-left focus-visible:outline-2 focus-visible:outline-[#c45b2a] ${isDirector ? "w-[22%] rounded-lg sm:w-[16%] lg:w-[11%]" : "w-[28%] rounded-xl sm:w-[20%] lg:w-[14%]"}`}>
+      {top.map((item, index) => <button key={item.label} type="button" onClick={onItemClick ? () => onItemClick(item.label) : undefined} className={`relative aspect-square shrink-0 snap-start overflow-hidden border border-[#55e4d4]/30 bg-[#0b1c22] text-left focus-visible:outline-2 focus-visible:outline-[#ff9b52] ${isDirector ? "w-[22%] sm:w-[16%] lg:w-[11%]" : "w-[28%] sm:w-[20%] lg:w-[14%]"}`}>
         {item.imageUrl ? <Image src={item.imageUrl} alt={`${item.label} portrait`} fill sizes={isDirector ? "(max-width: 639px) 22vw, (max-width: 1023px) 16vw, 11vw" : "(max-width: 639px) 28vw, (max-width: 1023px) 20vw, 14vw"} className="object-cover" /> : <span className="absolute inset-0 flex items-center justify-center text-3xl font-black text-[#ff9b52]">{item.label.slice(0, 1).toUpperCase()}</span>}
-        <span className="absolute inset-0 bg-gradient-to-t from-black/85 via-transparent to-black/20" />
-        <span className={`absolute left-2 top-1.5 font-black text-white drop-shadow ${isDirector ? "text-sm sm:text-base" : "text-xl sm:text-2xl"}`}>#{index + 1}</span>
-        <span className={`absolute right-2 top-2 font-bold text-white drop-shadow ${isDirector ? "text-[10px] sm:text-xs" : "text-sm sm:text-base"}`}>{item.count}×</span>
-        <span title={item.label} className={`absolute line-clamp-2 font-bold leading-tight text-white drop-shadow ${isDirector ? "inset-x-2 bottom-2 text-xs sm:text-sm" : "inset-x-3 bottom-3 text-base sm:text-lg"}`}>{item.label}</span>
+        <span className="absolute inset-0 bg-gradient-to-t from-[#061014]/95 via-[#061014]/5 to-[#061014]/35" />
+        <span className={`absolute left-2 top-1.5 font-mono font-bold text-[#55e4d4] drop-shadow ${isDirector ? "text-sm sm:text-base" : "text-xl sm:text-2xl"}`}>#{index + 1}</span>
+        <span className={`absolute right-2 top-2 font-mono font-bold text-[#ff9b52] drop-shadow ${isDirector ? "text-[10px] sm:text-xs" : "text-sm sm:text-base"}`}>{item.count}×</span>
+        <span title={item.label} className={`absolute line-clamp-2 font-semibold leading-tight text-[#f5f0de] drop-shadow ${isDirector ? "inset-x-2 bottom-2 text-xs sm:text-sm" : "inset-x-3 bottom-3 text-base sm:text-lg"}`}>{item.label}</span>
       </button>)}
     </div> : <p className="mt-3 py-4 text-sm leading-6 text-white/40">People will appear as you log titles.</p>}
   </div>;
@@ -259,11 +261,11 @@ function LanguagesCard({ items, onItemClick }: { items: StatDistributionItem[]; 
   const languages = items.filter((item) => item.label.trim() && !/^\d+$/.test(item.label.trim())).slice(0, 5);
   const maxCount = Math.max(1, ...languages.map((item) => item.count));
   return <div>
-    {languages.length ? <div className="grid grid-cols-5 items-end gap-2 sm:gap-3" aria-label="Top languages by title count">
-      {languages.map((item, index) => <button key={item.label} type="button" onClick={onItemClick ? () => onItemClick(item.label) : undefined} className="flex min-w-0 flex-col items-center justify-end gap-1 focus-visible:outline-2 focus-visible:outline-[#0e0d0b]" aria-label={`${item.label}: ${item.count} titles`}>
-        <span className="text-[10px] font-medium tabular-nums text-[#f5f0de]/65 sm:text-xs">{item.count}</span>
-        <span className="flex h-10 w-full items-end justify-center border-b border-white/10 sm:h-12" aria-hidden="true"><span className={`block w-2/3 min-w-1 transition-[height] ${index === 0 ? "bg-[#c45b2a]" : "bg-[#f5f0de]/40"}`} style={{ height: `${(item.count / maxCount) * 100}%` }} /></span>
-        <span title={item.label} className="w-full truncate text-center text-[9px] font-medium text-[#f5f0de]/70 sm:text-[11px]">{item.label}</span>
+    {languages.length ? <div className="grid grid-cols-5 items-end gap-2 border-l-2 border-[#55e4d4]/55 bg-[#0b1c22]/45 px-3 py-3 sm:gap-3 sm:px-4" aria-label="Top languages by title count">
+      {languages.map((item, index) => <button key={item.label} type="button" onClick={onItemClick ? () => onItemClick(item.label) : undefined} className="flex min-w-0 flex-col items-center justify-end gap-1 focus-visible:outline-2 focus-visible:outline-[#ff9b52]" aria-label={`${item.label}: ${item.count} titles`}>
+        <span className="font-mono text-[10px] font-medium tabular-nums text-[#f5f0de]/75 sm:text-xs">{item.count}</span>
+        <span className="flex h-10 w-full items-end justify-center border-b border-[#55e4d4]/20 sm:h-12" aria-hidden="true"><span className={`block w-2/3 min-w-1 transition-[height] ${index === 0 ? "bg-[#ff9b52]" : "bg-[#55e4d4]/55"}`} style={{ height: `${(item.count / maxCount) * 100}%` }} /></span>
+        <span title={item.label} className="w-full truncate text-center font-mono text-[9px] font-medium text-[#f5f0de]/75 sm:text-[11px]">{item.label}</span>
       </button>)}
     </div> : <p className="mt-3 text-xs text-[#f5f0de]/45">Language details aren&apos;t available yet.</p>}
   </div>;
@@ -273,12 +275,12 @@ export default function StatsInsights({ stats, onStatClick, onTasteClick, filter
   const [openRanking, setOpenRanking] = useState<"director" | "actor" | null>(null);
   const rankingItems = openRanking === "actor" ? stats.topActors : stats.topDirectors;
   const rankingTitle = openRanking === "actor" ? "Top actors" : "Top directors";
-  return <section className="mb-10 w-full" aria-label="Profile statistics">
-    <div className="mb-4 flex items-end justify-between gap-3">
-      <div><p className="text-[9px] font-semibold uppercase tracking-[0.2em] text-[#c45b2a]">The film diary</p><h2 className="mt-1 font-serif text-2xl tracking-tight text-[#f5f0de] sm:text-3xl">Your screen story</h2></div>
+  return <section className={`${styles.console} mb-10 w-full p-3.5 text-[#f5f0de] sm:p-5`} aria-label="Profile statistics">
+    <div className="mb-3 flex items-end justify-between gap-3 border-b border-[#55e4d4]/25 pb-3 sm:mb-4 sm:pb-4">
+      <div><p className="font-mono text-[9px] font-bold uppercase tracking-[0.2em] text-[#55e4d4] sm:text-[10px]">CANISTERR / PERSONAL ARCHIVE</p><h2 className="mt-1 font-mono text-xl font-bold uppercase tracking-[0.05em] text-[#f5f0de] sm:text-2xl">Cinema stats</h2></div>
       {filterAction ? <div className="shrink-0">{filterAction}</div> : null}
     </div>
-    <div className="grid grid-cols-3 gap-x-3 gap-y-5 sm:gap-x-6 sm:gap-y-7">
+    <div className="grid grid-cols-3 gap-x-3 gap-y-4 sm:gap-x-5 sm:gap-y-5">
       <RecentlyWatchedCard stats={stats} />
       <CollectionOverview stats={stats} onStatClick={onStatClick} />
       <SectionHeading number="01">The rating mix</SectionHeading>
